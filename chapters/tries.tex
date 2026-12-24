@@ -146,7 +146,7 @@ Building takes $O(nB)$ time and creates $n(B+1)$ nodes. Each query takes $O(B)$.
 \begin{pitfall}
 \begin{itemize}
 \item \textbf{Bits from the wrong end.} The greedy argument needs the most significant bit first, and every number padded to the same length.
-\item \textbf{Too few bits.} With $B = 30$ the values must be below $2^{30}$, which is about $1.07 \cdot 10^9$. For values up to $10^{18}$ use $B = 60$ and write \code{1LL << b}.
+\item \textbf{Too few bits.} With $B = 30$ the values must be below $2^{30}$, which is about $1.07 \cdot 10^9$. For values up to $10^{18}$ use $B = 60$ and write \code{1LL <{}< b}.
 \item \textbf{An empty trie.} \code{maxXor} assumes there is at least one number. When working with prefix XORs, insert $P_0 = 0$ first.
 \item \textbf{Memory.} Compute nodes times bytes per node before you start. For many test cases, clear the arrays instead of reallocating the maximum each time.
 \item \textbf{Checking existence instead of counts after deletions.} A child can exist and be empty.
