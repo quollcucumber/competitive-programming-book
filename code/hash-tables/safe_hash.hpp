@@ -12,7 +12,8 @@ struct SafeHash {
         return x ^ (x >> 31);
     }
     size_t operator()(uint64_t x) const {
-        static const uint64_t secret = mix(chrono::steady_clock::now().time_since_epoch().count());
+        static const uint64_t secret =
+            mix(chrono::steady_clock::now().time_since_epoch().count());
         return mix(x + secret);
     }
 };

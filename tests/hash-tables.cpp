@@ -49,7 +49,7 @@ int main() {
     }
     const int N = 1000000;
     // keys that are multiples of a large power of two, and consecutive keys
-    for (uint64_t step : {(uint64_t)1, (uint64_t)1 << 40, (uint64_t)107897}) {
+    for (uint64_t step : {(uint64_t)1, (uint64_t)1 << 40, (uint64_t)85229}) {
         ChainedMap a;
         OpenMap b(N);
         for (int i = 0; i < N; i++) { a[i * step] = i; b[i * step] = i; }

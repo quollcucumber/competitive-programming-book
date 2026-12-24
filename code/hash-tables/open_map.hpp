@@ -21,7 +21,7 @@ struct OpenMap {
         mask = cap - 1;
     }
     int home(uint64_t k) const { return SafeHash()(k) & mask; }
-    int locate(uint64_t k) const {  // the slot holding k, or the empty slot where it belongs
+    int locate(uint64_t k) const {  // slot of k, or the empty slot where it belongs
         int i = home(k);
         while (used[i] && key[i] != k) i = (i + 1) & mask;
         return i;
