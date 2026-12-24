@@ -1,0 +1,262 @@
+\chapter{Modelling with Minimum Cuts}\label{ch:min-cut-modelling}
+\chapterinfo{4}{\chref{max-flow}}{One maximum flow on the network you build; nearly all the thinking goes into the network}
+
+\tikzset{mcv/.style={circle,draw=ink,fill=white,minimum size=0.72cm,inner sep=0pt,font=\small},
+ mce/.style={-{Stealth[length=2mm]},draw=ink!75},mcl/.style={font=\scriptsize,fill=white,inner sep=1.2pt},
+ mccut/.style={mce,draw=accent,very thick},mcside/.style={mcv,fill=soft}}
+
+Some problems ask for a set of yes/no decisions with the smallest total cost. With $n$ decisions there are $2^n$ combinations, and usually no greedy rule works, because the decisions influence each other. If the influences have the right shape, a minimum cut makes all the decisions at once, and it does so exactly.
+
+This chapter is about seeing that shape. The algorithm is always the one from \chref{max-flow}. We write $s$ for the source and $t$ for the sink. A \emph{cut} splits the vertices into the \emph{source side}, which contains $s$, and the \emph{sink side}, which contains $t$. It \emph{pays} the capacity of every edge that goes from the source side to the sink side. Edges in the other direction are free.
+
+\section{A cut is a set of decisions}
+
+Give every decision its own vertex, and let the side of the vertex be the answer. Each edge then becomes a sentence.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Edge & Meaning\\\midrule
+$s \to x$ with capacity $w$ & Pay $w$ if $x$ is on the sink side\\
+$x \to t$ with capacity $w$ & Pay $w$ if $x$ is on the source side\\
+$x \to y$ with capacity $w$ & Pay $w$ if $x$ is on the source side and $y$ is on the sink side\\
+$x \to y$ with capacity $\infty$ & Forbidden: $x$ on the source side with $y$ on the sink side. In other words, if $x$ is on the source side, so is $y$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+Here $\infty$ stands for a number larger than the cost of some allowed solution. A minimum cut then never pays it.
+
+A minimum cut chooses the sides so that the sum of all these payments is as small as possible, and by the max-flow min-cut theorem a flow algorithm finds it. So the task is to phrase a problem as a sum of such sentences. Two limits are visible already. All capacities must be at least $0$. And an edge between $x$ and $y$ can only charge for \emph{different} sides, never for equal ones.
+
+\section{Choosing things that need other things}
+
+A company looks at some projects. Each project brings in money but requires certain tools, which cost money. A tool that has been bought can be used by all projects. Which projects should be taken?
+
+More generally, there are $n$ items with a profit $p_i$ each, which may be negative, and rules of the form ``if you take $a$, you must take $b$''. A set of items that respects all rules is called \emph{closed}. We want a closed set of the largest total profit. This is the \emph{closure problem}, also called project selection.
+
+Let ``taken'' be the source side. A rule is then an edge $a \to b$ with capacity $\infty$. For the money we need a sum of payments, all at least 0, so turn gains into losses. Start from the dream result, in which we get every positive profit and pay nothing. Call it $P$, the sum of the positive $p_i$.
+\begin{itemize}
+\item If $p_i > 0$ and $i$ is not taken, we lose $p_i$ compared with the dream. That is an edge $s \to i$ with capacity $p_i$.
+\item If $p_i < 0$ and $i$ is taken, we lose $-p_i$. That is an edge $i \to t$ with capacity $-p_i$.
+\end{itemize}
+The profit of a closed set is $P$ minus the payments of its cut, so the best profit is $P$ minus the minimum cut.
+
+\begin{example}
+Three projects bring in 10, 7 and 5. The first needs tools $A$ and $B$, the second needs $B$ and $C$, the third needs $D$. The tools cost 5, 4, 6 and 8. Here is the network. Edges without a number are unlimited, and the shaded vertices are the source side of a minimum cut.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=0.95cm]
+\node[mcside] (s) at (0,0){$s$};
+\node[mcside] (p1) at (3,1.6){1};\node[mcside] (p2) at (3,0){2};\node[mcv] (p3) at (3,-1.8){3};
+\node[mcside] (A) at (6.5,2.2){$A$};\node[mcside] (B) at (6.5,0.8){$B$};\node[mcside] (C) at (6.5,-0.6){$C$};\node[mcv] (D) at (6.5,-2){$D$};
+\node[mcv] (t) at (9.5,0){$t$};
+\draw[mce] (s)--node[mcl]{10}(p1);\draw[mce] (s)--node[mcl]{7}(p2);\draw[mccut] (s)--node[mcl]{5}(p3);
+\draw[mce] (p1)--(A);\draw[mce] (p1)--(B);\draw[mce] (p2)--(B);\draw[mce] (p2)--(C);\draw[mce] (p3)--(D);
+\draw[mccut] (A)--node[mcl]{5}(t);\draw[mccut] (B)--node[mcl]{4}(t);\draw[mccut] (C)--node[mcl]{6}(t);\draw[mce] (D)--node[mcl]{8}(t);
+\end{tikzpicture}
+\end{center}
+
+The dream is $P = 10 + 7 + 5 = 22$. The orange edges cost $5 + 5 + 4 + 6 = 20$, so the best profit is 2. It comes from projects 1 and 2 together: $10 + 7 - 5 - 4 - 6 = 2$.
+
+Project 1 alone gives $10 - 5 - 4 = 1$. Project 2 alone gives $7 - 4 - 6 = -3$, yet it is part of the best answer, because tool $B$ is already paid for. A rule that judges projects one at a time cannot see this.
+\end{example}
+
+\cppfile{min-cut-modelling/closure.hpp}{Closed set of largest profit}
+
+The rules may form cycles. Then all items on the cycle are taken together or not at all, and the network handles that without any change.
+
+If several closed sets are optimal, taking the vertices reachable from $s$ gives the smallest one: any minimum cut must leave all these vertices on its source side. To see why, fix a maximum flow. For any minimum cut, all edges from its source side to its sink side are full and all edges coming back are empty, by the lemma on cuts in \chref{max-flow}. So there is no residual edge leaving its source side, and nothing outside can be reached. The code therefore answers with the smallest optimal set.
+
+\section{Limits on vertices, and disjoint paths}
+
+Capacities sit on edges. If a \emph{vertex} $v$ can handle only $w$ units, split it into $v_{\text{in}}$ and $v_{\text{out}}$ and join them with an edge of capacity $w$. All edges that used to enter $v$ now enter $v_{\text{in}}$, and all edges that used to leave $v$ now leave $v_{\text{out}}$. Whatever passes through $v$ has to cross the new edge.
+
+\begin{center}
+\begin{tikzpicture}[x=1.35cm,y=0.85cm]
+\node[mcv] (s) at (0,0){$s$};\node[mcv] (a) at (1,1){$a$};\node[mcv] (b) at (1,-1){$b$};\node[mcv] (m) at (2,0){$m$};\node[mcv] (c) at (3,1){$c$};\node[mcv] (d) at (3,-1){$d$};\node[mcv] (t) at (4,0){$t$};
+\draw[mce] (s)--(a);\draw[mce] (s)--(b);\draw[mce] (a)--(m);\draw[mce] (b)--(m);\draw[mce] (m)--(c);\draw[mce] (m)--(d);\draw[mce] (c)--(t);\draw[mce] (d)--(t);
+\begin{scope}[xshift=7.1cm]
+\node[mcv] (s) at (0,0){$s$};\node[mcv] (a) at (1,1){$a$};\node[mcv] (b) at (1,-1){$b$};\node[mcv] (m) at (2,0){\scriptsize$m_{\text{in}}$};\node[mcv] (n) at (3.2,0){\scriptsize$m_{\text{out}}$};\node[mcv] (c) at (4.2,1){$c$};\node[mcv] (d) at (4.2,-1){$d$};\node[mcv] (t) at (5.2,0){$t$};
+\draw[mce] (s)--(a);\draw[mce] (s)--(b);\draw[mce] (a)--(m);\draw[mce] (b)--(m);\draw[mccut] (m)--node[mcl]{1}(n);\draw[mce] (n)--(c);\draw[mce] (n)--(d);\draw[mce] (c)--(t);\draw[mce] (d)--(t);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Now suppose we want as many paths from $s$ to $t$ as possible such that no two paths share an edge. Give every edge capacity 1. A set of $k$ such paths is a flow of value $k$. The other direction needs an argument, since a flow is not given as paths.
+
+\begin{lemma}\label{min-cut-modelling:decompose}
+A whole-number flow of value $k$ with capacity 1 on each edge contains $k$ paths from $s$ to $t$, no two of which share an edge.
+\end{lemma}
+\begin{proof}
+If $k \ge 1$, start at $s$ and walk along edges that carry flow, never using one twice. When we enter a vertex other than $t$, conservation tells us that it has as many used edges going out as coming in. We have left it one time fewer than we have entered it, so an unused way out remains. (At $s$, there are even $k$ more going out than coming in.) The number of edges is finite, so the walk must end, and it can only end at $t$. Cut out any loops in the walk to get a path. Remove the edges of the walk from the flow. The value drops by 1 and conservation still holds, so we can repeat.
+\end{proof}
+
+If paths must not share \emph{vertices} either, split each vertex other than $s$ and $t$ with an inner capacity of 1. In the picture above there are two paths without a common edge, but only one without a common vertex, since all of them pass through $m$.
+
+\cppfile{min-cut-modelling/disjoint_paths.hpp}{Vertex-disjoint paths}
+
+For paths that only avoid sharing edges, leave out the split. In that case a vertex can have several outgoing edges in use, so the walk must remove each edge that it uses.
+
+Combining the lemma with max-flow min-cut gives a classical result.
+
+\begin{theorem}[Menger]
+The largest number of edge-disjoint paths from $s$ to $t$ equals the smallest number of edges whose removal leaves no path from $s$ to $t$. If there is no edge $s \to t$, the same holds with vertices other than $s$ and $t$ in place of edges.
+\end{theorem}
+\begin{proof}
+With capacity 1 everywhere, a minimum cut is a set of edges that separates $s$ from $t$. Any separating set of edges is at least as large: let $A$ be what $s$ still reaches after its removal. All edges leaving $A$ were removed, so the set contains all edges of the cut given by $A$. For the vertex version, split the vertices and make the original edges unlimited. A finite cut then consists of inner edges only. A finite cut exists because removing all vertices other than $s$ and $t$ separates them, there being no direct edge.
+\end{proof}
+
+So the smallest number of \emph{vertices} to destroy, or the cheapest set if vertex $v$ costs $w_v$, is a minimum cut with inner capacities $w_v$ and unlimited original edges.
+
+For an undirected graph, replace each undirected edge by two directed ones. With edge-disjoint paths a flow could use both directions of the same edge, but such a pair cancels: remove both and the value stays the same.
+
+\section{Grids}
+
+A grid is a graph with cells as vertices, so everything above applies. Separating two regions by blocking cells, for example, is a minimum vertex cut. A grid also has special structure that gives models of its own.
+
+\subsection{Colour it like a chessboard}
+
+Each cell of a grid has a weight that is at least 0. Choose cells with the largest total weight so that no two chosen cells share a side.
+
+A side-sharing pair pays when both are chosen, that is, for \emph{equal} decisions. The table at the start of the chapter has no edge for that. But neighbours always have different chessboard colours, and nothing says that ``source side'' has to mean the same thing for every vertex. For a black cell let the source side mean ``chosen''. For a white cell let it mean ``\emph{not} chosen''. Then a black cell $x$ and its white neighbour $y$ are both chosen exactly when $x$ is on the source side and $y$ is on the sink side, and an edge $x \to y$ with capacity $\infty$ forbids it.
+
+Losing a cell that is not chosen costs its weight. So black cells get an edge from $s$ and white cells an edge to $t$, with the weight as capacity.
+
+\begin{example}
+The weights are on the left, with black cells shaded.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\foreach \v/\x/\y/\f in {9/0/1/soft,4/1/1/white,1/2/1/soft,3/0/0/white,2/1/0/soft,8/2/0/white}
+ \node[draw=ink!60,fill=\f,minimum size=1cm,font=\small] at (\x-0.3,\y-0.5){\v};
+\begin{scope}[xshift=4.6cm,y=0.9cm]
+\node[mcside] (s) at (0,0){$s$};
+\node[mcside] (a) at (2.2,1.3){9};\node[mcv] (b) at (2.2,0){1};\node[mcv] (c) at (2.2,-1.3){2};
+\node[mcside] (d) at (5,1.3){4};\node[mcside] (e) at (5,0){3};\node[mcv] (f) at (5,-1.3){8};
+\node[mcv] (t) at (7.2,0){$t$};
+\draw[mce] (s)--node[mcl]{9}(a);\draw[mccut] (s)--node[mcl]{1}(b);\draw[mccut] (s)--node[mcl]{2}(c);
+\draw[mce] (a)--(d);\draw[mce] (a)--(e);\draw[mce] (b)--(d);\draw[mce] (b)--(f);\draw[mce] (c)--(d);\draw[mce] (c)--(e);\draw[mce] (c)--(f);
+\draw[mccut] (d)--node[mcl]{4}(t);\draw[mccut] (e)--node[mcl]{3}(t);\draw[mce] (f)--node[mcl]{8}(t);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+All weights add up to 27. The cut costs $1 + 2 + 4 + 3 = 10$, so the answer is $27 - 10 = 17$. The chosen cells are the black 9, which is on the source side, and the white 8, which is on the sink side. Taking all white cells would give 15, all black cells 12.
+\end{example}
+
+\cppfile{min-cut-modelling/grid.hpp}{Heaviest set of cells with no two side by side}
+
+The trick needs only that the graph of conflicts is bipartite, so that the two meanings can be handed out consistently. It is called \emph{flipping} one side.
+
+\subsection{Rows and columns as vertices}
+
+There is a second way to look at a grid. Make one vertex for each row and one for each column. A cell in row $r$ and column $c$ becomes an \emph{edge} between vertex $r$ and vertex $c$. This suits problems in which decisions are made for whole rows and columns and a cell depends only on its two decisions. ``At most one chosen cell per row and column'' turns into a matching, and ``every marked cell must lie in a chosen row or column'' turns into a vertex cover. Both are the subject of \chref{bipartite-matching}. The same view helps when rows and columns are cut into segments by walls: use one vertex per segment.
+
+\section{Two choices with penalties}
+
+Now for the general version. There are variables $x_1, \dots, x_n$, and each is 0 or 1. There is a cost for each value of each variable, and a cost for each combination of values of certain pairs. Minimise the total.
+
+Let $x_i = 0$ mean the source side. Take a pair $(x, y)$ with costs $c_{00}, c_{01}, c_{10}, c_{11}$, where $c_{01}$ is paid for $x = 0$ and $y = 1$, and so on. We want to write this table as a sum of sentences from the first section. Try
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & $00$ & $01$ & $10$ & $11$\\\midrule
+always $c_{00}$ & $c_{00}$ & $c_{00}$ & $c_{00}$ & $c_{00}$\\
+if $x = 1$: $c_{10} - c_{00}$ & & & $c_{10}-c_{00}$ & $c_{10}-c_{00}$\\
+if $y = 1$: $c_{11} - c_{10}$ & & $c_{11}-c_{10}$ & & $c_{11}-c_{10}$\\
+if $x = 0$, $y = 1$: $w$ & & $w$ & & \\\midrule
+sum & $c_{00}$ & $c_{00}+c_{11}-c_{10}+w$ & $c_{10}$ & $c_{11}$\\\bottomrule
+\end{tabular}
+\end{center}
+Three columns are right for any $w$. The column $01$ is right when $w = c_{01} + c_{10} - c_{00} - c_{11}$. The last row of the table is an edge $x \to y$ with capacity $w$, so we need $w \ge 0$:
+\[ c_{00} + c_{11} \le c_{01} + c_{10}. \]
+In words: agreeing must not cost more in total than disagreeing. Costs with this property are called \emph{submodular}.
+
+The costs of single variables may be negative. If $x_i = 1$ costs $d$ more than $x_i = 0$, only the difference matters. For $d > 0$ use the edge $s \to i$ with capacity $d$. For $d < 0$ pay $d$ always, and use $i \to t$ with capacity $-d$ to give it back when $x_i = 0$.
+
+\cppfile{min-cut-modelling/two_choice.hpp}{Cheapest assignment of 0 and 1}
+
+\begin{example}
+Four sensors in a row report a noisy black-or-white reading. Setting sensor $i$ to 0 costs $1, 5, 2, 8$, and setting it to 1 costs $6, 3, 7, 1$. In addition, each pair of neighbours with different values costs 3.
+
+\begin{center}
+\begin{tikzpicture}[x=2.5cm,y=1.25cm]
+\node[mcside] (s) at (1.5,1.35){$s$};\node[mcv] (t) at (1.5,-1.35){$t$};
+\foreach \i/\st in {0/mcside,1/mcside,2/mcside,3/mcv}{\pgfmathtruncatemacro{\k}{\i+1}\node[\st] (v\i) at (\i,0){\k};}
+\draw[mce] (s)--node[mcl]{6}(v0);\draw[mce] (s)--node[mcl]{3}(v1);\draw[mce] (s)--node[mcl]{7}(v2);\draw[mccut] (s)--node[mcl]{1}(v3);
+\draw[mccut] (v0)--node[mcl]{1}(t);\draw[mccut] (v1)--node[mcl]{5}(t);\draw[mccut] (v2)--node[mcl]{2}(t);\draw[mce] (v3)--node[mcl]{8}(t);
+\foreach \a/\b/\st in {0/1/mce,1/2/mce,2/3/mccut}{\draw[\st] (v\a) to[bend left=11] node[mcl]{3}(v\b);\draw[mce] (v\b) to[bend left=11] node[mcl]{3}(v\a);}
+\end{tikzpicture}
+\end{center}
+
+Each penalty for ``different'' becomes two edges, one for each direction. The best choice is $0, 0, 0, 1$. It costs $1 + 5 + 2 + 1$ for the readings and 3 for one change, 12 in total. Sensor 2 on its own prefers 1 (3 instead of 5), but that would add two changes and make the total $1 + 3 + 2 + 1 + 9 = 16$.
+\end{example}
+
+\subsection{When the inequality points the wrong way}
+
+If every pair has $c_{00} + c_{11} \ge c_{01} + c_{10}$, equal values are the expensive ones. When the pairs form a bipartite graph, flip the meaning of 0 and 1 for the variables on one side. That swaps the roles of $c_{00}, c_{11}$ and $c_{01}, c_{10}$ in every pair and the inequality is repaired. This is what the chessboard did.
+
+If the pairs do not form a bipartite graph, the trick is not available, and in general no efficient method is known: finding a cut of \emph{maximum} size in a graph can be written in this form and is NP-hard. When a min-cut model refuses to work, this is often the reason.
+
+\subsection{A bonus for a whole group}
+
+Suppose we get a bonus $b \ge 0$ if \emph{all} variables of a group are 0. Count the bonus as given, and pay $b$ if it is lost. Add a helper vertex $g$ with an edge $s \to g$ of capacity $b$, and unlimited edges from $g$ to each member. If $g$ stays on the source side, all members have to be there too. If some member is 1, then $g$ must be on the sink side and $b$ is paid. A minimum cut puts $g$ on the source side whenever that is allowed. A bonus for ``all are 1'' is the mirror image: unlimited edges from the members to $g$, and $g \to t$ with capacity $b$.
+
+\section{More than two choices}
+
+Let each variable take a value from $0$ to $k-1$. One vertex cannot hold that, but a chain can. For variable $i$ make a chain $s = z_{i,0} \to z_{i,1} \to \dots \to z_{i,k-1} \to z_{i,k} = t$. Let $z_{i,v}$ be on the source side exactly when $x_i \ge v$. The edge $z_{i,v} \to z_{i,v+1}$ is then cut exactly when $x_i = v$, so its capacity is the cost of that value.
+
+\begin{center}
+\begin{tikzpicture}[x=2.05cm,y=1.55cm]
+\node[mcside] (s) at (0,0.5){$s$};\node[mcv] (t) at (5,0.5){$t$};
+\foreach \v/\st in {1/mcside,2/mcside,3/mcside}\node[\st] (a\v) at (\v+0.3,1){$z_{1,\v}$};
+\foreach \v/\st in {1/mcside,2/mcv,3/mcv}\node[\st] (b\v) at (\v+0.3,0){$z_{2,\v}$};
+\draw[mce] (s)--node[mcl]{4}(a1);\draw[mce] (a1)--node[mcl]{9}(a2);\draw[mce] (a2)--node[mcl]{7}(a3);\draw[mccut] (a3)--node[mcl]{2}(t);
+\draw[mce] (s)--node[mcl]{8}(b1);\draw[mccut] (b1)--node[mcl]{1}(b2);\draw[mce] (b2)--node[mcl]{5}(b3);\draw[mce] (b3)--node[mcl]{6}(t);
+\draw[mce] (a1)--node[mcl]{$w$}(b1);\draw[mccut] (a2)--node[mcl]{$w$}(b2);\draw[mccut] (a3)--node[mcl]{$w$}(b3);
+\end{tikzpicture}
+\end{center}
+
+The picture shows $k = 4$ with $x_1 = 3$ and $x_2 = 1$. A cut could cross a chain more than once, going back to the source side in between. Unlimited edges $z_{i,v+1} \to z_{i,v}$ forbid that: if $z_{i,v+1}$ is on the source side, so is $z_{i,v}$. (They are not drawn.)
+
+The edges between the chains charge $w$ for each $v$ with $x_1 \ge v$ and $x_2 < v$. There are exactly $\max(0, x_1 - x_2)$ such values of $v$, here $v = 2$ and $v = 3$. So the edges together cost $w \cdot \max(0, x_1 - x_2)$. Adding the same edges the other way gives $w \cdot |x_1 - x_2|$. Unlimited edges $z_{i,v} \to z_{j,v-d}$ for every $v$ enforce $x_i \le x_j + d$. (Here $z_{j,v-d}$ means $s$ if $v - d \le 0$.)
+
+The network has about $nk$ vertices, which limits $k$.
+
+\cppfile{min-cut-modelling/many_choice.hpp}{Cheapest choice of levels}
+
+\section{Finding the model}
+
+A checklist for a new problem:
+\begin{enumerate}
+\item What are the decisions? Two outcomes for each means one vertex each; ordered outcomes mean a chain.
+\item Turn a maximum into a minimum: start with everything you could possibly gain, and pay for what you lose.
+\item Write every cost as ``pay $w$ if this one is on the source side and that one is on the sink side''.
+\item Conflicts between equal decisions? Look for two groups and flip one.
+\item Hard rules are edges with capacity $\infty$. Check their direction by saying the sentence aloud.
+\end{enumerate}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Infinite edges the wrong way round.} The edge $a \to b$ means ``$a$ on the source side forces $b$ there''. Swapping it gives a network that looks fine and answers a different question. A brute force over all $2^n$ choices for small $n$ finds this at once.
+\item \textbf{Infinity too small or too big.} It must exceed the cost of some allowed solution, and sums of capacities must not overflow. The sum of all finite capacities plus 1 is safe if it fits.
+\item \textbf{Forgetting the constant.} The answer is usually ``everything minus the cut''. Keep that total in one variable while you build the network.
+\item \textbf{Vertices of both ends split.} When you split vertices, start at $s_{\text{out}}$ and end at $t_{\text{in}}$, or give $s$ and $t$ unlimited inner edges. Otherwise you find at most one path.
+\item \textbf{Too many edges.} If each of $n$ vertices has edges to a long range of others, route them through helper vertices, for example the nodes of a segment tree. See \chref{segment-tree}.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Police Chase}{https://cses.fi/problemset/task/1695}{Easy}
+\prob{CSES}{Distinct Routes}{https://cses.fi/problemset/task/1711}{Medium}
+\prob{Kattis}{Open-Pit Mining}{https://open.kattis.com/problems/openpitmining}{Medium}
+\prob{AtCoder}{MUL}{https://atcoder.jp/contests/arc085/tasks/arc085_c}{Medium}
+\prob{AtCoder}{Lotus Leaves}{https://atcoder.jp/contests/arc074/tasks/arc074_d}{Medium}
+\prob{AtCoder}{Zebraness}{https://atcoder.jp/contests/abc193/tasks/abc193_f}{Medium}
+\prob{AtCoder}{Builder Takahashi}{https://atcoder.jp/contests/abc239/tasks/abc239_g}{Medium}
+\prob{Codeforces}{Petya and Graph}{https://codeforces.com/problemset/problem/1082/G}{2400}
+\prob{AtCoder}{Pairing Wizards}{https://atcoder.jp/contests/arc142/tasks/arc142_e}{Hard}
+\prob{Codeforces}{Strange Set}{https://codeforces.com/problemset/problem/1473/F}{2700}
+\prob{Codeforces}{Zoning Restrictions}{https://codeforces.com/problemset/problem/1146/G}{2700}
+\prob{Codeforces}{Nanami's Power Plant}{https://codeforces.com/problemset/problem/434/D}{2900}
+\end{problems}
