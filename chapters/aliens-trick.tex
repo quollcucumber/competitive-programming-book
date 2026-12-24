@@ -1,0 +1,241 @@
+\chapter{The Aliens Trick (Lagrangian Relaxation)}\label{ch:aliens-trick}
+\chapterinfo{4}{\chref{binary-search}, \chref{divide-conquer-dp}, \chref{monotone-queue-smawk}}{$O(T\log C)$, where $T$ is the time of the DP without the count and $C$ is the range of penalties}
+
+Some problems are easy until they say ``use exactly $k$ pieces''. The count then becomes another dimension of the DP and multiplies its cost by $k$. The Aliens trick removes that dimension. It charges a fee for every piece, lets the DP choose how many pieces it wants, and adjusts the fee by binary search until it wants $k$. This works only when the best cost is convex in the number of pieces, so half of the work is proving that. The other half is handling ties. The name comes from the IOI 2016 task that made the method popular; the general idea is called Lagrangian relaxation.
+
+\section{Exactly k segments}
+
+We are given integers $a_0,\dots,a_{n-1}$. Choose exactly $k$ disjoint, non-empty segments of consecutive elements so that the total of all the elements inside them is as large as possible. Two chosen segments may touch, and $0 \le k \le n$.
+
+To have one convention for the whole chapter we minimise. The cost of a choice is minus its total, and $f(k)$ is the smallest cost with exactly $k$ segments.
+
+The direct DP goes through the elements and remembers how many segments were started and whether the last element is inside one. That is $2(k+1)$ states per element and $O(nk)$ time. For $n = 2\cdot10^5$ and $k = 10^5$ that is far too slow. Without the count only two states remain:
+
+\begin{itemize}
+\item \emph{open}: the last element belongs to a chosen segment;
+\item \emph{closed}: anything, the best cost so far whether or not a segment is open.
+\end{itemize}
+
+One pass then takes $O(n)$, but it returns the best cost over all possible counts. We want to control the count from outside.
+
+\section{Charging a fee}
+
+Add a fee of $\lambda$ for every segment. The DP needs one change: starting a segment costs $\lambda$. It now computes
+\[ g(\lambda) = \min_{0\le j\le n} \bigl(f(j) + \lambda j\bigr), \]
+where $j$ runs over all counts, still in $O(n)$. A high fee pushes it towards few segments. A negative fee is a reward and pushes it towards many.
+
+Suppose the minimum for some $\lambda$ is reached at $j = k$. Then $g(\lambda) = f(k) + \lambda k$, and so
+\[ f(k) = g(\lambda) - \lambda k. \]
+We get the answer for exactly $k$ without ever computing the other values of $f$.
+
+\begin{example}
+Take $a = [5,-2,4,-7,3,-2,6]$, so $n = 7$. We use the slow DP once to see all of $f$, and add the fee in the rows below. The smallest entries of each row are in bold.
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+$j$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7\\\midrule
+$f(j)$ & 0 & $-7$ & $-14$ & $-16$ & $-18$ & $-16$ & $-14$ & $-7$\\\midrule
+$f(j)+1j$ & 0 & $-6$ & $-12$ & $-13$ & $\mathbf{-14}$ & $-11$ & $-8$ & 0\\
+$f(j)+2j$ & 0 & $-5$ & $\mathbf{-10}$ & $\mathbf{-10}$ & $\mathbf{-10}$ & $-6$ & $-2$ & 7\\
+$f(j)+3j$ & 0 & $-4$ & $\mathbf{-8}$ & $-7$ & $-6$ & $-1$ & 4 & 14\\\bottomrule
+\end{tabular}
+\end{center}
+For $k = 4$ the fee $1$ works: $g(1) - 1\cdot 4 = -14 - 4 = -18$. For $k = 2$ the fee $3$ works: $-8 - 3\cdot2 = -14$, the segments $[5,-2,4]$ and $[3,-2,6]$. For $k = 3$ no fee makes $3$ the only winner. With fee $2$ it ties with $2$ and $4$. The value is still right: $-10 - 2\cdot3 = -16$.
+\end{example}
+
+\section{The picture, and why convexity is needed}
+
+Draw the points $(j, f(j))$. For a fixed $\lambda$, all points on a line $y = c - \lambda j$ have the same $f(j) + \lambda j = c$. Minimising means sliding a line of slope $-\lambda$ up from below until it first touches a point. The touching points are the winners.
+
+\begin{center}
+\begin{tikzpicture}[x=0.72cm,y=0.2cm,font=\small]
+\draw[-{Stealth},ink!60] (-0.4,1.5)--(7.9,1.5) node[right]{$j$};
+\foreach \j in {0,...,7}{\node[above,font=\footnotesize] at (\j,1.5){\j};}
+\draw[ink!35] (0,0)--(1,-7)--(2,-14)--(3,-16)--(4,-18)--(5,-16)--(6,-14)--(7,-7);
+\draw[accent,thick] (0.4,-10.8)--(5.4,-20.8);
+\foreach \j/\y in {0/0,1/-7,5/-16,6/-14,7/-7}{\fill[ink] (\j,\y) circle (2pt);}
+\foreach \j/\y in {2/-14,3/-16,4/-18}{\fill[accent] (\j,\y) circle (2.8pt);}
+\node[anchor=west,accent] at (5.5,-20.8){slope $-2$};
+\node at (3.6,-24.5){convex: every point can be touched};
+\begin{scope}[xshift=8.2cm]
+\draw[-{Stealth},ink!60] (-0.4,1.5)--(5.4,1.5) node[right]{$j$};
+\foreach \j in {0,...,4}{\node[above,font=\footnotesize] at (\j,1.5){\j};}
+\draw[accent,thick] (0,-6)--(4,-18);
+\draw[ink!35] (0,0)--(1,-9)--(2,-8)--(3,-15)--(4,-16);
+\foreach \j/\y in {0/0,1/-9,3/-15,4/-16}{\fill[ink] (\j,\y) circle (2pt);}
+\draw[accent,thick,fill=white] (2,-8) circle (2.8pt);\draw[densely dotted,ink] (2,-8.8)--(2,-12);
+\node at (2.2,-24.5){not convex: $j=2$ is hidden};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+On the right, the point at $j=2$ is above the segment between its neighbours. Every line from below meets another point first, so no fee ever selects it.
+
+\begin{definition}
+$f$ is \emph{convex} on $0..n$ if $f(j-1) - f(j) \ge f(j) - f(j+1)$ for all $0 < j < n$. Write $d_j = f(j-1) - f(j)$ for the saving from the $j$-th piece. Convex means that $d_1 \ge d_2 \ge \dots \ge d_n$: each further piece saves no more than the one before.
+\end{definition}
+
+\begin{claim}\label{aliens-trick:optimal}
+If $f$ is convex, then $k$ is a winner for the fee $\lambda$ exactly when $d_{k+1} \le \lambda \le d_k$. (Take $d_0 = +\infty$ and $d_{n+1} = -\infty$.)
+\end{claim}
+\begin{proof}
+Going from $j-1$ to $j$ pieces changes $f(j) + \lambda j$ by $\lambda - d_j$. Since the $d_j$ do not increase, these changes do not decrease. The function therefore goes down while $d_j > \lambda$, stays level while $d_j = \lambda$, and goes up while $d_j < \lambda$. So $k$ is a winner exactly when the step into $k$ does not go up, $\lambda \le d_k$, and the step out of $k$ does not go down, $\lambda \ge d_{k+1}$.
+\end{proof}
+
+The range $[d_{k+1}, d_k]$ is never empty, so every $k$ has a fee. If all costs are integers, then $d_k$ is an integer and it is enough to try integer fees.
+
+\section{Ties}
+
+In the example, the fee $2$ was needed for $k=3$, but a DP run with fee $2$ may report $2$, $3$ or $4$ segments, depending on how it breaks ties. A search that waits for the count to be exactly $k$ can run forever. Two decisions fix this.
+
+\textbf{Decide which count is reported.} Let the DP carry pairs (cost, count) and compare them lexicographically: smaller cost first, then smaller count. Starting a segment adds the pair $(\lambda, 1)$. Then the DP returns $g(\lambda)$ and the \emph{fewest} pieces among the winners, which we call $m(\lambda)$.
+
+\textbf{Search for a boundary.} By the proof above, $m(\lambda)$ is the first $j$ with $d_{j+1} \le \lambda$. So
+\[ m(\lambda) \le k \iff d_{k+1} \le \lambda . \]
+The condition is false for small fees and true for large ones. Binary search finds the smallest $\lambda$ for which it is true, which is $\lambda = d_{k+1}$. As $d_{k+1} \le d_k$, Claim~\ref{aliens-trick:optimal} says that $k$ is a winner there, even if $m(\lambda)$ is smaller than $k$.
+
+\begin{pitfall}[Subtract k, not the reported count]
+The answer is $g(\lambda) - \lambda k$. With the reported count, the result is $f(m(\lambda))$, the answer to a different question. In the example with $k=3$ it would give $-10 - 2\cdot2 = -14$ instead of $-16$. The mistake is invisible on inputs without ties.
+\end{pitfall}
+
+\cppfile{aliens-trick/penalty.hpp}{Binary search over the fee}
+
+\textbf{The search range.} The upper end has to be at least $d_{k+1}$, or the condition may never be true. The lower end only has to be at most $d_k$. If it is above $d_{k+1}$, the search may stop at the lower end itself, and $k$ is a winner there too. For our segments let $M$ be the largest $|a_i|$ (at least 1):
+\begin{itemize}
+\item $d_{j} \le nM$, because removing a segment from the best choice with $j$ segments loses at most $nM$.
+\item $d_j \ge -M$ for $1 \le j \le n$. In the best choice with $j-1 < n$ segments, either some element is unused and can be added as its own segment, which loses at most $M$, or some segment has two elements and can be split for free.
+\end{itemize}
+
+\cppfile{aliens-trick/segments.hpp}{Exactly k segments with the largest total}
+
+\begin{example}
+Run the DP on $a = [5,-2,4,-7,3,-2,6]$ with fee $2$. Each cell is (cost, count) after the element.
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+$a_i$ & 5 & $-2$ & 4 & $-7$ & 3 & $-2$ & 6\\\midrule
+open & $(-3,1)$ & $(-1,1)$ & $(-5,1)$ & $(2,1)$ & $(-6,2)$ & $(-4,2)$ & $(-10,2)$\\
+closed & $(-3,1)$ & $(-3,1)$ & $(-5,1)$ & $(-5,1)$ & $(-6,2)$ & $(-6,2)$ & $(-10,2)$\\\bottomrule
+\end{tabular}
+\end{center}
+At the third element there is a tie. Extending gives $-1 - 4 = -5$ with one segment, and starting again from \emph{closed} gives $-3 + 2 - 4 = -5$ with two. The smaller count stays. The fee $1$ reports 4 segments, so for $k=3$ the search ends at $2$ and returns $-10 - 2\cdot3 = -16$. One such choice is $[5]$, $[4]$, $[3,-2,6]$.
+\end{example}
+
+The cost is $O(n\log(nM))$: one pass per step of the search.
+
+\section{Proving convexity}
+
+Convexity is a property of the problem, and it must be checked each time. There are two standard arguments.
+
+\subsection{The problem is a flow}
+
+If $f(k)$ is the smallest cost of sending $k$ units through a network with integer capacities, then $f$ is convex. \chref{min-cost-flow} shows why: the cheapest flow can be built one unit at a time along cheapest augmenting paths, and the lengths of those paths never decrease.
+
+For the segments, make two nodes $u_i$ and $v_i$ for each element, a source $S$ and a sink $T$. Every edge has capacity 1.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,nd/.style={circle,draw=ink,fill=white,minimum size=0.72cm,inner sep=0},>={Stealth}]
+\node[nd,fill=mint] (S) at (4.6,2){$S$};\node[nd,fill=mint] (T) at (4.6,-2){$T$};
+\foreach \i/\side in {0/below,1/above,2/above}{\node[nd] (u\i) at (\i*3.8,0){$u_\i$};\node[nd] (v\i) at (\i*3.8+1.9,0){$v_\i$};
+\draw[->,accent,very thick] (u\i)--node[\side]{$-a_\i$}(v\i);
+\draw[->,ink!60] (S)--(u\i);\draw[->,ink!60] (v\i)--(T);}
+\draw[->,ink!60] (v0)--(u1);\draw[->,ink!60] (v1)--(u2);
+\end{tikzpicture}
+\end{center}
+
+A unit of flow enters at some $u_i$, moves right and leaves from some $v_j$. It has paid for $a_i,\dots,a_j$, one non-empty segment. The capacities keep the segments disjoint. In the other direction, any $k$ disjoint segments give a flow of $k$ units with the same cost. The network has no cycles, so negative costs cause no trouble. Hence $f$ is convex.
+
+We never run a flow algorithm. The network is only there for the proof.
+
+\subsection{Blocks with the quadrangle inequality}
+
+Cut $0..n$ into exactly $k$ blocks, where block $(j,i)$ costs $c(j,i)$ and
+\[ c(a,b') + c(b,d) \le c(a,d) + c(b,b') \qquad (a \le b \le b' \le d), \]
+as in \chref{divide-conquer-dp}. Let $f(k)$ be the smallest total for $1 \le k \le n$.
+
+\begin{theorem}\label{aliens-trick:convex}
+If $c$ satisfies the quadrangle inequality, then $f(k-1) + f(k+1) \ge 2f(k)$ for $1 < k < n$.
+\end{theorem}
+\begin{proof}
+A cut is a path of jumps from $0$ to $n$. Let $P$ be a cheapest path with $k-1$ jumps, with stops $0 = u_0 < \dots < u_{k-1} = n$. Let $Q$ be a cheapest path with $k+1$ jumps, with stops $0 = v_0 < \dots < v_{k+1} = n$.
+
+Compare $u_s$ with $v_{s+1}$. At $s = 0$ we have $u_0 = 0 < v_1$. At $s = k-1$ we have $u_{k-1} = n > v_k$. So there is an $s$ with $0 \le s \le k-2$ for which $u_s \le v_{s+1}$ and $u_{s+1} > v_{s+2}$. That gives
+\[ u_s \le v_{s+1} < v_{s+2} < u_{s+1}, \]
+a jump of $Q$ inside a jump of $P$. Exchange the ends of the paths:
+\begin{itemize}
+\item follow $P$ to $u_s$, jump to $v_{s+2}$, follow $Q$ to $n$: $s + 1 + (k-1-s) = k$ jumps;
+\item follow $Q$ to $v_{s+1}$, jump to $u_{s+1}$, follow $P$ to $n$: $(s+1) + 1 + (k-2-s) = k$ jumps.
+\end{itemize}
+By the quadrangle inequality, the new jumps $(u_s, v_{s+2})$ and $(v_{s+1}, u_{s+1})$ together cost at most as much as the old ones $(u_s, u_{s+1})$ and $(v_{s+1}, v_{s+2})$. So two paths with $k$ jumps each cost at most $f(k-1) + f(k+1)$ in total, and each of them costs at least $f(k)$.
+\end{proof}
+
+With a fee, the cost of a block is $c(j,i) + \lambda$. The two extra $\lambda$ on each side of the quadrangle inequality cancel, so it still holds. The problem without the count is the same-layer DP of \chref{monotone-queue-smawk}, which takes $O(n\log n)$. In total we need $O(n \log n\log C)$ for any $k$, compared with $O(kn\log n)$ for divide and conquer.
+
+\begin{pitfall}[If you cannot prove it]
+Compute $f$ for all $k$ by brute force on a few thousand small random inputs, and look at the differences $d_k$. One increase is enough to rule the method out. If there is none, you have good evidence, but no proof. When $f$ is not convex, the search still returns a number. It is the height of the lower boundary in the picture above $k$, which is at most $f(k)$, and too small for the hidden points.
+\end{pitfall}
+
+\section{Recovering an actual solution}\label{aliens-trick:recover}
+
+Following the DP choices for the final fee gives a best solution with $m(\lambda)$ pieces. If that is less than $k$, we have the right value but the wrong solution. We need a winner with exactly $k$ pieces.
+
+For blocks, the proof of Theorem~\ref{aliens-trick:convex} tells us how to build one. Let $u_0..u_p$ be a cheapest path with the fewest jumps for the fee $\lambda$, and $v_0..v_q$ a cheapest path with the most jumps. Then $p \le k \le q$. If $p = k$ we are done. Otherwise let $\delta = q - k$, the number of jumps by which the second path is too long. Look for an $s$ with
+\[ u_s \le v_{s+\delta} \quad\text{and}\quad u_{s+1} > v_{s+\delta+1} . \]
+It exists: at $s = 0$ the first part holds because $u_0 = 0$, and at $s = p$ we have $u_p = n > v_{p+\delta}$, because $p + \delta = p + q - k < q$. Now follow $u$ to $u_s$, jump to $v_{s+\delta+1}$, and follow $v$ to the end. This path has $s + 1 + (q - s - \delta - 1) = k$ jumps. The other exchanged path has $p + q - k$ jumps. Together they cost no more than two optimal paths, fee included, so both are optimal for $\lambda$.
+
+\begin{example}
+A road has stops at $x = [0,2,3,5,9,10,12]$. We travel from the first to the last in exactly $k = 5$ days, and a day of length $s$ costs $(s-2)^2$. The best costs for $1$ to $6$ days are $100, 34, 14, 6, 6, 6$. So $d_5 = d_6 = 0$ and the search ends at $\lambda = 0$. The fewest jumps give stops with indices $u = 0,1,3,4,6$, and the most give $v = 0,1,2,3,4,5,6$. Here $\delta = 6 - 5 = 1$.
+
+\begin{center}
+\begin{tikzpicture}[x=1.45cm,y=1cm,font=\small,dot/.style={circle,fill,inner sep=1.5pt}]
+\foreach \g in {0,...,6}{\draw[ink!25,densely dotted] (\g,0.5)--(\g,-3.1);\node[above] at (\g,0.5){\g};}
+\draw[ink,thick] (0,0)--(6,0);\foreach \g/\l in {0/0,1/1,3/2,4/3,6/4}{\node[dot,ink] at (\g,0){};\node[above right=-1pt,font=\scriptsize] at (\g,0){$u_\l$};}
+\draw[accent,thick] (0,-1.3)--(6,-1.3);\foreach \g in {0,...,6}{\node[dot,accent] at (\g,-1.3){};\node[below right=-1pt,font=\scriptsize] at (\g,-1.3){$v_\g$};}
+\draw[leaf,very thick,densely dotted,-{Stealth}] (4.03,-0.06)--(4.96,-1.23);
+\draw[ink,thick] (0,-2.7)--(4,-2.7);\draw[leaf,thick] (4,-2.7)--(5,-2.7);\draw[accent,thick] (5,-2.7)--(6,-2.7);
+\foreach \g in {0,1,3,4}{\node[dot,ink] at (\g,-2.7){};}\foreach \g in {5,6}{\node[dot,accent] at (\g,-2.7){};}
+\node[anchor=east] at (-0.3,0){4 days};\node[anchor=east] at (-0.3,-1.3){6 days};\node[anchor=east] at (-0.3,-2.7){5 days};
+\end{tikzpicture}
+\end{center}
+
+We compare $u_{s+1}$ with $v_{s+2}$: $1 \le 2$, $3 \le 3$, $4 \le 4$, and then $u_4 = 6 > v_5 = 5$. So $s = 3$. We keep $u_0..u_3$ and continue with $v_5, v_6$, which gives the stops $0,1,3,4,5,6$. The days have lengths $2,3,4,1,2$ and cost $0+1+4+1+0 = 6$.
+\end{example}
+
+The same-layer DP from \chref{monotone-queue-smawk} works with single numbers, not pairs. To make it break ties by count, we multiply every cost by $n+1$ and add $1$ per block. Counts are at most $n$, so they can never outweigh a difference of $1$ in the real cost. Adding $-1$ per block instead prefers the most blocks.
+
+\cppfile{aliens-trick/splice.hpp}{Exactly k blocks, with the cuts}
+
+For the range of fees, suppose $0 \le c \le M$. Joining two blocks shows $d_{k+1} \le M$, and splitting a block shows $d_k \ge -2M$. If splitting a block never costs more, as with a sum of squares of lengths, the lower end can be $0$. That is worth using, because a large negative fee makes the scaled numbers large.
+
+For other DPs there is a more general way. Store for each state both the fewest and the most pieces among its cheapest solutions. Walk back from the end with the exact number of pieces still needed, and move to any cheapest predecessor whose range contains the number that must remain. This is correct if every count between the fewest and the most can be reached at every state. That holds when the count-limited cost is convex at each state, which a flow or exchange argument for prefixes usually gives.
+
+\section{Other uses}
+
+\textbf{A budget shared by independent parts.} The method does not need a DP. Suppose we split $k$ identical items among $r$ groups, and group $t$ costs $h_t(x)$ when it receives $x$ items, with $h_t$ convex. With a fee per item the groups no longer affect each other: each one takes items while the next item saves more than $\lambda$. If this can be computed by formula or by a binary search in each group, one step takes about $O(r)$ time even when $k$ is $10^{18}$. The total cost is convex in $k$, because the best choice always takes the $k$ largest savings, and those are in decreasing order.
+
+\textbf{Real-valued costs.} The fee is then a real number too. Ties need no special care for the value: $g$ is continuous, so a $\lambda$ very close to the right one gives $g(\lambda) - \lambda k$ very close to $f(k)$. Run a fixed number of steps, such as 60 to 100, instead of testing for equality.
+
+\textbf{At most k pieces.} If the best number of pieces with fee $0$ is already at most $k$, the answer is $g(0)$. Otherwise solve for exactly $k$, because by convexity $f$ is still decreasing there.
+
+\textbf{Two counts at once.} Fees for two different counts can be nested, one binary search inside the other. This needs more than convexity in each count separately. The function of both counts together has to be convex, and even then the ties can hide the integer point we want. A flow model with both counts on edges needs its own argument. Treat this as a separate proof each time.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Overflow.} $g(\lambda)$ can contain $n$ fees. With $\lambda$ up to $10^{14}$ and $n = 10^5$, that is $10^{19}$. Find a tighter range for the fee, or use \code{\_\_int128}.
+\item \textbf{Division of negative numbers.} \code{(lo + hi) / 2} rounds towards zero, which can loop forever when the range is negative. \code{lo + (hi - lo) / 2} rounds down.
+\item \textbf{Impossible counts.} If only some counts are possible, for example if pieces must have length at least $3$, stay within the possible range of $k$. The value outside it is $+\infty$, and no finite fee reaches it.
+\item \textbf{Ties decided halfway.} All comparisons in the DP have to use the pair. A single comparison of costs alone can report a count that is not the fewest, and the search then goes the wrong way.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Guard Duty (medium)}{https://codeforces.com/problemset/problem/958/E2}{2200}
+\prob{USACO}{Building a Tall Barn}{https://usaco.org/index.php?page=viewproblem2\&cpid=697}{Hard}
+\prob{Codeforces}{MST Company}{https://codeforces.com/problemset/problem/125/E}{2400}
+\prob{AtCoder}{Red and Blue Lamps}{https://atcoder.jp/contests/abc218/tasks/abc218_h}{Hard}
+\prob{Codeforces}{Teleporters}{https://codeforces.com/problemset/problem/1661/F}{2600}
+\prob{Codeforces}{Résumé Review}{https://codeforces.com/problemset/problem/1344/D}{2700}
+\prob{Codeforces}{New Year and Handle Change}{https://codeforces.com/problemset/problem/1279/F}{2800}
+\prob{oj.uz}{Aliens}{https://oj.uz/problem/view/IOI16_aliens}{Very hard}
+\prob{Codeforces}{Gosha is hunting}{https://codeforces.com/problemset/problem/739/E}{3000}
+\end{problems}
