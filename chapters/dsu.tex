@@ -1,0 +1,206 @@
+\chapter{Disjoint Set Union}\label{ch:dsu}
+\chapterinfo{2}{\chref{complexity}, \chref{graph-traversal}}{almost $O(1)$ amortised per operation, $O(\log n)$ with rollback}
+
+There are $n$ elements, numbered $0$ to $n-1$. At first each is alone in a group of its own. Then two kinds of requests arrive, mixed together:
+\begin{itemize}
+\item \code{unite(a, b)}: the groups of $a$ and $b$ become one group.
+\item \code{same(a, b)}: are $a$ and $b$ in the same group?
+\end{itemize}
+If we draw an edge between $a$ and $b$ for every \code{unite}, the groups are the connected components of a graph that keeps growing. A graph search answers a question about a fixed graph in $O(n + m)$ time, where $m$ is the number of edges. Doing that again for each of $200\,000$ questions is hopeless.
+
+We could store for each element the number of its group. Then \code{same} is one comparison, but \code{unite} has to renumber a whole group. The structure of this chapter, the \emph{disjoint set union} or DSU (also called union-find), avoids renumbering by letting groups point at each other.
+
+\section{Trees of parents}
+
+Each group is a tree. Every element $v$ stores one number, \code{parent[v]}. One element of each group, the \emph{root}, is its own parent, and it stands for the whole group. From any element we reach the root by following parents. That is the operation \code{find(v)}. Two elements are in the same group exactly when they have the same root.
+
+To unite two groups, find both roots and make one the parent of the other. A single number changes, and everybody in the lower tree has a new root.
+
+The cost of \code{find} is the depth of $v$, meaning the number of steps to the root. If we are careless, the trees turn into long chains: \code{unite(0,1)}, \code{unite(1,2)}, \code{unite(2,3)} and so on, always hanging the old root under the new element, gives depth $n-1$. Two repairs are known. Each works alone, and together they are extremely fast.
+
+\subsection{Union by size}
+
+Store the number of elements of each tree at its root. When uniting, hang the smaller tree under the root of the larger one. For equal sizes either way is fine.
+
+\begin{claim}
+With union by size, no element is ever deeper than $\log_2 n$.
+\end{claim}
+\begin{proof}
+Watch one element $v$. Its depth grows only when its root is hung under another root, and then it grows by exactly 1. In that case $v$ was in the smaller tree (or the sizes were equal), so the new tree is at least twice as large as the old tree of $v$. The size of $v$'s tree starts at 1 and never exceeds $n$, so it can double at most $\log_2 n$ times.
+\end{proof}
+
+\subsection{Path compression}
+
+When \code{find(v)} has walked up to the root, we know the root of every element on the way. So hang all of them directly under it. The groups do not change, and the next visit is short.
+
+\begin{example}
+Start with six single elements. For equal sizes, the root of the first group stays on top.
+\begin{center}
+\begin{tikzpicture}[nd/.style={circle,draw=ink!60,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},hot/.style={nd,fill=warm,draw=accent},lab/.style={font=\footnotesize,align=center},>={Stealth}]
+\begin{scope}
+\node[nd] (a) at (0,0){0};\node[nd] (b) at (-0.6,-1){1};\node[nd] (c) at (0.6,-1){2};\node[nd] (d) at (0.6,-2){3};\draw[->] (b)--(a);\draw[->] (c)--(a);\draw[->] (d)--(c);
+\node[nd] (e) at (1.8,0){4};\node[nd] (f) at (1.8,-1){5};\draw[->] (f)--(e);\node[lab] at (0.8,-2.9){after unite(0,1), unite(2,3),\\unite(1,3), unite(4,5)};
+\end{scope}
+\draw[->,thick,accent] (2.7,-1)--(3.6,-1);
+\begin{scope}[xshift=5.1cm]
+\node[nd] (a) at (0,0){0};\node[nd] (b) at (-0.8,-1){1};\node[nd] (c) at (0,-1){2};\node[hot] (d) at (0.8,-1){3};\draw[->] (b)--(a);\draw[->] (c)--(a);\draw[->] (d)--(a);
+\node[nd] (e) at (1.9,0){4};\node[nd] (f) at (1.9,-1){5};\draw[->] (f)--(e);\node[lab] at (0.7,-2.9){unite(5,3) first calls find(3),\\which compresses};
+\end{scope}
+\draw[->,thick,accent] (7.9,-1)--(8.8,-1);
+\begin{scope}[xshift=10.6cm]
+\node[nd] (a) at (0,0){0};\node[nd] (b) at (-1.2,-1){1};\node[nd] (c) at (-0.4,-1){2};\node[nd] (d) at (0.4,-1){3};\node[nd] (e) at (1.2,-1){4};\node[nd] (f) at (1.2,-2){5};\foreach \x in {b,c,d,e}\draw[->] (\x)--(a);\draw[->] (f)--(e);\node[lab] at (0,-2.9){then root 4 (size 2) goes\\under root 0 (size 4)};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\cppfile{dsu/dsu.hpp}{Disjoint set union}
+
+How fast is this? Compression alone already gives a good bound, and the proof is short.
+
+\begin{claim}
+Let $q$ be the number of calls to \code{find}. With path compression, even if unions hang the trees the wrong way round, all calls together take $O((n + q)\log n)$ steps.
+\end{claim}
+\begin{proof}
+For an element $v$, let $s(v)$ be the number of elements in the subtree of $v$, that is, $v$ and all elements whose way to the root passes $v$. A step from $v$ to its parent $p$ is \emph{light} if $s(v) \le s(p)/2$, and \emph{heavy} otherwise.
+
+On one walk to the root, each light step at least doubles $s$, so there are at most $\log_2 n$ light steps. At most one step ends at the root. It remains to count the heavy steps from $v$ to a $p$ that is not the root. The compression takes $v$ and its subtree away from $p$. Since the step was heavy, $s(p)$ falls to less than half. Can $s(p)$ ever grow again? Unions hang trees only under roots, and an element that has stopped being a root never becomes one again, so no. Therefore each $p$ is halved this way at most $\log_2 n$ times, which gives at most $n\log_2 n$ steps of this kind in the whole run.
+\end{proof}
+
+With both repairs together, Tarjan proved in 1975 that the average cost of an operation is $O(\alpha(n))$. Here $\alpha$ is the inverse Ackermann function, which grows so slowly that $\alpha(n) \le 4$ for every $n$ that could ever occur. The proof is long and we leave it out. Treat the operations as constant in your estimates.
+
+The root is also a good place to store facts about the group: its size, its smallest element, the sum of its values. Whatever can be combined from two groups in $O(1)$ costs nothing extra. If you need the list of members, see \chref{small-to-large}.
+
+\section{Elements with differences}
+
+Now each element $v$ has an unknown number $x_v$. We are told facts of the form $x_b - x_a = d$, one after another. For each one we want to know whether it contradicts the earlier facts, and we want to answer questions such as ``what is $x_b - x_a$?'' whenever the facts determine it.
+
+Facts connect elements, and within a connected group all differences are determined: go from one element to the other along the facts and add up. Between two groups nothing is known. So the groups are a DSU, and we only have to remember the differences as well. Store them along the tree edges:
+\[ \code{up[v]} = x_v - x_{\text{parent of } v}. \]
+For a root this is 0. Adding up \code{up} along the way from $v$ to its root $r$ gives $x_v - x_r$, since everything in between cancels. For two elements of the same group,
+\[ x_b - x_a = (x_b - x_r) - (x_a - x_r). \]
+
+\textbf{Compression.} When $v$ is moved directly under the root, \code{up[v]} must become $x_v - x_r$. First compress the parent $p$ recursively, after which \code{up[p]} $= x_p - x_r$. Then add that to \code{up[v]} $= x_v - x_p$.
+
+\textbf{Union.} The new fact is $x_b - x_a = d$, and $a$ and $b$ have different roots $r_a$ and $r_b$. After compressing, $x_a = x_{r_a} + \code{up[a]}$ and $x_b = x_{r_b} + \code{up[b]}$. Put both into the fact and solve for the difference of the roots:
+\[ x_{r_b} - x_{r_a} = \code{up[a]} + d - \code{up[b]}. \]
+Call this $w$. If $r_b$ goes under $r_a$, then \code{up} of $r_b$ is $w$. If the sizes ask for the opposite, $r_a$ goes under $r_b$ and gets $-w$.
+
+\begin{example}
+Four elements. We hear $x_1 - x_0 = 3$ and $x_3 - x_2 = 4$, and then $x_3 - x_1 = 5$. In the last step the roots are $r_a = 0$ and $r_b = 2$, so $w = 3 + 5 - 4 = 4$.
+\begin{center}
+\begin{tikzpicture}[nd/.style={circle,draw=ink!60,fill=soft,minimum size=0.62cm,inner sep=0pt,font=\small},w/.style={font=\small,text=accent},>={Stealth}]
+\node[nd] (a) at (0,0){0};\node[nd] (b) at (0,-1.2){1};\node[nd] (c) at (1.6,0){2};\node[nd] (d) at (1.6,-1.2){3};
+\draw[->] (b)--node[w,left]{3}(a);\draw[->] (d)--node[w,right]{4}(c);\draw[dashed,accent] (b)--node[w,below]{$+5$}(d);
+\draw[->,thick,accent] (2.7,-0.6)--(3.8,-0.6);
+\begin{scope}[xshift=5.4cm]\node[nd] (a) at (0,0){0};\node[nd] (b) at (-0.8,-1.2){1};\node[nd] (c) at (0.8,-1.2){2};\node[nd] (d) at (0.8,-2.4){3};\draw[->] (b)--node[w,left]{3}(a);\draw[->] (c)--node[w,right]{4}(a);\draw[->] (d)--node[w,right]{4}(c);\end{scope}
+\end{tikzpicture}
+\end{center}
+Check it with $x_0 = 0$: then $x_1 = 3$, $x_2 = 4$ and $x_3 = 8$, and indeed $8 - 3 = 5$. If we are now told $x_3 - x_0 = 7$, this contradicts $x_3 - x_0 = 4 + 4 = 8$ and is rejected.
+\end{example}
+
+\cppfile{dsu/weighted_dsu.hpp}{DSU with differences}
+
+The numbers may be anything that can be added and subtracted, for example remainders modulo $k$ (reduce after each step).
+
+\subsection{Two sides}
+
+An important special case has only two possible values: every element is on one of two sides, and facts say that two elements are on the \emph{same} side or on \emph{different} sides. Take differences modulo 2, where $0$ means same and $1$ means different. Then $+$ and $-$ are both xor, and \code{up[v]} is a single bit.
+
+If you would rather not touch the DSU, there is a trick with a plain one. Make two nodes for every element $v$. Node $v$ is the statement ``$v$ is on side A'', and node $v + n$ is the statement ``$v$ is on side B''. Unite two nodes when each statement implies the other. ``$a$ and $b$ are on different sides'' means that ($a$ on A) goes with ($b$ on B), and ($a$ on B) goes with ($b$ on A). So each fact causes two unions.
+
+If a fact would put $v$ and $v+n$ in one group, then ``$v$ on A'' would imply ``$v$ on B'', which is a contradiction. The code tests for this first: if $a$ and $b$ are already known to be on the same side, it refuses to put them on different ones, and the other way round. The same trick with $k$ copies of each element works for differences modulo a small $k$.
+
+\cppfile{dsu/two_sides.hpp}{Same side or different sides, with a plain DSU}
+
+A graph is \emph{bipartite} if its vertices can be put on two sides so that every edge joins different sides. Calling \code{tell(u, v, 1)} for each new edge shows at which moment a growing graph stops being bipartite.
+
+\section{Taking unions back}
+
+Sometimes we want to undo the latest unions, for instance in a recursive search that adds a few edges, explores, and returns. Without path compression a union changes very little: one parent and one size. Keep a stack with the root that was hung in each union. To undo the most recent one, take that root $b$ from the stack, subtract its size from its parent's size, and make $b$ a root again.
+
+Later unions may have changed the same sizes, so undoing must go strictly backwards. Then at the moment of undoing, everything is as it was directly after that union, and the step back is exact.
+
+Path compression has to go. Undoing it is possible in principle, by recording each change, but its good average came from the fact that an expensive \code{find} makes the later ones cheap. After an undo, the same expensive \code{find} can be repeated again and again. Union by size needs no averaging: every single \code{find} takes at most $\log_2 n$ steps.
+
+\cppfile{dsu/rollback_dsu.hpp}{DSU with rollback}
+
+\section{Changing the order of events}
+
+A DSU can only merge. If all requests are known before we must answer the first one, the problem is called \emph{offline}, and we may process them in any order that suits us.
+
+\subsection{Deletions: go backwards}
+
+Suppose a graph with $n$ vertices \emph{loses} its edges one after another, and we want the number of connected components after each removal. A DSU cannot split a group. But seen backwards in time, edges only arrive. Build the final graph, and then put the edges back in reverse order. Each union that really joins two groups lowers the number of components by 1.
+
+\begin{example}
+Four vertices and the edges $e_0 = (0,1)$, $e_1 = (1,2)$, $e_2 = (2,3)$, $e_3 = (3,0)$. The edges $e_0$, $e_2$, $e_1$ are removed in this order.
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+backwards step & groups & components\\\midrule
+only $e_3$ is left & $\{0,3\},\{1\},\{2\}$ & 3 (after 3 removals)\\
+put back $e_1$ & $\{0,3\},\{1,2\}$ & 2 (after 2 removals)\\
+put back $e_2$ & $\{0,1,2,3\}$ & 1 (after 1 removal)\\
+put back $e_0$ & $\{0,1,2,3\}$ & 1 (before any removal)\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\cppfile{dsu/reverse_time.hpp}{Components while edges disappear}
+
+\subsection{Limits: sort the questions}
+
+Each edge has a weight, and each question has the form ``are $a$ and $b$ connected if we may only use edges of weight at most $w$?''. For one $w$, unite the ends of all allowed edges. For a larger $w$ the allowed edges are the same and some more. So sort the edges by weight, sort the questions by $w$, and move through both lists together: before answering a question, add the edges that have become allowed. With $m$ edges and $q$ questions the sorting costs $O(m\log m + q\log q)$ and the rest is $m$ unions and $q$ comparisons.
+
+Adding edges in order of weight is also the heart of Kruskal's algorithm (\chref{mst}). If the questions must be answered at once, use a Kruskal reconstruction tree (\chref{kruskal-reconstruction-tree}). If edges both appear and disappear, neither direction of time works. The solution in \chref{offline-dynamic-connectivity} is built on the rollback DSU from this chapter.
+
+\section{Jumping over dead positions}
+
+Positions $0$ to $n-1$ are in a row. Now and then one of them dies, and we ask for the first living position at or after $i$. A \code{std::set} of living positions does this in $O(\log n)$. A DSU does it with a single array.
+
+Let \code{jump[i] = i} for a living position. When $i$ dies, point it to the first living position after it. Following the pointers from any $i$ ends at the living position we want. To make sure that there always is one, add a position $n$ that never dies. The groups are the stretches of dead positions together with the living one that ends them, and that one must be the root. So we cannot choose the root by size, and rely on path compression alone, for which we proved $O(\log n)$ amortised above.
+
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum size=0.72cm,font=\small},>={Stealth}]
+\foreach \i/\c in {0/mint,1/warm,2/warm,3/warm,4/mint,5/mint,6/soft}\node[cell,fill=\c] (c\i) at (\i*1.15,0){\i};
+\draw[->,ink!70] (c3.north) to[bend left=35] (c4.north west);\draw[->,ink!70] (c2.north) to[bend left=42] (c4.north);\draw[->,ink!70] (c1.south) to[bend right=30] (c4.south);
+\node[font=\small] at (3.45,-1.35){$n = 6$; positions 2, 3 and then 1 have died; position 6 never dies};
+\end{tikzpicture}
+\end{center}
+
+The typical use is a job in which every cell has to be handled once. Strokes of paint cover ranges of cells, one over the other, and we want the final colours. A cell shows the \emph{last} stroke that covered it. So go through the strokes backwards: now the first stroke to reach a cell decides it, and the cell can be removed. With \code{next} we jump over all cells that are done.
+
+\begin{example}
+Six cells and three strokes: A on cells 0 to 3, B on cells 2 to 5, C on cells 3 to 4. Backwards, C takes 3 and 4. B starts at 2, takes it, jumps to 5 and takes that. A takes 0 and 1, and the next living cell is 6, beyond its end. The result is A A B C C B.
+\end{example}
+
+Each cell is removed once, and each stroke makes one more call that finds nothing. For $s$ strokes that is $O(n + s)$ calls of \code{next}, instead of up to $n\cdot s$ steps of painting.
+
+\cppfile{dsu/next_alive.hpp}{Next living position, and painting backwards}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Uniting elements instead of roots.} \code{parent[a] = b} for arbitrary $a$ tears $a$ away from its group. Always call \code{find} first.
+\item \textbf{Reading \code{parent[v]} as the group.} It may be out of date. Only \code{find(v)} is the root.
+\item \textbf{\code{size[v]} for a non-root.} It is an old value. Use \code{size[find(v)]}.
+\item \textbf{Deep recursion.} The recursive \code{find} is safe with union by size. With compression alone the first call on a long chain can go $n$ levels deep, which is why \code{next} uses loops.
+\item \textbf{The sign in the weighted version.} Decide on one meaning of \code{up} and derive the formula from it, as above. Then test with three elements.
+\item \textbf{Compression with rollback.} It gives wrong answers after an undo unless each change is recorded, and even then it no longer beats the \(O(\log n)\) of union by size.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Unionfind}{https://judge.yosupo.jp/problem/unionfind}{Easy}
+\prob{CSES}{Road Construction}{https://cses.fi/problemset/task/1676}{Easy}
+\prob{Codeforces}{News Distribution}{https://codeforces.com/problemset/problem/1167/C}{1400}
+\prob{Codeforces}{Knight Tournament}{https://codeforces.com/problemset/problem/356/A}{1500}
+\prob{Kattis}{Almost Union-Find}{https://open.kattis.com/problems/almostunionfind}{Medium}
+\prob{Codeforces}{Split Into Two Sets}{https://codeforces.com/problemset/problem/1702/E}{1600}
+\prob{Codeforces}{Destroying Array}{https://codeforces.com/problemset/problem/722/C}{1600}
+\prob{AtCoder}{Good Set Query}{https://atcoder.jp/contests/abc328/tasks/abc328_f}{Medium}
+\prob{Codeforces}{Restructuring Company}{https://codeforces.com/problemset/problem/566/D}{1900}
+\prob{Codeforces}{Mahmoud and a Dictionary}{https://codeforces.com/problemset/problem/766/D}{2000}
+\prob{Codeforces}{Envy}{https://codeforces.com/problemset/problem/891/C}{2300}
+\prob{Codeforces}{Team-Building}{https://codeforces.com/problemset/problem/1444/C}{2500}
+\end{problems}

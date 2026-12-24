@@ -13,7 +13,7 @@ struct NextAlive {
         while (jump[i] != r) i = exchange(jump[i], r);  // point the whole path at r
         return r;
     }
-    void remove(int i) { jump[i] = i + 1; }  // i must be alive and < n
+    void remove(int i) { jump[i] = next(i + 1); }  // i must be alive and < n
 };
 
 // Strokes (l, r, colour) paint cells l..r-1 in the given order, each over the last.

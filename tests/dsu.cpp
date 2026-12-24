@@ -3,6 +3,7 @@
 #include "dsu/rollback_dsu.hpp"
 #include "dsu/reverse_time.hpp"
 #include "dsu/next_alive.hpp"
+#include "dsu/two_sides.hpp"
 #define CHECK(c) do { if (!(c)) { cerr << "failed line " << __LINE__ << "\n"; exit(1); } } while (0)
 
 // component labels by repeated relabelling
@@ -63,6 +64,24 @@ int main() {
                 int u = rnd(n), v = rnd(n);
                 bool diff = r.find(u) != r.find(v);
                 CHECK(r.unite(u, v) == diff && r.find(u) == r.find(v));
+            }
+        }
+        {   // two sides, against all 2^n assignments that satisfy the accepted facts
+            int k = 1 + rnd(6);
+            TwoSides ts(k);
+            vector<int> ok;
+            for (int x = 0; x < 1 << k; x++) ok.push_back(x);
+            for (int q = 0; q < 10; q++) {
+                int a = rnd(k), b = rnd(k), t = rnd(2);
+                vector<int> keep;
+                for (int x : ok) if (((x >> a ^ x >> b) & 1) == t) keep.push_back(x);
+                CHECK(ts.tell(a, b, t) == !keep.empty());
+                if (!keep.empty()) ok = keep;
+                for (int u = 0; u < k; u++) for (int v = 0; v < k; v++) {
+                    bool can[2] = {false, false};
+                    for (int x : ok) can[(x >> u ^ x >> v) & 1] = true;
+                    CHECK(ts.known(u, v) == (can[0] && can[1] ? -1 : can[1]));
+                }
             }
         }
         vector<int> order(e.size());
