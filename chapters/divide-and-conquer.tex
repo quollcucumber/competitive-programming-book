@@ -1,0 +1,273 @@
+\chapter{Divide and Conquer}\label{ch:divide-and-conquer}
+\chapterinfo{2}{\chref{complexity}, \chref{sorting}, \chref{two-pointers}}{often $O(n \log n)$; Karatsuba multiplication $O(n^{1.585})$}
+
+Merge sort (\chref{sorting}) sorts two halves separately and then merges them. That plan works far beyond sorting. A divide and conquer algorithm
+\begin{itemize}
+\item cuts the input into smaller inputs of the \emph{same} problem,
+\item solves each of them by calling itself, stopping at inputs so small that the answer is obvious,
+\item combines the results into the answer for the whole input.
+\end{itemize}
+All the thinking goes into the last step. While you design it, you may assume that the recursive calls are correct. This is proof by induction: if tiny inputs are handled correctly, and a correct answer for the parts always gives a correct answer for the whole, then every input is handled correctly.
+
+\section{A first example: tiling a board}
+
+Take a board of $2^k \times 2^k$ cells and remove one cell, the hole. Can the rest be covered by L-shaped tiles of three cells, without overlaps, wherever the hole is?
+
+Cut the board into four quarters. Each is a $2^{k-1} \times 2^{k-1}$ board, so we would like to use recursion. But only one quarter has a hole. The other three are complete, and a complete board is not our problem: its number of cells is not even divisible by 3.
+
+We can create the missing holes. Put one tile in the centre of the board, so that it covers one cell in each of the three complete quarters. For each quarter, the cell already covered acts as its hole. Now all four quarters are smaller copies of the original problem. When $k = 0$ the board is a single cell, which is the hole, and there is nothing to do.
+
+\begin{example}
+A $4 \times 4$ board with the hole (black) in row 0, column 1. The first tile goes in the centre and avoids the top left quarter. Then every quarter is a $2 \times 2$ board with one cell taken, which is finished by one tile.
+\begin{center}
+\begin{tikzpicture}[x=0.6cm,y=-0.6cm,font=\small\sffamily]
+\begin{scope}
+\fill[ink] (1,0) rectangle +(1,1);
+\foreach \r/\c in {1/2,2/1,2/2}{\fill[accent!45] (\c,\r) rectangle +(1,1);\node at (\c+0.5,\r+0.5){1};}
+\draw[ink!40,step=0.6cm] (0,0) grid (4,4);\draw[ink,very thick] (0,0) rectangle (4,4) (2,0)--(2,4) (0,2)--(4,2);
+\end{scope}
+\draw[-{Stealth},thick] (4.6,2)--(5.8,2);
+\begin{scope}[shift={(6.4,0)}]
+\fill[ink] (1,0) rectangle +(1,1);
+\foreach \r/\c/\t/\col in {1/2/1/accent!45,2/1/1/accent!45,2/2/1/accent!45,0/0/2/ink!20,1/0/2/ink!20,1/1/2/ink!20,0/2/3/leaf!35,0/3/3/leaf!35,1/3/3/leaf!35,2/0/4/leaf!35,3/0/4/leaf!35,3/1/4/leaf!35,2/3/5/ink!20,3/2/5/ink!20,3/3/5/ink!20}{\fill[\col] (\c,\r) rectangle +(1,1);\node at (\c+0.5,\r+0.5){\t};}
+\draw[ink!40,step=0.6cm] (0,0) grid (4,4);\draw[ink,very thick] (0,0) rectangle (4,4);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\cppfile{divide-and-conquer/tromino.hpp}{Covering a board with one hole by L-tiles}
+
+There is a general lesson here. When the parts are not quite the same problem as the whole, change the problem or do some work \emph{before} the recursive calls until they are.
+
+\section{What does a recursion cost?}
+
+Suppose an input of size $n$ is cut into $a$ parts of size $n/b$ each, and that all work outside the recursive calls takes about $n^d$ steps. Let $T(n)$ be the total number of steps. Then
+\[ T(n) = a\,T(n/b) + n^d, \qquad T(1) = 1. \]
+Here $a \ge 1$, $b > 1$ and $d \ge 0$ are constants. Merge sort has $a = 2$, $b = 2$, $d = 1$. The tiling has $a = 4$, $b = 2$, $d = 0$ if $n$ is the side of the board.
+
+To find $T(n)$, draw all the calls as a tree and add up the work level by level. Assume that $n = b^L$ for a whole number $L$, so the sizes are whole numbers and level $L$ has size 1.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,every node/.style={inner sep=3pt},b/.style={draw=ink,fill=soft,rounded corners=1.5pt,minimum height=0.55cm}]
+\node[b,minimum width=2.6cm] (r) at (0,0){size $n$};
+\node[b,minimum width=1.5cm] (x) at (-2,-1.3){$n/b$};\node[b,minimum width=1.5cm] (y) at (0,-1.3){$n/b$};\node[b,minimum width=1.5cm] (z) at (2,-1.3){$n/b$};
+\foreach \p in {x,y,z}\draw (r)--(\p);
+\foreach \p/\s in {x/-2,y/0,z/2}{\foreach \o in {-0.6,0,0.6}{\node[b,minimum width=0.4cm,minimum height=0.4cm] (c) at (\s+\o,-2.5){};\draw (\p)--(c);}}
+\node at (0,-3.2){$\vdots$};
+\node[font=\small\bfseries,anchor=west] at (3.6,0.7){calls};\node[font=\small\bfseries,anchor=west] at (5.1,0.7){work on this level};
+\foreach \y/\c/\w in {0/{$1$}/{$n^d$},-1.3/{$a$}/{$a\,(n/b)^d$},-2.5/{$a^2$}/{$a^2(n/b^2)^d$},-3.2/{$\vdots$}/{$\vdots$}}{\node[anchor=west] at (3.6,\y){\c};\node[anchor=west] at (5.1,\y){\w};}
+\end{tikzpicture}
+
+\small (drawn for $a = 3$)
+\end{center}
+
+Level $k$ has $a^k$ calls, each on a part of size $n/b^k$. Its total work is
+\[ a^k \left(\frac{n}{b^k}\right)^d = n^d \left(\frac{a}{b^d}\right)^k = n^d r^k, \qquad\text{where } r = \frac{a}{b^d}. \]
+So each level costs $r$ times as much as the one above it. The number $r$ is a race: $a$ says how much the number of calls grows, and $b^d$ says how much the work per call shrinks. There are three possible outcomes for the sum $T(n) = n^d(1 + r + r^2 + \dots + r^L)$.
+
+\textbf{If $r < 1$}, the levels get cheaper. The sum in brackets is at most $1/(1-r)$, a constant. So $T(n) = O(n^d)$, and the first level dominates.
+
+\textbf{If $r = 1$}, all $L + 1$ levels cost the same. Since $L = \log_b n$, we get $T(n) = O(n^d \log n)$.
+
+\textbf{If $r > 1$}, the levels get more expensive, and the sum is at most $r^L \cdot r/(r-1)$, a constant times its last term. The last level has work $n^d r^L = a^L (n/b^L)^d = a^L$, one step for each of its $a^L$ calls. We can rewrite this using $a = b^{\log_b a}$:
+\[ a^L = \left(b^{\log_b a}\right)^L = \left(b^L\right)^{\log_b a} = n^{\log_b a}. \]
+So $T(n) = O(n^{\log_b a})$.
+
+These three cases are called the \emph{master theorem}.
+
+\begin{center}\small
+\begin{tabular}{@{}lccccl@{}}\toprule
+algorithm & $a$ & $b$ & $d$ & $r$ & total\\\midrule
+binary search & 1 & 2 & 0 & 1 & $O(\log n)$\\
+keep one half after a linear scan & 1 & 2 & 1 & $1/2$ & $O(n)$\\
+merge sort & 2 & 2 & 1 & 1 & $O(n \log n)$\\
+two halves, constant work & 2 & 2 & 0 & 2 & $O(n)$\\
+tiling a board of side $n$ & 4 & 2 & 0 & 4 & $O(n^2)$\\
+Karatsuba (below) & 3 & 2 & 1 & $3/2$ & $O(n^{\log_2 3}) = O(n^{1.585})$\\\bottomrule
+\end{tabular}
+\end{center}
+
+What if $n$ is not a power of $b$? Padding the input up to the next power makes it less than $b$ times as large, which changes the bounds only by a constant factor. The bounds still hold for rounded part sizes, but we do not prove that here.
+
+You do not need to memorise the cases. Work out the first level, the second level and the last level, and see which way the cost moves. This also helps when the theorem does not apply. If the combining step sorts, for example, it costs $n \log n$. Each of the $\log_2 n$ levels then costs at most $n \log_2 n$, which gives $O(n \log^2 n)$.
+
+\section{Counting crossing pairs}
+
+Many tasks ask about all pairs $i < j$, or all subarrays, of an array of length $n$. There are about $n^2/2$ of them. Cut the array in the middle. Every pair is of exactly one of three kinds: both in the left half, both in the right half, or \emph{crossing}, with $i$ on the left and $j$ on the right. Recursion handles the first two kinds. We only have to count crossing pairs.
+
+\begin{center}
+\begin{tikzpicture}[x=0.62cm,y=0.62cm,font=\small]
+\fill[soft] (0,0) rectangle (5,0.7);\fill[mint] (5,0) rectangle (10,0.7);\draw[ink!60] (0,0) rectangle (10,0.7);
+\draw[accent,thick,dashed] (5,-0.5)--(5,1.9);
+\draw[thick,|-|] (0.7,1.15)--(3.3,1.15);\draw[thick,|-|] (6.4,1.15)--(9.2,1.15);
+\draw[thick,|-|,accent] (3.6,1.65)--(7.3,1.65);
+\node at (2.5,0.35){left half};\node at (7.5,0.35){right half};
+\node[anchor=west] at (10.4,1.15){handled by recursion};\node[anchor=west,accent] at (10.4,1.75){handled now};
+\end{tikzpicture}
+\end{center}
+
+Crossing pairs are easier than general pairs for a simple reason: the condition $i < j$ is automatic. So we may \emph{reorder} each half in any way we like. If we can deal with all crossing pairs in linear time, the total is $O(n \log n)$.
+
+\subsection{Subarrays with sum at most \texorpdfstring{$K$}{K}}
+
+Given numbers $a_0, \dots, a_{n-1}$, possibly negative, and a number $K$, count the nonempty subarrays with sum at most $K$.
+
+As in \chref{prefix-sums}, let $P_i$ be the sum of the first $i$ numbers. The subarray $a_i, \dots, a_{j-1}$ has sum $P_j - P_i$. So we count the pairs $0 \le i < j \le n$ with $P_j \le P_i + K$.
+
+For the crossing pairs, let both halves of $P$ be sorted. Go through the left values in increasing order. The limit $P_i + K$ only grows, so the set of right values below the limit only grows too, and one pointer moving right is enough. The sorting comes for free if the function also sorts its range, by merging the two sorted halves just as merge sort does.
+
+\begin{example}
+Let $a = [2, -1, 3]$ and $K = 2$. Then $P = [0, 2, 1, 4]$.
+
+The left half is $[0, 2]$. Its only pair has difference $2 - 0 = 2 \le 2$, so it counts: 1. The right half is $[1, 4]$, with difference 3, which is too large: 0.
+
+Crossing pairs: for the left value 0 the limit is 2, and one right value (1) is within it. For the left value 2 the limit is 4, and both right values are. That is $1 + 2 = 3$ pairs.
+
+The total is $1 + 0 + 3 = 4$. Check: the subarrays $[2]$, $[-1]$, $[2,-1]$ and $[-1,3]$ have sums $2, -1, 1, 2$, and the other two, $[3]$ and $[2,-1,3]$, have sums 3 and 4.
+\end{example}
+
+\cppfile{divide-and-conquer/count_sums.hpp}{Counting subarrays with sum at most $K$}
+
+\subsection{Sum of maximum times minimum}
+
+Now add up $\max \cdot \min$ over all nonempty subarrays of an array of nonnegative integers. The stack method from \chref{monotonic-stack-queue} can find where one element is the maximum, but here the maximum and the minimum change at different places. Cutting in the middle separates the two effects.
+
+Let the right half start at position $m$. Fix the left end $l$ of a crossing subarray. Let $M$ and $\mu$ be the maximum and minimum of its left part $a_l, \dots, a_{m-1}$. As the right end $r$ moves away from the middle, the maximum of $a_m, \dots, a_r$ only grows, and the minimum only falls. So there is a first $r$ at which the right part contains something larger than $M$, and a first $r$ at which it contains something smaller than $\mu$. These two places cut the right half into three zones.
+
+\begin{center}
+\begin{tikzpicture}[x=0.7cm,y=0.6cm,font=\small]
+\fill[soft] (0,0) rectangle (4,0.8);\draw[ink!60] (0,0) rectangle (4,0.8);\draw[|-|,thick] (1.4,1.2)--(4,1.2);\node at (2.7,1.65){max $M$, min $\mu$};\node at (1.6,0.4){$l$};
+\foreach \x/\w/\c/\t in {4/3/mint/{$M \cdot \mu$},7/4/warm/{$\max_R \cdot\, \mu$},11/3.6/black!10/{$\max_R \cdot \min_R$}}{\fill[\c] (\x,0) rectangle +(\w,0.8);\draw[ink!60] (\x,0) rectangle +(\w,0.8);\node at (\x+\w/2,0.4){\t};}
+\draw[accent,very thick] (4,-0.3)--(4,1.5);
+\draw[-{Stealth}] (7.3,1.7)--(7.05,0.9);\node[anchor=south] at (7.4,1.6){first above $M$};
+\draw[-{Stealth}] (11.3,1.7)--(11.05,0.9);\node[anchor=south] at (11.4,1.6){first below $\mu$};
+\node at (9.2,-0.55){zone in which the right end $r$ lies};
+\end{tikzpicture}
+\end{center}
+
+Here $\max_R$ and $\min_R$ are the maximum and minimum of $a_m, \dots, a_r$. They depend only on $r$. In the first zone every subarray contributes the same product. In the middle zone $\mu$ is a common factor, and we need a sum of $\max_R$ over a range of $r$. (If the order of the two places is swapped, the middle zone has $M \cdot \min_R$.) In the last zone we need a sum of $\max_R \cdot \min_R$. Prefix sums over $r$ give all of these in constant time.
+
+When $l$ moves left, $M$ grows and $\mu$ falls, so both places move only to the right. Two pointers find them, and the crossing step is linear.
+
+\begin{example}
+Take $[3, 1 \mid 2, 4]$. For the right half, $\max_R$ is $2, 4$ and $\min_R$ is $2, 2$.
+\begin{itemize}
+\item $l$ at the value 1: $M = \mu = 1$. Already the first right element is above $M$, and none is below $\mu$. Both right ends are in the middle zone: $1 \cdot (2 + 4) = 6$.
+\item $l$ at the value 3: $M = 3$, $\mu = 1$. The value 2 is not above $M$, so the first right end gives $3 \cdot 1 = 3$. The next one is in the middle zone: $1 \cdot 4 = 4$.
+\end{itemize}
+The crossing subarrays give $6 + 3 + 4 = 13$. Inside the left half there are $9 + 1 + 3 \cdot 1 = 13$, and inside the right half $4 + 16 + 4 \cdot 2 = 28$. The answer is 54.
+\end{example}
+
+\cppfile{divide-and-conquer/max_times_min.hpp}{Sum of max times min over all subarrays}
+
+The same cut works for any quantity that can be described separately on the two sides of the middle. In a tree, cutting at a well chosen vertex plays the same role (\chref{centroid-decomposition}). For pairs with conditions in three coordinates, see \chref{cdq-divide-conquer}.
+
+\section{The closest pair of points}
+
+Given $n \ge 2$ points in the plane, find the smallest distance between two of them. Checking all pairs takes $O(n^2)$.
+
+Sort the points by $x$ and cut them into a left and a right half of equal size with a vertical line. Recursion gives the smallest distance within the left half and within the right half. Let $\delta$ be the smaller of the two. It remains to see whether some crossing pair is closer than $\delta$.
+
+There may be $n^2/4$ crossing pairs, but very few deserve a look. If a crossing pair is closer than $\delta$, both points are within horizontal distance $\delta$ of the line. This is the \emph{strip}. In a bad case all points are in the strip, so that alone is not enough. We must also use the vertical direction. Go through the strip from bottom to top, and compare each point only with the points at most $\delta$ below it.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.92,font=\small]
+\fill[mint] (-1.2,-1.9) rectangle (1.2,2.2);\draw[accent,thick] (0,-1.9)--(0,2.2);
+\foreach \x/\y in {-3.2/1.2,-2.4/-0.9,-1.9/1.8,-3.5/-0.4,-1/-1.4,-0.5/0.55,-1.1/1.7,1.9/0.4,2.6/1.6,3.1/-0.7,2.2/-1.4,0.9/-0.9,0.35/1.3}\fill[ink] (\x,\y) circle (1.8pt);
+\draw[|-|] (0,-2.2)--(1.2,-2.2) node[midway,below]{$\delta$};\draw[|-|] (-1.2,-2.2)--(0,-2.2) node[midway,below]{$\delta$};
+\draw[thick] (-1.2,0.1) rectangle (1.2,1.3);\node[anchor=west,align=left] (t) at (4,0.7){only these can be\\closer than $\delta$ to $p$};\draw[ink!60] (t.west)--(1.25,0.8);
+\node[anchor=south west,inner sep=1pt] at (0.4,1.34){$p$};
+\end{tikzpicture}
+\hspace{0.5cm}
+\begin{tikzpicture}[scale=0.92,font=\small]
+\draw[fill=mint] (0,0) rectangle (3.2,1.6);\draw[ink!60] (0,0.8)--(3.2,0.8) (0.8,0)--(0.8,1.6) (2.4,0)--(2.4,1.6);\draw[accent,thick] (1.6,-0.2)--(1.6,1.8);
+\draw[|-|] (0,-0.35)--(0.8,-0.35) node[midway,below]{$\delta/2$};\draw[|-|] (-0.25,0)--(-0.25,1.6) node[midway,left]{$\delta$};
+\node at (1.6,-1.25){at most one point per square};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Why this is few comparisons.} The points at most $\delta$ below $p$ lie in a rectangle of width $2\delta$ and height $\delta$. Cut it into eight squares of side $\delta/2$, as in the picture on the right. Each square lies on one side of the line. Two points in the same square would be at distance at most the diagonal, $\delta/\sqrt2 < \delta$. But two points on the same side are never closer than $\delta$. So each square holds at most one point, and $p$ is compared with at most 7 others. (Points exactly on the line belong to one of the halves by the sorted order. Counting squares for each half separately gives the same bound of four per half.)
+
+So the strip costs $O(n)$, as long as its points come sorted by $y$. We could sort them each time, for $O(n \log^2 n)$ in total. It is better to let the function return its range sorted by $y$ by merging, which gives $T(n) = 2T(n/2) + O(n) = O(n \log n)$.
+
+\begin{example}
+Eight points sorted by $x$: $(0,1), (1,5), (2,3), (4,2)$ on the left and $(5,3), (7,0), (8,4), (9,2)$ on the right. We work with squared distances to avoid roots.
+
+On the left the smallest squared distance is 5, for $(2,3)$ and $(4,2)$. On the right it is also 5, for $(8,4)$ and $(9,2)$. So $\delta^2 = 5$ and $\delta \approx 2.24$.
+
+The code uses the $x$ of the first right point, $x = 5$, as the line. The strip has the points with $(x-5)^2 < 5$, which are, by increasing $y$: $(7,0), (4,2), (5,3)$.
+\begin{itemize}
+\item $(4,2)$ against $(7,0)$: $9 + 4 = 13$, no improvement.
+\item $(5,3)$ against $(4,2)$: $1 + 1 = 2$, a new best.
+\item $(5,3)$ against $(7,0)$: the vertical difference is 3 and $9 \ge 2$, so stop.
+\end{itemize}
+The closest pair is $(4,2), (5,3)$ at distance $\sqrt2$.
+\end{example}
+
+\cppfile{divide-and-conquer/closest_pair.hpp}{Closest pair of points}
+
+The variable \code{best} is shared by all calls, so it can be smaller than the $\delta$ of the current range. That only removes more comparisons, and it never loses the optimum, because only pairs that are at least \code{best} apart are skipped. A sweep line gives another solution, shown in \chref{sweep-line-geometry}.
+
+\section{Karatsuba multiplication}
+
+Two polynomials $A(x) = a_0 + a_1 x + \dots + a_{n-1}x^{n-1}$ and $B(x)$ of the same form are given by their coefficients. We want the coefficients of the product. The method from school multiplies every coefficient of $A$ by every coefficient of $B$, which is $n^2$ multiplications.
+
+Let $n$ be even and $h = n/2$. Split each polynomial into a low and a high half:
+\[ A = A_0 + A_1 x^h, \qquad B = B_0 + B_1 x^h. \]
+Then
+\[ AB = A_0B_0 + (A_0B_1 + A_1B_0)\,x^h + A_1B_1\,x^{2h}. \]
+This has four products of half the size, so $T(n) = 4T(n/2) + O(n)$. Here $r = 4/2 = 2 > 1$ and the total is $O(n^{\log_2 4}) = O(n^2)$. We have gained nothing.
+
+In the case $r > 1$ the number of recursive calls sets the exponent, so we should look for a way to save a call, even if it costs some extra additions. The middle part is a sum of two products, and we do not need them separately. Look at
+\[ (A_0 + A_1)(B_0 + B_1) = A_0B_0 + (A_0B_1 + A_1B_0) + A_1B_1. \]
+It contains the middle part plus two products that we compute anyway. So three products are enough:
+\[ \text{low} = A_0B_0,\qquad \text{high} = A_1B_1,\qquad \text{middle} = (A_0+A_1)(B_0+B_1) - \text{low} - \text{high}. \]
+Now $T(n) = 3T(n/2) + O(n)$, which is $O(n^{\log_2 3})$, about $n^{1.585}$. For $n = 2^{16}$, $n^2$ is $4.3 \cdot 10^9$ and $3^{16}$ is $4.3 \cdot 10^7$, although Karatsuba does more work per step.
+
+\begin{example}
+The trick works for integers too, with a power of ten in the role of $x^h$. For $1234 \cdot 5678$ split into $12 \mid 34$ and $56 \mid 78$.
+\begin{align*}
+\text{high} &= 12 \cdot 56 = 672, \qquad \text{low} = 34 \cdot 78 = 2652,\\
+\text{middle} &= (12 + 34)(56 + 78) - 672 - 2652 = 46 \cdot 134 - 3324 = 6164 - 3324 = 2840.
+\end{align*}
+The product is $672 \cdot 10^4 + 2840 \cdot 10^2 + 2652 = 6720000 + 284000 + 2652 = 7006652$.
+\end{example}
+
+\cppfile{divide-and-conquer/karatsuba.hpp}{Karatsuba multiplication of polynomials modulo a prime}
+
+Small sizes go to the schoolbook method, since creating vectors costs more than it saves there. That cutoff makes a large difference in practice. The fast Fourier transform (\chref{fft}) multiplies in $O(n \log n)$ and wins for large $n$. Karatsuba is still useful, because it only adds, subtracts and multiplies. It works modulo any number, while the usual transforms need special moduli or careful rounding.
+
+\section{Two design tricks}
+
+\subsection{Return more than you were asked for}
+
+Suppose we want the largest sum of a nonempty subarray. The best crossing subarray is the best suffix of the left half plus the best prefix of the right half. Scanning for them costs $O(n)$ per call and $O(n \log n)$ in total. But if every call \emph{returns} its total sum, best prefix sum, best suffix sum and best subarray sum, all four can be computed from the four values of each half in constant time. The best prefix of the whole, for example, is either the best prefix of the left half, or the whole left half plus the best prefix of the right half. Now the recurrence is $T(n) = 2T(n/2) + O(1) = O(n)$. The same four numbers reappear in \chref{segment-tree}. The sorted order returned by the two previous algorithms is another case of this trick.
+
+\subsection{When the cut is not in the middle}
+
+Sometimes the natural cut is somewhere else, for example at the maximum of the range. Then the parts can be very uneven. If one part has $n-1$ elements and the work is linear, then the total is $n + (n-1) + \dots + 1$, which is $O(n^2)$.
+
+This is repaired if the work at a cut is proportional to the \emph{smaller} part only. Charge the work to the elements of the smaller part. Each time an element is charged, its range shrinks to at most half its size, because it is in the smaller part. That can happen at most $\log_2 n$ times to an element. So the total is $O(n \log n)$, however uneven the cuts are. \chref{small-to-large} uses the same argument in the other direction, for merging.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Endless recursion.} With half-open ranges \code{[lo, hi)}, a range of size 1 must stop. The parts \code{[lo, mid)} and \code{[mid, hi)} are both smaller than the range only if its size is at least 2.
+\item \textbf{Clearing a global array in every call.} There are about $2n$ calls. If each one resets $n$ entries, the total is $O(n^2)$. Reset only what the call has used.
+\item \textbf{Reading data after the recursion has reordered it.} In the closest pair code, the dividing $x$ must be saved before the recursive calls.
+\item \textbf{Counting twice.} Every object must be counted either in one part or as crossing. For subarrays, a crossing one contains both the last element of the left half and the first of the right half.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Quad Tree}{https://open.kattis.com/problems/quadtree}{Easy}
+\prob{Codeforces}{a-Good String}{https://codeforces.com/problemset/problem/1385/D}{1500}
+\prob{Codeforces}{Code For 1}{https://codeforces.com/problemset/problem/768/B}{1600}
+\prob{Codeforces}{Merge Sort}{https://codeforces.com/problemset/problem/873/D}{1800}
+\prob{Codeforces}{Painting Fence}{https://codeforces.com/problemset/problem/448/C}{1900}
+\prob{Codeforces}{Tricky Function}{https://codeforces.com/problemset/problem/429/D}{2200}
+\prob{Codeforces}{Special Segments of Permutation}{https://codeforces.com/problemset/problem/1156/E}{2200}
+\prob{Codeforces}{Superset}{https://codeforces.com/problemset/problem/97/B}{2300}
+\prob{AtCoder}{Min + Sum}{https://atcoder.jp/contests/abc282/tasks/abc282_h}{Hard}
+\prob{Codeforces}{Pudding Monsters}{https://codeforces.com/problemset/problem/526/F}{3000}
+\end{problems}
