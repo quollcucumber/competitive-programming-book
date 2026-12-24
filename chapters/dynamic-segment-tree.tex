@@ -1,0 +1,231 @@
+\chapter{Dynamic Segment Trees and Merging}\label{ch:dynamic-segment-tree}
+\chapterinfo{3}{\chref{segment-tree}, \chref{coordinate-compression}, \chref{complexity}}{$O(\log C)$ time and new nodes per operation on positions $0, \dots, C-1$; merging is $O(\log C)$ amortised per inserted element}
+
+An ordinary segment tree over $C$ positions allocates about $2C$ nodes before it does anything. If positions are times in nanoseconds or coordinates up to $C = 10^{18}$, that is impossible. Usually one can compress the coordinates first (\chref{coordinate-compression}), but compression needs all coordinates in advance. When queries must be answered one at a time, as they arrive, we do not have them.
+
+Suppose there are $q$ updates. With $q = 200\,000$ and $C = 10^{18}$, almost every position is never touched, so almost every node of the full tree would hold the value $0$ forever. A \emph{dynamic} (or \emph{sparse}) segment tree stores only the nodes that some update has visited.
+
+Once trees are small enough to have many of them, a second use appears. We can keep one tree per set, and then combine two sets or cut a set in two quickly. The last three sections are about that.
+
+\section{Creating nodes when they are needed}
+
+A node of a segment tree is responsible for an interval of positions. We write intervals half-open: $[lo, hi)$ means the positions $lo, lo+1, \dots, hi-1$. The root has $[0, C)$. A node with more than one position is cut at $mid = \lfloor (lo+hi)/2 \rfloor$ into a left child $[lo, mid)$ and a right child $[mid, hi)$.
+
+In an array-based tree the children of node $x$ sit at indices $2x$ and $2x+1$. Here most indices would be unused, so each node stores the index of its left child and of its right child. Index $0$ is reserved to mean ``this child does not exist''.
+
+\begin{idea}
+A missing child stands for a whole subtree in which nothing has happened yet. For sums, every value in it is $0$, so its sum is $0$ and a query can stop there at once. An update that has to enter a missing child creates it.
+\end{idea}
+
+\begin{example}
+Let $C = 8$. We add $3$ at position $5$, then $2$ at position $6$. Nodes that exist are drawn solid with their sums; dashed nodes are missing.
+
+\begin{center}
+\begin{tikzpicture}[have/.style={draw=ink,fill=soft,minimum width=0.62cm,minimum height=0.5cm,font=\small},
+ new/.style={have,draw=accent,fill=warm},gone/.style={draw=black!30,dashed,minimum width=0.62cm,minimum height=0.5cm},
+ lab/.style={font=\tiny,text=black!60}]
+\begin{scope}
+\node[new] (r) at (3.2,0) {3};
+\node[gone] (a) at (1.6,-1.1) {}; \node[new] (b) at (4.8,-1.1) {3};
+\node[new] (c) at (4.0,-2.2) {3}; \node[gone] (d) at (5.6,-2.2) {};
+\node[gone] (e) at (3.6,-3.3) {}; \node[new] (f) at (4.4,-3.3) {3};
+\draw (r)--(b)--(c)--(f); \draw[dashed,black!30] (r)--(a) (b)--(d) (c)--(e);
+\node[lab,right=1pt of r] {$[0,8)$};\node[lab,left=1pt of a] {$[0,4)$};\node[lab,right=1pt of b] {$[4,8)$};
+\node[lab,left=1pt of c] {$[4,6)$};\node[lab,below=1pt of d] {$[6,8)$};\node[lab,below=1pt of e] {4};\node[lab,below=1pt of f] {5};
+\node[font=\small] at (3.2,-4.4) {after adding 3 at position 5};
+\end{scope}
+\begin{scope}[xshift=7.2cm]
+\node[have] (r) at (3.2,0) {5};
+\node[gone] (a) at (1.6,-1.1) {}; \node[have] (b) at (4.8,-1.1) {5};
+\node[have] (c) at (3.9,-2.2) {3}; \node[new] (d) at (5.7,-2.2) {2};
+\node[gone] (e) at (3.5,-3.3) {}; \node[have] (f) at (4.3,-3.3) {3};
+\node[new] (g) at (5.3,-3.3) {2}; \node[gone] (h) at (6.1,-3.3) {};
+\draw (r)--(b)--(c)--(f) (b)--(d)--(g); \draw[dashed,black!30] (r)--(a) (c)--(e) (d)--(h);
+\node[lab,left=1pt of c] {$[4,6)$};\node[lab,right=1pt of d] {$[6,8)$};
+\node[lab,below=1pt of e] {4};\node[lab,below=1pt of f] {5};\node[lab,below=1pt of g] {6};\node[lab,below=1pt of h] {7};
+\node[font=\small] at (3.2,-4.4) {after adding 2 at position 6};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The first update created 4 nodes. The second reused the root and $[4,8)$ and created 2 more, for a total of 6 instead of the 15 of a full tree. Now ask for the sum of positions $4$ and $5$, the interval $[4,6)$. From the root, the left child is missing and gives 0. The node $[4,8)$ is only partly inside, so we visit both of its children: $[4,6)$ is fully inside and gives 3, and $[6,8)$ is outside and gives 0.
+\end{example}
+
+\cppfile{dynamic-segment-tree/sparse_sum.hpp}{Point add and range sum on a huge range}
+
+\subsection{How many nodes?}
+
+Let $h = \lceil \log_2 C \rceil$. This is the height of the tree: the root is on level 0 and no node is below level $h$. An update visits one node per level, so it creates at most $h+1$ nodes and $q$ updates create at most $q(h+1)$.
+
+That bound counts the upper levels too generously, because level $i$ has only $2^i$ nodes however many updates there are. Let $s = \lfloor \log_2 q \rfloor$. Levels $0$ to $s$ hold fewer than $2^{s+1} \le 2q$ nodes in total. Each of the $h - s$ levels below them gains at most one node per update. The total is therefore less than
+\[ 2q + q\,(h - \lfloor \log_2 q\rfloor). \]
+For $q = 200\,000$ and $C = 2^{30}$ this is $2q + 13q = 3\,000\,000$ nodes, compared with $31q = 6\,200\,000$ from the simple bound. With two 4-byte child indices and an 8-byte sum, a node takes 16 bytes, so we need at most 48 MB, plus whatever spare capacity the vector holds. Do this calculation before you submit: memory is the usual reason a dynamic segment tree fails.
+
+\section{Range updates}
+
+Adding $v$ to every position of an interval works in the same way, but the usual lazy propagation (\chref{lazy-propagation}) pushes a pending value into both children, which here would force both to exist. For addition we can avoid pushing altogether.
+
+Give each node two numbers.
+\begin{itemize}
+\item \code{tag} is the total that was added to \emph{all} positions of this node by updates that stopped here.
+\item \code{sum} is the sum of the values in this node's interval, counting every update that reached this node or something below it, but ignoring the tags of its ancestors.
+\end{itemize}
+An update stops at the nodes that lie fully inside its interval, exactly as in an ordinary segment tree. On the way down, every node it passes gains $v$ times the number of its positions that are being updated. A query does the matching thing: if it passes through a node without stopping, the node's tag applies to each of the queried positions inside it, so we add \code{tag} times their number. Tags that stay where they were put are often called \emph{permanent tags}.
+
+\cppfile{dynamic-segment-tree/sparse_range_add.hpp}{Range add and range sum with permanent tags}
+
+An update visits at most 4 nodes per level, so it creates at most about $4h$ nodes. That is a lot when $C$ is large. If all operations are known in advance, compressing the coordinates and using an ordinary tree saves most of the memory.
+
+Permanent tags work here because the order of additions does not matter. For range assignment the order does matter, since a later assignment must beat an earlier one deeper in the tree. Then you need real pushing, creating both children when a tag is pushed.
+
+\section{Many sets, and merging them}\label{sec:dynamic-segment-tree-merge}
+
+Let the positions be \emph{keys} and let each leaf count how many times its key occurs. A tree now stores a multiset (a set in which a value may occur several times) of integers from $0$ to $C-1$, and an inner node stores how many elements fall in its interval. We can ask how many elements are less than a given key, or for the $k$-th smallest element, by walking down from the root as in \chref{segment-tree-descent}. A multiset with a single element costs only $h+1$ nodes, so we can afford $n$ separate multisets.
+
+Now take two of these trees, $A$ and $B$, over the same range $[0, C)$. We want the tree of the combined multiset, and we do not need $A$ and $B$ afterwards. Walking over all elements of $B$ and inserting them into $A$ costs $O(|B| \log C)$, which is too slow if it is done many times with a large $B$.
+
+Look at the two roots instead. They stand for the same interval. Keep the root of $A$, add the count from $B$'s root, and solve the same problem for the two left children and for the two right children. If one of the two nodes is missing, the other one is already the answer for that interval, along with everything below it, and we can hang it into place without looking inside.
+
+\begin{example}[Merging two small trees]
+Let $C = 8$, $A = \{1, 2, 6\}$ and $B = \{1, 7\}$. Each node shows its count, and the number under a leaf is its key.
+
+\begin{center}
+\begin{tikzpicture}[a/.style={draw=ink,fill=soft,minimum size=0.48cm,inner sep=1pt,font=\small},
+ b/.style={a,draw=accent,fill=warm},both/.style={a,draw=leaf,fill=mint,thick},k/.style={font=\scriptsize,text=black!65}]
+\begin{scope}
+\node[a](r) at (2,0){3};\node[a](l) at (1,-1){2};\node[a](q) at (3.2,-1){1};
+\node[a](x) at (0.4,-2){1};\node[a](y) at (1.6,-2){1};\node[a](z) at (3.2,-2){1};
+\node[a](u) at (0.4,-3){1};\node[a](v) at (1.6,-3){1};\node[a](w) at (2.9,-3){1};
+\draw (r)--(l)--(x)--(u) (l)--(y)--(v) (r)--(q)--(z)--(w);
+\node[k,below=0pt of u]{1};\node[k,below=0pt of v]{2};\node[k,below=0pt of w]{6};
+\node at (1.9,-4){$A$, 9 nodes};
+\end{scope}
+\begin{scope}[xshift=4.9cm]
+\node[b](r) at (2,0){2};\node[b](l) at (1,-1){1};\node[b](q) at (3,-1){1};
+\node[b](x) at (0.6,-2){1};\node[b](z) at (3,-2){1};
+\node[b](u) at (0.6,-3){1};\node[b](w) at (3.3,-3){1};
+\draw (r)--(l)--(x)--(u) (r)--(q)--(z)--(w);
+\node[k,below=0pt of u]{1};\node[k,below=0pt of w]{7};
+\node at (2,-4){$B$, 7 nodes};
+\end{scope}
+\begin{scope}[xshift=10cm]
+\node[both](r) at (2,0){5};\node[both](l) at (1,-1){3};\node[both](q) at (3.2,-1){2};
+\node[both](x) at (0.4,-2){2};\node[a](y) at (1.6,-2){1};\node[both](z) at (3.2,-2){2};
+\node[both](u) at (0.4,-3){2};\node[a](v) at (1.6,-3){1};\node[a](w) at (2.8,-3){1};\node[b](t) at (3.6,-3){1};
+\draw (r)--(l)--(x)--(u) (l)--(y)--(v) (r)--(q)--(z)--(w) (z)--(t);
+\node[k,below=0pt of u]{1};\node[k,below=0pt of v]{2};\node[k,below=0pt of w]{6};\node[k,below=0pt of t]{7};
+\node at (2,-4){merged, 10 nodes};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Six positions in the tree are occupied in both $A$ and $B$. They are drawn in green on the right. At each of them two nodes became one, and $9 + 7 - 6 = 10$ nodes remain. The nodes with a single colour were moved without being changed, and the recursion never went below the first of them: at $[2,4)$ it saw that $B$ has nothing there and returned $A$'s node.
+\end{example}
+
+\subsection{Why the total cost is small}
+
+One merge can be expensive. If both trees contain all $C$ keys, every node is occupied twice and the recursion walks through everything. But then half of all nodes disappear, and that work can never be repeated on them. This is what the proof counts.
+
+\begin{theorem}\label{thm:dynamic-segment-tree-merge}
+Start with $m$ one-element multisets and merge them in any order and any grouping. All merges together take $O(m \log C)$ time.
+\end{theorem}
+\begin{proof}
+Call a recursive call \emph{real} if both of its nodes exist. A real call throws away exactly one node, the one from $B$. The number of nodes ever created is at most $m(h+1)$, and merging creates none, so there are at most $m(h+1)$ real calls in total.
+
+Every other call returns immediately. It is either the first call of a merge or one of the two calls made by a real call. There are at most $m-1$ merges of two nonempty multisets, because each reduces the number of nonempty multisets by one. So there are at most $m - 1 + 2m(h+1)$ other calls, not counting merges with an empty multiset, which cost $O(1)$ each. Everything adds up to $O(m h) = O(m \log C)$.
+\end{proof}
+
+The argument works for any grouping, balanced or not. Compare this with inserting the elements of the smaller set into the larger one (\chref{small-to-large}), which costs $O(m \log m \log C)$ for the same task.
+
+\cppfile{dynamic-segment-tree/count_forest.hpp}{A collection of multisets that can be merged}
+
+The list \code{unused} recycles thrown-away nodes. Without it the program is still correct but may use more memory.
+
+\subsection{Storing something else}
+
+The count can be replaced by any value that a node can compute from its two children: the largest number of occurrences together with its key, a sum of keys, and so on. Then \code{merge} changes in two places. At a leaf that exists in both trees, combine the two values directly. At an inner node, first merge the children and then recompute the node from them, instead of adding the two old values. (For counts, both ways give the same result.) If nodes carry lazy tags, push the tags of both nodes down before you merge their children, because a child from $A$ must not be affected by a tag that belonged to $B$.
+
+\section{An example of use: all subtrees of a tree}
+
+We are given a rooted tree with $n$ vertices numbered $0$ to $n-1$. Vertex 0 is the root, the parent of each other vertex $v$ has a smaller number than $v$, and vertex $v$ carries an integer $value[v]$ with $0 \le value[v] < C$. For every vertex $v$, count the vertices in the subtree of $v$ whose value is smaller than $value[v]$.
+
+Going through all subtrees directly takes $O(n^2)$ time on a path. Instead, give each vertex its own one-element multiset. Process the vertices from $n-1$ down to $0$. When we reach $v$, all its children have been processed and merged into it, so its multiset holds exactly the values of its subtree. We ask our question and then merge the multiset into the parent's. By Theorem~\ref{thm:dynamic-segment-tree-merge} the merges cost $O(n \log C)$ in total, and so do the $n$ questions.
+
+\cppfile{dynamic-segment-tree/subtree_smaller.hpp}{Smaller values in every subtree}
+
+The important restriction is the order of the work. After merging into the parent, the child's tree no longer exists on its own, so its question must be answered first. If you need to return to old trees later, either sort the questions so that this never happens, or use a version of \code{merge} that makes a new node at each real call and leaves both inputs unchanged. That version has the same time bound for a sequence of merges as above, as long as every tree is used as an input only once, but it recycles nothing. \chref{persistent-segment-tree} explains the idea of never changing old nodes.
+
+\section{Splitting}
+
+Splitting is the reverse operation: given a multiset and a number $k$, produce one multiset with the $k$ smallest elements and another with the rest.
+
+Let $c$ be the count in the left child of the current node $a$. Create a new node $b$ for the second part.
+\begin{itemize}
+\item If $k \le c$, the cut is inside the left half. All of the right child belongs to the second part, so move it from $a$ to $b$. Then split the left child after $k$ elements.
+\item If $k > c$, all of the left child stays with $a$. Split the right child after $k - c$ elements.
+\end{itemize}
+When the split has nothing to cut ($k = 0$, or $k$ is the size of the multiset), we return at once. At a leaf that contains several copies of one key, the count is simply divided.
+
+\begin{example}[Cutting after two elements]
+We split the merged multiset $\{1,1,2,6,7\}$ from above with $k = 2$. At the root, the left child has 3 elements and $2 \le 3$, so the right child moves to the new root. At $[0,4)$ the left child has 2 elements and $2 \le 2$, so the right child moves again. The next call is asked for 2 elements out of 2 and stops.
+
+\begin{center}
+\begin{tikzpicture}[a/.style={draw=ink,fill=soft,minimum size=0.48cm,inner sep=1pt,font=\small},
+ b/.style={a,draw=accent,fill=warm,thick},k/.style={font=\scriptsize,text=black!65}]
+\begin{scope}
+\node[a](r) at (2,0){5};\node[a](l) at (1,-0.95){3};\node[a](q) at (3.2,-0.95){2};
+\node[a](x) at (0.4,-1.9){2};\node[a](y) at (1.6,-1.9){1};\node[a](z) at (3.2,-1.9){2};
+\node[a](u) at (0.4,-2.85){2};\node[a](v) at (1.6,-2.85){1};\node[a](w) at (2.8,-2.85){1};\node[a](t) at (3.6,-2.85){1};
+\draw (r)--(l)--(x)--(u) (y)--(v) (q)--(z)--(w) (z)--(t);
+\draw[accent,very thick,dashed] (r)--(q) (l)--(y);
+\node[k,below=0pt of u]{1};\node[k,below=0pt of v]{2};\node[k,below=0pt of w]{6};\node[k,below=0pt of t]{7};
+\node at (2,-3.8){before};
+\end{scope}
+\draw[-{Stealth},thick,ink] (4.5,-1.4)--(5.4,-1.4);
+\begin{scope}[xshift=5.8cm]
+\node[a](r) at (1.4,0){2};\node[a](l) at (0.8,-0.95){2};\node[a](x) at (0.4,-1.9){2};\node[a](u) at (0.4,-2.85){2};
+\draw (r)--(l)--(x)--(u);\node[k,below=0pt of u]{1};\node at (1,-3.8){first part};
+\end{scope}
+\begin{scope}[xshift=8.6cm]
+\node[b](r) at (2,0){3};\node[b](l) at (1.1,-0.95){1};\node[a](q) at (3.2,-0.95){2};
+\node[a](y) at (1.6,-1.9){1};\node[a](z) at (3.2,-1.9){2};
+\node[a](v) at (1.6,-2.85){1};\node[a](w) at (2.8,-2.85){1};\node[a](t) at (3.6,-2.85){1};
+\draw (r)--(l)--(y)--(v) (r)--(q)--(z)--(w) (z)--(t);
+\node[k,below=0pt of v]{2};\node[k,below=0pt of w]{6};\node[k,below=0pt of t]{7};
+\node at (2.2,-3.8){second part};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The dashed edges are cut. Only the two red nodes are new, and every other node was kept or moved.
+\end{example}
+
+\cppfile{dynamic-segment-tree/split.hpp}{Splitting by rank or by key}
+
+A split makes one call per level, so it takes $O(\log C)$ time and creates at most $h+1$ nodes. To split by a key instead of a rank, first count the elements below that key.
+
+Splits and merges can be mixed freely. The proof of Theorem~\ref{thm:dynamic-segment-tree-merge} only needed a bound on the number of nodes ever created. With $m$ one-element multisets and $s$ splits that bound is $(m+s)(h+1)$. So all operations together cost $O((m + s)\log C)$, plus $O(1)$ for each merge.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{References into a growing vector.} \code{push\_back} may move all nodes. A line such as \code{t[x].left = create(...)} is risky when \code{create} grows \code{t}, because before C++17 the left side may be evaluated first. Store the new index in a variable, then assign it.
+\item \textbf{Using a tree after it was merged.} Its nodes now belong to another tree or have been recycled.
+\item \textbf{Merging trees with different ranges.} Both trees must use the same $C$, so that corresponding nodes stand for the same interval.
+\item \textbf{Merging a tree with itself.} The recursion would throw away nodes that are still in use. Check that the two roots differ, for example with a DSU (\chref{dsu}).
+\item \textbf{Negative coordinates.} Shift them so that they start at 0. With \code{(lo + hi) / 2} and a negative sum, C++ rounds towards zero and the intervals stop shrinking correctly.
+\item \textbf{Memory limits.} Estimate the number of nodes from the formula above, not from $q$ alone.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Salary Queries}{https://cses.fi/problemset/task/1144}{Easy}
+\prob{Library Checker}{Point Set Range Composite (Large Array)}{https://judge.yosupo.jp/problem/point_set_range_composite_large_array}{Easy}
+\prob{oj.uz (IZhO 2012)}{Monkey and Apple-trees}{https://oj.uz/problem/view/IZhO12_apple}{Medium}
+\prob{Codeforces}{Physical Education Lessons}{https://codeforces.com/problemset/problem/915/E}{2300}
+\prob{Codeforces}{Lomsat gelral}{https://codeforces.com/problemset/problem/600/E}{2300}
+\prob{Szkopuł (POI 18)}{Rotacje na drzewie}{https://szkopul.edu.pl/problemset/problem/sUe3qzxBtasek-RAWmZaxY_p/site/}{Medium}
+\prob{Codeforces}{A Simple Task}{https://codeforces.com/problemset/problem/558/E}{2300}
+\prob{Codeforces}{Mass Change Queries}{https://codeforces.com/problemset/problem/911/G}{2500}
+\prob{Library Checker}{Point Set Range Sort Range Composite}{https://judge.yosupo.jp/problem/point_set_range_sort_range_composite}{Hard}
+\prob{Codeforces}{Distinctification}{https://codeforces.com/problemset/problem/1051/G}{2900}
+\end{problems}
