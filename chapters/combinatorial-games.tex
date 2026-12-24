@@ -1,0 +1,295 @@
+\chapter{Combinatorial Games and Nim}\label{ch:combinatorial-games}
+\chapterinfo{3}{\chref{bit-manipulation}, \chref{graph-traversal}, \chref{topological-sort}}{$O(n+m)$ for a game drawn as a graph with $n$ positions and $m$ moves; $O(k)$ for Nim with $k$ piles}
+
+Two players take turns. Both see everything, there are no dice, and both play as well as possible. Given the starting position, who wins? And if you are the one winning, which move should you make?
+
+You could try every line of play, but the same position is reached along many different lines, so the number of lines grows exponentially even when the number of positions is small. This chapter first shows how to label each position once. It then treats Nim, a game with far too many positions to label, where a formula gives the answer straight away. The last part deals with games that can go round in circles.
+
+\section{The rules we assume}
+
+A \emph{position} describes everything that matters about the game at one moment. A \emph{move} takes us from one position to another. For most of this chapter:
+\begin{itemize}
+\item both players have the same moves available from a given position (such a game is called \emph{impartial}; chess is not, because White may only move white pieces);
+\item a player who has to move but cannot \emph{loses} (this is called \emph{normal play});
+\item no position can ever repeat, so every game ends.
+\end{itemize}
+
+If the winner is instead ``the first to reach a certain position'', you can usually rewrite the rule. Reaching that position leaves the opponent to move, so treat it as a position with no moves.
+
+If the two players have different moves, put the player to move into the position. A position is then a pair (board, whose turn), and everything below works on those pairs.
+
+\section{Winning and losing positions}
+
+Call a position \emph{winning} if the player about to move can force a win from it, however the opponent replies. Call it \emph{losing} if the opponent can force a win. The labels always belong to the player \emph{about to move}. Books also write N-position (the \textbf{n}ext player wins) for winning and P-position (the \textbf{p}revious player wins) for losing.
+
+\begin{idea}[The labelling rule]
+\begin{itemize}
+\item If at least one move leads to a losing position, the position is winning: make that move, and the opponent is the one stuck in a lost game.
+\item If every move leads to a winning position, or there are no moves, the position is losing.
+\end{itemize}
+\end{idea}
+
+\begin{claim}
+If the game always ends, every position is either winning or losing, and the rule above gives the correct label.
+\end{claim}
+\begin{proof}
+Use induction on the length of the longest possible game from the position. This length is finite because no position repeats and there are finitely many of them. If the length is $0$, there is no move, and the player to move has lost by the rules. Otherwise every move leads to a position whose longest game is shorter, so all of those already have correct labels. If one of them is losing, move there: the opponent cannot stop you from winning. If all of them are winning, then whatever you do, the opponent receives a position from which they can force a win.
+\end{proof}
+
+\begin{example}[Worked example: a king walking to the corner]
+A single token stands on a square $(x, y)$ of a board, where $x$ and $y$ are at least $0$. A move takes it one step left, one step down, or one step diagonally down-left. It may not leave the board. The player who cannot move loses, and the only square without moves is $(0,0)$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.7]
+\foreach \x in {0,...,5}\foreach \y in {0,...,4}{
+ \pgfmathtruncatemacro{\l}{(mod(\x,2)==0)&&(mod(\y,2)==0)}
+ \ifnum\l=1 \fill[warm] (\x,\y) rectangle ++(1,1);\node[font=\small\bfseries,text=accent] at (\x+0.5,\y+0.5){L};
+ \else \fill[mint!70] (\x,\y) rectangle ++(1,1);\node[font=\small,text=leaf] at (\x+0.5,\y+0.5){W};\fi
+ \draw[ink!50] (\x,\y) rectangle ++(1,1);}
+\foreach \x in {0,...,5}\node[font=\scriptsize] at (\x+0.5,-0.3){\x};
+\foreach \y in {0,...,4}\node[font=\scriptsize] at (-0.3,\y+0.5){\y};
+\node[font=\small] at (6.5,-0.3){$x$};\node[font=\small] at (-0.3,5.4){$y$};
+\begin{scope}[xshift=9cm,yshift=1cm]
+\foreach \x/\y/\t/\c in {0/0/L/warm,1/0/W/mint,0/1/W/mint,1/1/{?}/white}{\fill[\c] (\x*1.3,\y*1.3) rectangle ++(1.3,1.3);\draw[ink!50] (\x*1.3,\y*1.3) rectangle ++(1.3,1.3);}
+\node at (0.35,0.3){L};\node at (2.2,0.35){W};\node at (0.35,2.2){W};\node at (2.2,2.2){?};
+\draw[-{Stealth},thick,ink] (1.8,1.95)--(0.85,1.95);\draw[-{Stealth},thick,ink] (1.95,1.8)--(1.95,0.85);\draw[-{Stealth},very thick,accent] (1.75,1.75)--(0.75,0.75);
+\node[font=\small,align=center] at (1.3,-0.7){One move reaches an L,\\so ``?'' is W.};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Fill the table from the corner outwards.
+\begin{itemize}
+\item $(0,0)$ has no move: losing.
+\item $(1,0)$ can only move to $(0,0)$, which is losing, so $(1,0)$ is winning. The same goes for $(0,1)$ and $(1,1)$.
+\item $(2,0)$ can only move to $(1,0)$, which is winning, so $(2,0)$ is losing.
+\item $(2,2)$ can move to $(1,2)$, $(2,1)$ and $(1,1)$. All three are winning, so $(2,2)$ is losing.
+\end{itemize}
+The table suggests a rule: a square is losing exactly when $x$ and $y$ are both even.
+\end{example}
+
+\subsection{From a pattern to a proof}
+
+A pattern in a table is only a guess. To prove one, check that the guessed set of losing positions behaves like the labelling rule says it should. That means three checks:
+\begin{enumerate}
+\item every position without moves is in the set;
+\item no move goes from the set to the set;
+\item from every position outside the set, some move goes into the set.
+\end{enumerate}
+These three facts determine all labels by the same induction as before, so the guess is then correct.
+
+For the king: $(0,0)$ has both coordinates even. From a square with both coordinates even, every move changes one or both coordinates by exactly one, so at least one becomes odd. From a square with an odd coordinate, move in exactly the coordinates that are odd; they are at least $1$, so the move is legal, and both coordinates are now even. All three checks pass.
+
+\subsection{Code}
+
+Treat positions as vertices of a directed graph and moves as edges. Each vertex is solved once and each edge looked at once at most, so the cost is $O(n + m)$ for $n$ positions and $m$ moves.
+
+\cppfile{combinatorial-games/acyclic.hpp}{Labels for a game without cycles}
+
+In a contest the graph is rarely given. You write the same recursion directly over the state, for example over $(x, y)$, with an array for the labels. When positions get smaller with each move, plain loops in increasing order replace the recursion.
+
+If the game has a score and each player wants to finish with the larger one, replace the label by a number. Let $D(v)$ be the best value of (score of the player to move from now on) minus (score of the opponent from now on). A move to $u$ that earns $s$ points gives $s - D(u)$, because after the move the roles are swapped. So $D(v)$ is the largest $s - D(u)$ over all moves, and $D(v)=0$ when there are none.
+
+\section{Winning without knowing the whole tree}
+
+\subsection{Copying the opponent}
+
+Some games have a symmetry that gives away the winner at once.
+
+Take a round table and an endless supply of equal round coins. Players take turns to put a coin flat on the table, without overlapping other coins and without sticking out over the edge. Whoever cannot place a coin loses. The first player puts a coin exactly in the centre. After that, whenever the second player places a coin, the first player places one at the point opposite, reflected through the centre. Before each of the second player's moves the layout is symmetric. So if the spot chosen by the second player was free, the opposite spot was free too, and the two spots do not overlap each other, because two overlapping discs that are mirror images through the centre would both have covered the centre, where a coin already lies. The first player always has a reply, so the first player never gets stuck.
+
+The parts to copy from this argument: find a pairing of moves, show that the reply is always legal, and show that the reply is not destroyed by the move it answers. The last part is what the coin in the centre was for.
+
+\subsection{Strategy stealing}
+
+A different kind of argument shows that the first player wins without saying how. The standard example is \emph{Chomp}. A chocolate bar has $r$ rows and $c$ columns, and its top-left square is poisoned. A move picks a remaining square and eats it together with every square below it and to its right. The player who eats the poisoned square loses.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.55]
+\newcommand{\nimrow}[3]{\begin{scope}[xshift=#1cm]
+ \foreach \x in {0,...,4}\foreach \y in {0,...,2}{\fill[soft] (\x,-\y) rectangle ++(1,-1);\draw[ink!60] (\x,-\y) rectangle ++(1,-1);}
+ #2 \fill[accent] (0,0) rectangle ++(1,-1);\node[white,font=\scriptsize\bfseries] at (0.5,-0.5){P};
+ \node[font=\small,align=center] at (2.5,-3.8){#3};\end{scope}}
+\nimrow{0}{}{the full bar}
+\nimrow{8}{\fill[white] (3.03,-0.97) rectangle (5.1,-3.1);\draw[ink!60] (3,0)--(3,-3) (3,-1)--(5,-1);\node at (3.5,-1.5){$\times$};}{eating the square marked $\times$}
+\nimrow{16}{\fill[white] (4.03,-1.97) rectangle (5.1,-3.1);\node at (4.5,-2.5){$\times$};\draw[ink!60] (4,-2)--(4,-3) (4,-2)--(5,-2);}{eating only the last corner}
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}
+In Chomp on any bar with more than one square, the first player can force a win.
+\end{claim}
+\begin{proof}
+The game ends, so the starting position is winning or losing. Suppose it is losing. Then every first move leads to a winning position. In particular, eating just the bottom-right corner leaves the second player in a winning position, so they have some winning reply: eating at a square $s$, which leaves a losing position $Q$. But the bottom-right corner is below and to the right of every square, so eating at $s$ on the \emph{full} bar also removes that corner and leaves exactly the same $Q$. The first player could have moved to $Q$ at once. That makes the starting position winning, a contradiction.
+\end{proof}
+
+The proof borrows the opponent's winning reply before the opponent gets to use it. It works whenever there is a first move that adds nothing: anything the opponent can reach after it, you could have reached directly. It does not produce the winning move. No general formula for the winning first move in Chomp is known, so for that you still need a table.
+
+\section{Nim}
+
+\emph{Nim} is played with $k$ piles of stones. A move chooses one pile and removes at least one stone from it, possibly the whole pile. The player who takes the last stone wins, which is the same as saying that a player who cannot move loses.
+
+With $k$ piles of up to $10^9$ stones there are around $10^{9k}$ positions, so labels are out of the question. We need a property like ``both coordinates even''.
+
+\subsection{Finding the property}
+
+One non-empty pile: take everything, so it is winning. Two equal piles: the player to move loses, because the opponent copies each move on the other pile. Two different piles: reduce the larger to the size of the smaller, so it is winning. With two piles, then, ``losing'' means ``balanced''. What could balanced mean for three piles?
+
+A pile of $2^j$ stones with $j\ge0$ can be cut down to any smaller number. Suppose a position contains a single pile of $8$ and all other piles have less than $8$. Nothing among the others can answer the $8$ if they are to be paired off. So let us pair off \emph{powers of two} inside the piles. Write each pile in binary, for example $6 = 4 + 2$ and $5 = 4 + 1$, and ask for every power of two to be used an even number of times.
+
+\begin{definition}
+Write the pile sizes in binary under each other. A position is \emph{balanced} if every column contains an even number of ones.
+\end{definition}
+
+The operation that adds up columns and keeps only whether the count is even or odd is XOR, written $\oplus$ (see \chref{bit-manipulation}). With pile sizes $p_1, \dots, p_k$ and
+\[ X = p_1 \oplus p_2 \oplus \dots \oplus p_k, \]
+balanced means $X = 0$.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\newcommand{\nimtab}[5]{\begin{scope}[xshift=#1cm]
+ \node[anchor=base] at (1.6,0.75){\scriptsize 4};\node[anchor=base] at (2.2,0.75){\scriptsize 2};\node[anchor=base] at (2.8,0.75){\scriptsize 1};
+ \foreach \n/\a/\b/\c [count=\i from 0] in {#2}{\node[anchor=base] at (0.4,-\i*0.5+0.2){\n};\node[anchor=base] at (1.6,-\i*0.5+0.2){\a};\node[anchor=base] at (2.2,-\i*0.5+0.2){\b};\node[anchor=base] at (2.8,-\i*0.5+0.2){\c};}
+ \draw[ink!60] (0,-0.98)--(3.2,-0.98);\node[anchor=base] at (0.4,-1.42){$X=#3$};
+ #4 \node[align=center] at (1.6,-2.1){#5};\end{scope}}
+\nimtab{0}{3/0/1/1,4/1/0/0,5/1/0/1}{2}{\foreach \x/\v in {1.6/0,2.2/1,2.8/0}\node[anchor=base,font=\small\bfseries,text=accent] at (\x,-1.42){\v};\draw[accent,thick] (1.95,1.05) rectangle (2.45,-1.55);}{the ``2'' column is odd}
+\draw[-{Stealth},thick,ink] (4,-0.2)--node[above]{$3\to1$}(5.6,-0.2);
+\nimtab{6.4}{1/0/0/1,4/1/0/0,5/1/0/1}{0}{\foreach \x in {1.6,2.2,2.8}\node[anchor=base,font=\small\bfseries,text=leaf] at (\x,-1.42){0};}{every column is even}
+\end{tikzpicture}
+\end{center}
+
+\begin{theorem}[Bouton]
+In Nim, the player to move loses exactly when $X = 0$.
+\end{theorem}
+\begin{proof}
+We run the three checks from before on the set of positions with $X = 0$.
+
+\emph{No moves.} When all piles are empty, $X = 0$.
+
+\emph{Balanced goes to unbalanced.} Let $X = 0$ and change pile $i$ from $p_i$ to a smaller number $q$. The new XOR is $X \oplus p_i \oplus q = p_i \oplus q$: XORing with $p_i$ removes the old value, because $p_i \oplus p_i = 0$, and XORing with $q$ puts the new one in. Since $q \ne p_i$, the two numbers differ in some bit, so $p_i \oplus q \neq 0$.
+
+\emph{Unbalanced can go to balanced.} Let $X \ne 0$. We want to change pile $i$ to $q$ with $p_i \oplus q = X$, which means $q = p_i \oplus X$. This is a legal move only if $q < p_i$. Let $2^j$ be the highest power of two in $X$. Column $j$ has an odd number of ones, so at least one pile has a one there; choose such a pile as pile $i$. XORing with $X$ turns bit $j$ of $p_i$ from one to zero and does not touch any higher bit. Lower bits may turn on, but together they are worth at most $2^{j-1} + \dots + 1 = 2^j - 1$, which is less than the $2^j$ we lost. So $q < p_i$.
+\end{proof}
+
+The last part of the proof is also the recipe for the move: find a pile for which $p_i \oplus X < p_i$ and reduce it to $p_i \oplus X$. In the picture $X = 2$, and $3 \oplus 2 = 1 < 3$, while $4 \oplus 2 = 6$ and $5 \oplus 2 = 7$ are not smaller. So $3 \to 1$ is the only winning move. The number of winning moves is always odd when $X\neq0$, because it is the number of piles with a one in column $j$.
+
+\cppfile{combinatorial-games/nim.hpp}{A winning move in Nim}
+
+\subsection{When adding stones is allowed}
+
+Sometimes a player may also \emph{add} stones to a pile, with some rule that keeps the game finite. If the move is one that the opponent can always undo by taking the same number of stones away again, nothing changes. The winner under plain Nim answers every addition by removing exactly what was added, and answers other moves as before. This idea, a \emph{reversible move}, comes back in \chref{sprague-grundy}.
+
+\section{Misère Nim}
+
+Now turn the ending round: the player who takes the \emph{last} stone \emph{loses}. This is called misère play. For most games misère play is very much harder than normal play, but Nim is an exception.
+
+Look at the end of the game first. If every pile has at most one stone, there is nothing to choose. The players take single stones in turn, and with $s$ stones left the player to move takes the last one exactly when $s$ is odd. So with only ones on the table, the player to move loses when $s$ is odd and wins when $s$ is even. That is the opposite of normal Nim, where they lose when $s$ is even.
+
+Call a pile \emph{big} if it has at least $2$ stones. The surprise is that as long as a big pile exists, the answer is the same as in normal Nim.
+
+\begin{theorem}
+In misère Nim, if there is at least one big pile, the player to move loses exactly when $X = 0$. If there is none, the player to move loses exactly when the number of ones is odd.
+\end{theorem}
+\begin{proof}
+The second part was shown above. For the first, use induction on the total number of stones.
+
+\emph{Exactly one big pile.} Then $X \ne 0$, because the big pile has a one in some column other than the last and nobody else does. The player to move must win. They can reduce the big pile to $0$ or to $1$, and one of the two choices leaves an odd number of ones, which is lost for the opponent.
+
+\emph{At least two big piles and $X \neq 0$.} Make the normal Nim move, which leads to $X = 0$. At least one big pile remains, since only one pile changed. By induction the opponent loses.
+
+\emph{At least two big piles and $X = 0$.} Every move leaves at least one big pile and makes $X \ne 0$. By induction every move hands the opponent a winning position.
+
+A position with $X = 0$ and a big pile cannot have exactly one big pile, so all cases are covered.
+\end{proof}
+
+For example, piles $1, 1, 4$ have one big pile. In normal play you would take the whole $4$, leaving $1, 1$. In misère play you reduce it to $1$, leaving $1,1,1$, and the opponent takes the last stone.
+
+\cppfile{combinatorial-games/misere_nim.hpp}{A winning move in misère Nim}
+
+\section{Games that can go on for ever}
+
+Suppose positions can repeat. Then a third result is possible: a \emph{draw}, where neither player can force a win and the game never ends. The recursion from before breaks, since position $v$ may need the label of $u$ while $u$ needs the label of $v$.
+
+\begin{idea}[Work backwards from the end]
+Some positions are decided from the start: those without moves are losing. Every time a position gets its label, that label may decide the positions one move \emph{before} it. Spread labels backwards until nothing changes. Positions that never get a label are draws.
+\end{idea}
+
+This is called \emph{retrograde analysis}. A label spreads from $u$ to a position $v$ that has a move to $u$ as follows.
+\begin{itemize}
+\item If $u$ is losing, $v$ is winning at once.
+\item If $u$ is winning, that is one bad move fewer to hope for. Keep a counter for $v$, starting at its number of moves, and lower it by one. When the counter reaches $0$, all moves from $v$ lead to winning positions, so $v$ is losing.
+\end{itemize}
+
+\begin{example}[Worked example with a cycle]
+Arrows are moves. The table lists labels in the order in which the queue handles them, with the number of moves until the end.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,minimum size=0.8cm,inner sep=0pt,font=\small},l/.style={v,fill=warm},w/.style={v,fill=mint},e/.style={-{Stealth},thick,ink!80}]
+\node[l] (A) at (0,0){A};\node[w] (B) at (1.9,0){B};\node[l] (C) at (3.8,0.9){C};\node[w] (D) at (5.7,0.9){D};\node[l] (G) at (7.6,0){G};
+\node[v,fill=black!8] (F) at (3.8,-1.2){F};\node[v,fill=black!8] (E) at (6.0,-1.2){E};
+\draw[e] (B)--(A);\draw[e] (C)--(B);\draw[e] (D)--(C);\draw[e] (G)--(D);\draw[e] (D)--(E);\draw[e] (F)--(B);
+\draw[e] (E) to[bend left=20] (F);\draw[e] (F) to[bend left=20] (E);
+\draw[e] (G) to[out=200,in=-8,looseness=0.6] (B);
+\foreach \n/\t in {A/{lose, 0},B/{win, 1}}\node[font=\scriptsize,above=1pt of \n]{\t};
+\foreach \n/\t in {C/{lose, 2},D/{win, 3},G/{lose, 4}}\node[font=\scriptsize,above=1pt of \n]{\t};
+\node[font=\scriptsize,below=1pt of F]{draw};\node[font=\scriptsize,below=1pt of E]{draw};
+\end{tikzpicture}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Taken from queue & Moves into it & Counters afterwards & New labels\\\midrule
+A (lose, 0) & B & & B win, 1\\
+B (win, 1) & C, F, G & C: $1\to0$, F: $2\to1$, G: $2\to1$ & C lose, 2\\
+C (lose, 2) & D & & D win, 3\\
+D (win, 3) & G & G: $1\to0$ & G lose, 4\\
+G (lose, 4) & none & & none\\\bottomrule
+\end{tabular}
+\end{center}
+
+E and F never get a label. From F, moving to B would lose, so the player goes to E, and from E the only move is back to F. Nobody wants to leave the circle, so both are draws. D is a win although one of its moves goes to the circle: the player simply does not choose that move.
+\end{example}
+
+\begin{claim}
+Labels given by the procedure are correct, and a position without a label is a draw.
+\end{claim}
+\begin{proof}
+A label ``winning'' is given only when a move to a losing position exists, and a label ``losing'' only when all moves lead to winning positions. So, by induction over the order in which labels are given, each label is true.
+
+Now let $v$ be unlabelled when the queue is empty. No move from $v$ goes to a losing position, or $v$ would have been labelled winning. Not all moves from $v$ go to winning positions, or its counter would have reached $0$. So some move goes to another unlabelled position. A player who always moves to an unlabelled position never runs out of moves, so they never lose. Both players can do this, so neither can force a win.
+\end{proof}
+
+\subsection{How long does the game last?}
+
+Usually we also want the winner to win quickly and the loser to hold out as long as possible. The queue gives these numbers for free. A winning position gets length $1 + \min$ over the losing positions it can reach. A losing position gets length $1 + \max$ over all its moves.
+
+The queue handles positions in non-decreasing order of length, just as in BFS (\chref{graph-traversal}), because each new length is one more than that of the position being handled. So the \emph{first} losing successor to be handled has the smallest length, and that is the moment a winning label is given. The \emph{last} winning successor to be handled has the largest length, and that is the moment the counter reaches $0$. Both formulas come out right.
+
+\cppfile{combinatorial-games/retrograde.hpp}{Win, lose or draw on a graph with cycles}
+
+Every edge is looked at once when its end point leaves the queue, so the total cost is $O(n+m)$ in time and memory.
+
+When the two players move differently, make two vertices $(v, 0)$ and $(v, 1)$ for each place $v$, where the second number says whose turn it is. Each move goes from one kind to the other. If some positions are won for a reason other than the opponent being stuck, give them their labels at the start and put them in the queue together with the positions that have no moves. If they have different lengths, handle labels in order of length, or the lengths will be wrong even though the labels are right.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Whose label is it?} The label is for the player about to move. If the question is about the player who has \emph{just} moved, flip it.
+\item \textbf{Operator precedence.} In C++, \code{a \^{} x < a} means \code{a \^{} (x < a)}. Write \code{(a \^{} x) < a}.
+\item \textbf{Trusting a small pattern.} A pattern up to $n = 20$ can break later. Print more values, then run the three checks.
+\item \textbf{Forgetting draws.} In a cyclic game an unlabelled position is not a loss. Test for draws separately.
+\item \textbf{Misère with other games.} The theorem is about Nim. It does not say that other games can be switched between normal and misère play so easily.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Sequential Nim}{https://codeforces.com/problemset/problem/1382/B}{1100}
+\prob{CSES}{Stick Game}{https://cses.fi/problemset/task/1729}{Easy}
+\prob{CSES}{Another Game}{https://cses.fi/problemset/task/2208}{Easy}
+\prob{Codeforces}{1-2-K Game}{https://codeforces.com/problemset/problem/1194/D}{1700}
+\prob{Codeforces}{MADMAX}{https://codeforces.com/problemset/problem/917/B}{1700}
+\prob{AtCoder}{Shiritori}{https://atcoder.jp/contests/abc209/tasks/abc209_e}{Medium}
+\prob{Kattis}{Euclid's Game}{https://open.kattis.com/problems/euclidsgame}{Medium}
+\prob{Codeforces}{Berzerk}{https://codeforces.com/problemset/problem/786/A}{2000}
+\prob{Codeforces}{Thanos Nim}{https://codeforces.com/problemset/problem/1147/C}{2000}
+\prob{Codeforces}{Sleepy Game}{https://codeforces.com/problemset/problem/936/B}{2100}
+\prob{Codeforces}{Nullify The Matrix}{https://codeforces.com/problemset/problem/1451/F}{2700}
+\end{problems}

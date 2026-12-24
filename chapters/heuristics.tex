@@ -1,0 +1,290 @@
+\chapter{Simulated Annealing and Heuristic Search}\label{ch:heuristics}
+\chapterinfo{3}{\chref{dijkstra}, \chref{complete-search}, \chref{randomised-algorithms}}{Hill climbing, annealing and beam search run for as long as you allow them; A* costs at most as much as Dijkstra; IDA* is exponential but uses almost no memory}
+
+A \emph{heuristic} is a rule that usually helps but comes without a full guarantee. This chapter has two groups of methods, and they make different promises.
+
+The first group (hill climbing, simulated annealing, beam search) looks for \emph{good} solutions. It gives no proof that the result is the best. Use it when a task gives points for the quality of an answer, as in output-only tasks and optimisation contests, or as a last resort for partial points.
+
+The second group (A* and IDA*) finds shortest paths and is \emph{exact}. There the heuristic is only a guess that tells the search where to look first. We will prove which guesses keep the answer correct.
+
+\section{Hill climbing}
+
+Suppose each solution $x$ has a cost $f(x)$, and we want a small cost. Write down some simple \emph{moves}, small changes that turn one solution into another. The solutions reachable by one move are the \emph{neighbours} of $x$. Hill climbing starts anywhere and repeats: try a move, keep the result if the cost went down, otherwise go back. (The name comes from maximising a height. With costs we climb down.)
+
+It stops when no neighbour is better. Such a solution is a \emph{local optimum}. The best solution of all, the \emph{global optimum}, may be somewhere else.
+
+\begin{center}
+\begin{tikzpicture}[x=1.25cm,y=0.42cm]
+\draw[-{Stealth},ink] (-0.3,0)--(7.6,0) node[right,font=\small]{$x$};
+\draw[-{Stealth},ink] (-0.3,0)--(-0.3,7) node[above,font=\small]{$f(x)$};
+\draw[thick,ink] (0,6)--(1,4)--(2,3)--(3,4)--(4,6)--(5,2)--(6,1)--(7,5);
+\foreach \x/\y in {0/6,1/4,2/3,3/4,4/6,5/2,6/1,7/5}{\fill[ink] (\x,\y) circle (2pt);\node[font=\scriptsize] at (\x,-0.7){\x};
+ \node[font=\scriptsize] at (\x,\y+0.75){\y};}
+\draw[accent,thick] (2,3) circle (4.5pt);\draw[leaf,thick] (6,1) circle (4.5pt);
+\node[accent,font=\small,anchor=north] at (2,2.5){local};\node[leaf,font=\small,anchor=west] at (6.15,0.75){global};
+\end{tikzpicture}
+\end{center}
+
+In this picture the moves are one step left or right. From $x = 0$ we go down to $x = 2$ with cost $3$ and are stuck. The best cost is $1$, at $x = 6$. Three simple repairs often help:
+\begin{itemize}
+\item start many times from random solutions and keep the best result;
+\item use moves that change more, so that fewer solutions are local optima;
+\item sometimes accept a worse solution. This leads to simulated annealing below.
+\end{itemize}
+
+\subsection*{When there is only one valley}
+If $f$ is \emph{convex}, every local optimum is a global one, and going downhill is enough. A function is convex if the straight segment between any two points of its graph never lies below the graph. For example, take $n$ points in the plane and find the place with the smallest total distance to all of them. A distance is convex as a function of the place, and a sum of convex functions is convex. There is no simple formula for the answer.
+
+In the plane there are infinitely many directions and step lengths. So keep a step length $s$. Try to move by $s$ in some random directions. If one of them is better, go there. If about thirty in a row fail, $s$ is too large for the place where we are, so make it smaller.
+
+\cppfile{heuristics/shrinking_step.hpp}{Going downhill with a shrinking step}
+
+Why random directions, and not just left, right, up and down? The function has sharp points: at a given point the distance to it has a corner like the tip of a cone. At such a place all of a few fixed directions can go up while a narrow range between them goes down. A version of this program with eight fixed directions stopped at wrong places in small tests. Random directions make this much less likely, but we have not proved a bound on the error. If the function is convex and precision matters, two nested ternary searches (\chref{binary-search}) are safer.
+
+\section{Simulated annealing}
+
+Look at the picture again. To leave $x = 2$, a search must accept the costs $4$ and $6$ first. A search that accepts \emph{everything} is a random walk and does not prefer good solutions. We want something in between, with two properties: a slightly worse solution should be accepted more easily than a much worse one, and we should become more strict with time.
+
+Simulated annealing uses this rule. Let $\Delta = f(\text{new}) - f(\text{old})$ be the change of the cost, and let $T > 0$ be a number called the \emph{temperature}.
+\[ \text{If } \Delta \le 0 \text{ accept the move. Otherwise accept it with probability } e^{-\Delta / T}. \]
+When $T$ is much larger than $\Delta$, the exponent is near $0$ and the probability near $1$. When $T$ is much smaller than $\Delta$, the probability is almost $0$. We start hot and cool down slowly.
+
+\begin{example}[Worked example: crossing the hill]
+In the picture, going from $x = 2$ to $x = 4$ needs two bad moves, with $\Delta = 1$ and $\Delta = 2$. For each temperature these are the probabilities that each one is accepted when it is proposed:
+\begin{center}\small
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$T$ & $\Delta = 1$: $e^{-1/T}$ & $\Delta = 2$: $e^{-2/T}$ & both\\\midrule
+$10$ & 0.905 & 0.819 & 0.741\\
+$1$ & 0.368 & 0.135 & 0.0498\\
+$0.3$ & 0.0357 & 0.00127 & 0.000045\\\bottomrule
+\end{tabular}
+\end{center}
+To climb out of the deeper valley at $x = 6$ on the left side takes $\Delta = 1$ and then $\Delta = 4$, a total of $5$ and not $3$. At $T = 1$ this has probability $e^{-5} \approx 0.0067$, about seven times less than $0.0498$. So the search passes from the shallow valley to the deep one more often than back.
+\end{example}
+
+\subsection*{Why this formula?}
+Other rules have the two properties too. This one has a neat consequence. Suppose that the number of solutions is finite, and that moves are proposed symmetrically: from $x$, the move to $y$ is proposed with the same probability $r$ as the move to $x$ from $y$.
+
+\begin{claim}
+Keep $T$ fixed. If the current solution is $x$ with probability proportional to $e^{-f(x)/T}$, for every $x$, then the same is true after one more step.
+\end{claim}
+\begin{proof}
+Take two solutions with $f(x) \le f(y)$. The probability to be at $x$ and move to $y$ is proportional to $e^{-f(x)/T} \cdot r \cdot e^{-(f(y) - f(x))/T} = r e^{-f(y)/T}$. The probability to be at $y$ and move to $x$ is proportional to $e^{-f(y)/T} \cdot r \cdot 1$. The two are equal. So between every pair of solutions, equal amounts of probability flow in both directions, and nothing changes in total.
+\end{proof}
+
+So $e^{-f(x)/T}$ describes a balance. In this balance, a solution that is better by $d$ is $e^{d/T}$ times as likely, and as $T$ falls, almost all probability sits on the best solutions. If every solution can be reached from every other, a long run at fixed $T$ gets close to the balance. This is a standard theorem that we do not prove. It does not say \emph{how} long, and for hard problems it can be far longer than a contest. That is why cooling slowly helps, and also why there is no guarantee.
+
+\subsection*{Choosing the temperatures}
+Temperatures have the same unit as the cost. There is no value that suits all problems.
+\begin{itemize}
+\item \textbf{Start $T_0$.} It should be about the size of a typical bad $\Delta$, so that $e^{-1} \approx 37\%$ of these moves are accepted. Print some values of $\Delta$ for random moves to see this size. If the search destroys a good starting solution, it is too hot.
+\item \textbf{End $T_1$.} At the end, even the smallest bad moves should almost never be accepted. If the smallest $\Delta$ is $1$, then $T_1 = 0.1$ gives $e^{-10} \approx 0.00005$.
+\item \textbf{In between}, go down by equal \emph{factors}. If $x$ from $0$ to $1$ is the part of the time limit that has been used, then $T = T_0 (T_1 / T_0)^x$. For $T_0 = 100$ and $T_1 = 1$ we have $T = 10$ at half time.
+\end{itemize}
+Then try a few pairs $(T_0, T_1)$, each ten times larger or smaller than the last, on your own test data. This matters more than any other detail.
+
+\subsection*{A complete example: a short tour}
+Given $n$ points, find a short closed tour that visits all of them. A solution is an order $t_0, \dots, t_{n-1}$ of the points. The move is to take two edges out of the tour and connect the four ends in the other way. In the array this means to reverse a part $t_i, \dots, t_j$.
+
+\begin{center}
+\begin{tikzpicture}[p/.style={circle,fill=ink,inner sep=1.7pt},scale=0.85]
+\begin{scope}
+\node[p,label=left:$a$] (a) at (0,0){};\node[p,label=right:$b$] (b) at (3,2){};\node[p,label=right:$c$] (c) at (3,0){};\node[p,label=left:$d$] (d) at (0,2){};
+\draw[thick,accent] (a)--(b);\draw[thick,accent] (c)--(d);
+\draw[thick,ink] (b) to[bend left=60] (c);\draw[thick,ink] (d) to[bend right=60] (a);
+\end{scope}
+\draw[-{Stealth},very thick,ink] (4.7,1)--(6,1);
+\begin{scope}[xshift=7.9cm]
+\node[p,label=left:$a$] (a) at (0,0){};\node[p,label=right:$b$] (b) at (3,2){};\node[p,label=right:$c$] (c) at (3,0){};\node[p,label=left:$d$] (d) at (0,2){};
+\draw[thick,leaf] (a)--(c);\draw[thick,leaf] (b)--(d);
+\draw[thick,ink] (b) to[bend left=60] (c);\draw[thick,ink] (d) to[bend right=60] (a);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Let $a = t_{i-1}$, $b = t_i$, $c = t_j$, $d = t_{j+1}$, with indices taken around the circle. Only two edges change, so
+\[ \Delta = |ac| + |bd| - |ab| - |cd|, \]
+where $|ab|$ is the distance from $a$ to $b$. We get $\Delta$ in $O(1)$ and do the reversal only if the move is accepted. In the picture, let the four points be the corners of a rectangle with sides $3$ and $2$. The crossing edges have length $\sqrt{13} \approx 3.61$ each, and the new ones have length $3$, so $\Delta \approx 6 - 7.21 = -1.21$, and the move is accepted.
+
+\cppfile{heuristics/annealing.hpp}{A short tour by simulated annealing}
+
+The speed of the loop decides the quality. On $1000$ random points in a square of side $1000$, one run of two seconds gave a tour of length $24\,738$ with temperatures $100$ to $1$. The same program with temperature near $0$, which is plain hill climbing, stopped at $26\,562$.
+
+Some advice for your own problems:
+\begin{itemize}
+\item Compute only the change $\Delta$, never the whole cost. This is often a factor of $n$.
+\item Keep the best solution ever seen. The last one may be a little worse.
+\item Choose moves that keep a solution legal, or allow illegal ones with a penalty in the cost.
+\item A flat cost gives no direction. If only the \emph{largest} part counts, most moves have $\Delta = 0$. Use a cost that also rewards small steps, such as a sum of squares.
+\end{itemize}
+
+\section{Beam search}
+
+Hill climbing and annealing change complete solutions. Beam search \emph{builds} a solution step by step. A greedy algorithm does this too, but it keeps only one partial solution, and one bad early choice spoils everything. Breadth-first search keeps all of them, which is far too many.
+
+Beam search keeps the $W$ best partial solutions after each step, where $W$ is called the \emph{width}. From these it makes all next steps, and again keeps the best $W$. For $W = 1$ it is greedy, and for a huge $W$ it is a full search.
+
+\begin{idea}
+Compare only partial solutions of the same depth, and spend the same amount of work at each depth.
+\end{idea}
+
+As an example, there are $n$ jobs to do one after the other. Job $j$ takes $\mathit{length}_j$ days and should be finished by day $\mathit{due}_j$. Each day of delay costs $\mathit{weight}_j$. Find an order with a small total cost. A partial solution is a list of the first jobs, and its cost so far is known.
+
+If two partial solutions contain the \emph{same set} of jobs, they end on the same day and have the same future. Only the cheaper one is useful. Removing such duplicates is very important in practice, because otherwise the beam fills up with copies of nearly the same solution. Here a set is a bitmask. In other problems you can use a hash of the state.
+
+\begin{example}[Worked example: width 1 and width 2]
+Four jobs, given as (length, due, weight): A $(4, 2, 2)$, B $(5, 3, 1)$, C $(2, 1, 1)$, D $(1, 1, 4)$.
+
+After one job the costs are D: $0$, C: $1 \cdot 1 = 1$, B: $2 \cdot 1 = 2$, A: $2 \cdot 2 = 4$.
+
+\textbf{Width 1} keeps only D. From D (day $1$), adding C ends on day $3$, two days late: cost $2$. This beats B (cost $3$) and A (cost $6$). From DC, adding B ends on day $8$ and costs $2 + 5 = 7$. Adding A ends on day $7$ and costs $2 + 5 \cdot 2 = 12$. Greedy takes B, and then A ends on day $12$ with $10$ days of delay: $7 + 20 = 27$.
+
+\textbf{Width 2} keeps D and C, then the sets \{C, D\} with cost $2$ and \{B, D\} with cost $3$. In the third step the sets have costs BCD: $7$, ACD: $12$, ABD: $19$. The first two are kept. BCD leads to $27$ as before. ACD leads to B ending on day $12$, $9$ days late: $12 + 9 = 21$. This is optimal.
+\end{example}
+
+\cppfile{heuristics/beam_search.hpp}{Beam search over the order of jobs}
+
+There are $n$ steps, each makes at most $W n$ new states, so the time is $O(W n^2)$ with a hash table. If $W$ is at least the number of sets of each size, nothing is thrown away. Then this is exactly the DP over subsets from \chref{bitmask-dp}, and the result is optimal.
+
+A wider beam is not always better. For $60$ random jobs this program gave cost $120\,749$ for $W = 1$, then $95\,371$ for $W = 10$, but $102\,282$ for $W = 100$, and $77\,266$ for $W = 5000$. The reason is the measure we sort by. The cost so far prefers lists that do short jobs first and leave expensive trouble for later. A better measure adds an estimate of the \emph{remaining} cost. Finding a good measure is the main work when you use beam search.
+
+\section{A*}
+
+Now to exact search. We want a shortest path from a start $s$ to one goal $t$ in a graph with non-negative edge lengths. Dijkstra's algorithm grows in all directions equally, although we know where the goal is. On a map, going \emph{away} from the goal is rarely useful.
+
+Let $\mathit{dist}(v)$ be the length of the best path from $s$ to $v$ found so far. Dijkstra always takes the vertex with the smallest $\mathit{dist}(v)$. A* takes the vertex with the smallest
+\[ \mathit{dist}(v) + h(v), \]
+where $h(v)$ is a guess for the remaining distance from $v$ to $t$. The sum is a guess for the length of a whole path through $v$. For a grid with steps in four directions, a natural guess is the \emph{Manhattan distance}: the difference in rows plus the difference in columns. It ignores the walls.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.72]
+\foreach \r/\c/\n in {0/3/10,0/4/11,0/5/12,0/6/13,1/1/7,1/2/5,1/3/3,1/6/14,2/0/8,2/1/0,2/2/1,2/3/2,2/6/15,3/1/9,3/2/6,3/3/4}{
+ \fill[mint] (\c,-\r) rectangle ++(1,-1);\node[font=\small] at (\c+0.5,-\r-0.5){\n};}
+\foreach \r in {1,2,3}\fill[ink!75] (4,-\r) rectangle ++(1,-1);
+\draw[black!35] (0,0) grid (7,-5);\draw[ink,thick] (0,0) rectangle (7,-5);
+\draw[accent,very thick] (1.06,-2.06) rectangle (1.94,-2.94);\draw[leaf,very thick] (6.06,-2.06) rectangle (6.94,-2.94);
+\node[font=\small,anchor=west,align=left] at (7.6,-1.5){start: red frame, visited as number 0\\goal: green frame, visited as number 15\\dark: wall};
+\end{tikzpicture}
+\end{center}
+
+\begin{example}[Worked example: around a wall]
+The numbers show the order in which A* takes cells from the queue. The start is in row $2$, column $1$, the goal in row $2$, column $6$. Among equal sums we take the cell with the smaller guess.
+
+The start has $0 + 5$. Going right, the cells have $1 + 4$ and $2 + 3$, still the sum $5$. Then the wall blocks the way. All other cells next to these have a sum of $7$, since a step away from the goal adds $1$ to $\mathit{dist}$ and $1$ to $h$. All cells with sum $7$ are tried (numbers $3$ to $9$), and then number $10$, in the top row, with $4 + 5 = 9$. From there, each step brings us one closer, and the sum stays at $9$ until the goal. The answer is $9$, after $16$ of the $32$ free cells. Dijkstra would visit all of them, because every other free cell is at distance at most $8$ from the start.
+\end{example}
+
+\subsection*{Which guesses are safe?}
+If $h$ is too large somewhere, A* may avoid the best path. We need a condition.
+
+\begin{definition}
+The guess $h$ is \emph{consistent} if $h(t) = 0$ and $h(u) \le \mathit{len}(u, v) + h(v)$ for every edge from $u$ to $v$ of length $\mathit{len}(u, v)$.
+\end{definition}
+
+In words: one step cannot lower the guess by more than the length of the step. The Manhattan distance is consistent on a grid, since one step changes one coordinate by one.
+
+\begin{theorem}
+If $h$ is consistent, then $\mathit{dist}(v)$ is the correct distance when $v$ is taken from the queue. In particular, A* finds a shortest path to $t$.
+\end{theorem}
+\begin{proof}
+Change the length of each edge to $\mathit{len}'(u, v) = \mathit{len}(u, v) + h(v) - h(u)$. By consistency this is not negative. Take any path from $s$ to $v$ and add up the new lengths. The guesses of all inner vertices cancel, and the sum is the old length plus $h(v) - h(s)$. This extra amount depends only on the two ends, so the shortest paths are the same as before.
+
+Run Dijkstra with the new lengths. It takes the vertex with the smallest $\mathit{dist}(v) + h(v) - h(s)$. As $h(s)$ is a constant, this is the same as the smallest $\mathit{dist}(v) + h(v)$. So A* \emph{is} Dijkstra with the lengths $\mathit{len}'$, which are non-negative, and Dijkstra is correct (\chref{dijkstra}).
+\end{proof}
+
+The proof also shows what we gain. Let $D$ be the distance from $s$ to $t$. A* never visits a vertex with $\mathit{dist}(v) + h(v) > D$. With $h = 0$ this is Dijkstra. A larger consistent $h$ rules out more vertices, and if $h$ is the exact distance, only shortest paths are left. In the worst case, such as a goal in a closed room, A* still visits everything.
+
+\cppfile{heuristics/astar.hpp}{A* on a grid}
+
+A good way to find a guess is to \emph{drop a rule} of the problem and solve the easier problem exactly. Without walls, the distance in a grid is the Manhattan distance. A true path must obey all rules, so it cannot be shorter than the best path with fewer rules. This also gives consistency: the exact distances of the easier problem satisfy the triangle inequality.
+
+\section{IDA*}
+
+In a puzzle, the graph consists of all positions, and there may be $10^{13}$ of them. A* must store every position it has seen, so memory runs out first. A depth-first search stores only the current path. IDA* (\emph{iterative deepening A*}) uses the guess $h$ to cut a depth-first search.
+
+Choose a limit $L$. Search from the start, and give up a branch as soon as $g + h > L$, where $g$ is the number of moves made and $h$ the guess at the current position. If $h$ is never larger than the true remaining distance (then it is called \emph{admissible}; every consistent guess is), no solution of length at most $L$ is ever cut. Start with $L = h(\text{start})$. If the search fails, set $L$ to the smallest value of $g + h$ that was cut, and search again.
+
+\begin{claim}
+If $h$ is admissible, the first solution found is a shortest one.
+\end{claim}
+\begin{proof}
+Let $D$ be the length of a shortest solution. First, $L$ is never larger than $D$. This is true at the start, since $h(\text{start}) \le D$. If a search with $L < D$ fails, then somewhere it cut the branch that follows the shortest solution. On this solution $g + h \le D$ everywhere, since $h$ is at most what remains. So the smallest value that was cut is at most $D$, and so is the next $L$. Second, when $L$ reaches $D$, nothing on the shortest solution is cut, so the search finds a solution of length at most $D$.
+\end{proof}
+
+The limit grows in each round, so $L = D$ is reached at some time.
+
+\subsection*{The sliding puzzle}
+Tiles $1$ to $W^2 - 1$ lie on a $W \times W$ board with one gap. A move slides a neighbouring tile into the gap. We want the tiles in order, with the gap last. For the guess, drop the rule that a tile needs an empty cell: then each tile can walk home on its own. So $h$ is the sum of the Manhattan distances of all tiles (not the gap) from their final cells. A move changes the position of one tile by one, so $h$ changes by exactly $1$, up or down. Therefore $g + h$ either stays the same or grows by $2$, and the limits go up in steps of $2$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.52]
+\newcommand{\board}[4]{\begin{scope}[xshift=#1cm]\foreach \t [count=\i from 0] in {#2}{
+ \pgfmathtruncatemacro{\r}{int(\i/3)}\pgfmathtruncatemacro{\c}{mod(\i,3)}
+ \ifnum\t=0 \fill[ink!20] (\c,-\r) rectangle ++(1,-1);\else\node[font=\small] at (\c+0.5,-\r-0.5){\t};\fi}
+ \draw[ink] (0,0) grid (3,-3);\node[font=\scriptsize] at (1.5,-3.5){#3};\node[font=\scriptsize\bfseries,accent] at (1.5,0.45){#4};\end{scope}}
+\board{0}{1,2,3,5,7,6,4,8,0}{$0+4$}{start}
+\board{3.9}{1,2,3,5,7,6,4,0,8}{$1+5$}{L}
+\board{7.8}{1,2,3,5,0,6,4,7,8}{$2+4$}{U}
+\board{11.7}{1,2,3,0,5,6,4,7,8}{$3+3$}{L}
+\board{15.6}{1,2,3,4,5,6,0,7,8}{$4+2$}{D}
+\board{19.5}{1,2,3,4,5,6,7,0,8}{$5+1$}{R}
+\board{23.4}{1,2,3,4,5,6,7,8,0}{$6+0$}{R}
+\end{tikzpicture}
+\end{center}
+
+\begin{example}[Worked example: two rounds]
+The pictures show the boards of a shortest solution. The letter above a board is the move of the \emph{gap}, and below is $g + h$. At the start, tiles $5$ and $4$ are one step from home and tile $7$ is two steps from home, so $h = 4$ and the first limit is $4$.
+
+\textbf{Limit 4.} The gap can move left or up. Left moves tile $8$ away from its home, so $h = 5$ and $g + h = 6$. Up moves tile $6$ away from its home, also $6$. Both are cut, and the smallest cut value is $6$.
+
+\textbf{Limit 6.} The search tries left first. Along the pictures $g + h$ stays at $6$, because after the first move every move brings a tile closer. After the sixth move $h = 0$. The shortest solution has $6$ moves.
+\end{example}
+
+\cppfile{heuristics/idastar.hpp}{IDA* for the sliding puzzle}
+
+Three details make this fast. The guess is updated from the one tile that moved, in $O(1)$. The search never undoes the last move. And no position is stored. On the other hand, the same position can be reached in several ways and is searched each time.
+
+\subsection*{Cost of the repeated rounds}
+If each round has about $b > 1$ times as many positions as the one before, all rounds together cost about $1 + \frac1b + \frac1{b^2} + \dots = \frac{b}{b - 1}$ times the last one. That is cheap. But if edge lengths are arbitrary real numbers, a round may add only a single new position, and with $N$ positions the total is of order $N^2$. In that case raise the limit by a fixed amount. The solution then may be too long by up to that amount.
+
+Half of all arrangements of the tiles cannot be solved at all (\chref{constructive-invariants}), and IDA* would run forever on them. Check this before you search.
+
+\section{Which one to use}
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.42\linewidth}@{}}
+\toprule
+situation & method\\\midrule
+convex cost in one or two variables & shrinking step, or ternary search\\
+complete solutions are easy to change, $\Delta$ is fast & simulated annealing\\
+solutions are built in steps, early choices matter & beam search\\
+one shortest path, the graph fits in memory, good $h$ & A*\\
+shortest solution of a puzzle, too many positions & IDA*\\\bottomrule
+\end{tabular}
+\end{center}
+
+If a problem has small limits and asks for an exact answer, first look for an exact algorithm. A heuristic that passes your own tests can still fail on the test that the authors made against it.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A sign error in $\Delta$.} When you \emph{maximise} a score, accept with probability $e^{(\text{new} - \text{old})/T}$.
+\item \textbf{A cost that drifts.} After millions of updates, recompute the cost from scratch in a test and compare it with the running value. This finds most bugs in $\Delta$.
+\item \textbf{Reading the clock in each step.} It can take longer than the move itself. Read it every few hundred steps.
+\item \textbf{Tuning on one input.} Use several inputs. The results of single runs vary by luck.
+\item \textbf{A guess that is too large.} Counting the gap as a tile in the sliding puzzle can make $h$ larger than the true distance, and the answers are then sometimes too long.
+\item \textbf{Stopping A* when the goal is first \emph{pushed}.} The distance is final only when the goal is \emph{taken} from the queue.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{CSES}{Swap Game}{https://cses.fi/problemset/task/1670}{Medium}
+\prob{CSES}{Knight's Tour}{https://cses.fi/problemset/task/1689}{Medium}
+\prob{AtCoder}{AtCoder Contest Scheduling}{https://atcoder.jp/contests/intro-heuristics/tasks/intro_heuristics_a}{Medium}
+\prob{Codeforces}{Commentator problem}{https://codeforces.com/problemset/problem/2/C}{2600}
+\prob{AtCoder}{AtCoder Ad}{https://atcoder.jp/contests/ahc001/tasks/ahc001_a}{Hard}
+\prob{AtCoder}{Walking on Tiles}{https://atcoder.jp/contests/ahc002/tasks/ahc002_a}{Hard}
+\prob{AtCoder}{Food Delivery}{https://atcoder.jp/contests/ahc006/tasks/ahc006_a}{Hard}
+\prob{AtCoder}{Sliding Tree Puzzle}{https://atcoder.jp/contests/ahc011/tasks/ahc011_a}{Very hard}
+\prob{Codeforces}{DIY Tree}{https://codeforces.com/problemset/problem/1556/H}{3300}
+\end{problems}
