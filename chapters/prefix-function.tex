@@ -1,0 +1,240 @@
+\chapter{The Prefix Function and KMP}\label{ch:prefix-function}
+\chapterinfo{3}{\chref{complexity}, \chref{two-pointers}}{$O(n)$ for the prefix function, $O(n+m)$ to find a pattern, $O(m \sigma)$ for the automaton over an alphabet of $\sigma$ letters}
+
+We are given a \emph{text} of length $n$ and a \emph{pattern} of length $m$, and we want every position where the pattern occurs in the text. The direct method tries each of the $n - m + 1$ starting positions and compares letters until something differs. When the text is \code{aaaa...a} and the pattern is \code{aaa...ab}, every start costs $m$ comparisons, so the total is about $nm$. For $n = 10^6$ and $m = 5 \cdot 10^5$ that is far too slow.
+
+The waste is that the direct method forgets everything after a mismatch. Suppose the pattern is \code{abacabab} and seven letters, \code{abacaba}, have matched before the eighth fails. We already know those seven letters of the text. A new occurrence that starts inside them must agree with them, and whether it does depends only on the pattern. So this can be worked out once, before we ever see the text. The Knuth--Morris--Pratt algorithm (KMP) does exactly that, and the table it prepares is useful far beyond searching.
+
+\textbf{Notation.} Positions are counted from 0. For a string $s$ we write $s[l..r]$ for the letters $s[l], \dots, s[r]$ with \emph{both} ends included, so $s[0..i]$ is the prefix of length $i + 1$.
+
+\section{Borders}
+
+\begin{definition}
+A \textbf{border} of a string $s$ is a string that is both a prefix and a suffix of $s$ and is shorter than $s$. The empty string is a border of every non-empty string.
+\end{definition}
+
+For example, \code{abacaba} has three borders: \code{aba}, \code{a} and the empty string. The two copies may overlap: \code{aaaa} has the border \code{aaa}.
+
+Why are borders the right thing to look at? If $k$ letters of the pattern have matched and the next one fails, the last $k$ text letters are $p[0..k-1]$, where $p$ is the pattern. Slide the pattern right so that a shorter prefix of it lines up with the end of those letters. That prefix must equal a suffix of $p[0..k-1]$, so it is a border of it. To avoid skipping an occurrence, we should slide as little as possible, which means taking the \emph{longest} border first.
+
+\begin{center}
+\begin{tikzpicture}[font=\small\ttfamily,x=0.55cm,y=0.55cm]
+\foreach \c [count=\i from 0] in {a,b,a,c,a,b,a,c} \node[draw=ink!50,minimum size=0.55cm,inner sep=0pt] at (\i,0){\c};
+\node[font=\small,anchor=east] at (-0.8,0){text};
+\foreach \c [count=\i from 0] in {a,b,a,c,a,b,a} \node[draw=ink!50,fill=mint,minimum size=0.55cm,inner sep=0pt] at (\i,-1.5){\c};
+\node[draw=accent,fill=warm,minimum size=0.55cm,inner sep=0pt] at (7,-1.5){b};
+\node[font=\small,anchor=east] at (-0.8,-1.5){pattern};
+\foreach \c [count=\i from 4] in {a,b,a} \node[draw=ink!50,fill=mint,minimum size=0.55cm,inner sep=0pt] at (\i,-3){\c};
+\foreach \c [count=\i from 7] in {c,a,b,a,b} \node[draw=ink!50,minimum size=0.55cm,inner sep=0pt] at (\i,-3){\c};
+\node[font=\small,anchor=east] at (-0.8,-3){moved};
+\node[font=\small,anchor=west] at (8,-1.5){mismatch};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt},ink] (3.55,-3.7)--(6.45,-3.7) node[midway,below=5pt,font=\small]{border of length 3 stays matched};
+\end{tikzpicture}
+\end{center}
+
+\begin{definition}
+The \textbf{prefix function} of $s$ is the array $\pi$ in which $\pi[i]$ is the length of the longest border of $s[0..i]$.
+\end{definition}
+
+For $s = {}$\code{abacabab}:
+\begin{center}\small
+\begin{tabular}{@{}rcccccccc@{}}
+\toprule
+$i$ & 0&1&2&3&4&5&6&7\\\midrule
+$s[i]$ & a&b&a&c&a&b&a&b\\
+$\pi[i]$ & 0&0&1&0&1&2&3&2\\\bottomrule
+\end{tabular}
+\end{center}
+For instance, $s[0..6] = {}$\code{abacaba} has longest border \code{aba}, so $\pi[6] = 3$.
+
+\subsection{All borders, not only the longest}
+
+We only store the longest border of each prefix, but the shorter ones are not lost.
+
+\begin{lemma}\label{prefix-function-chain}
+Let $u$ be the longest border of $s$. The other borders of $s$ are exactly the borders of $u$.
+\end{lemma}
+\begin{proof}
+Let $v$ be a border of $s$ shorter than $u$. Since $v$ and $u$ are both prefixes of $s$, $v$ is a prefix of $u$. Since both are suffixes of $s$, $v$ is a suffix of $u$. So $v$ is a border of $u$. In the other direction, if $v$ is a border of $u$, then it is a prefix of $u$, which is a prefix of $s$, and in the same way a suffix of $s$.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[font=\small,x=0.62cm,y=0.62cm]
+\draw[ink,fill=paper] (0,0) rectangle (14,0.8);
+\draw[ink,fill=soft] (0,0) rectangle (6,0.8);\draw[ink,fill=soft] (8,0) rectangle (14,0.8);
+\draw[leaf,fill=mint] (0,0) rectangle (2,0.8);\draw[leaf,fill=mint] (4,0) rectangle (6,0.8);
+\draw[leaf,fill=mint] (8,0) rectangle (10,0.8);\draw[leaf,fill=mint] (12,0) rectangle (14,0.8);
+\foreach \x in {1,5,9,13} \node at (\x,0.4){$v$};
+\draw[decorate,decoration={brace,amplitude=5pt},ink] (0,1)--(6,1) node[midway,above=5pt]{$u$};
+\draw[decorate,decoration={brace,amplitude=5pt},ink] (8,1)--(14,1) node[midway,above=5pt]{$u$};
+\end{tikzpicture}
+\end{center}
+
+So the borders of $s[0..i]$ have lengths $\pi[i]$, then $\pi[\pi[i]-1]$, and so on until we reach 0. The $-1$ appears because the prefix of length $k$ ends at position $k-1$. For \code{abacaba} the chain is $\pi[6] = 3$, $\pi[2] = 1$, $\pi[0] = 0$, which matches the three borders we listed.
+
+\section{Computing the prefix function}
+
+We go from left to right. Suppose $\pi[0], \dots, \pi[i-1]$ are known and we want $\pi[i]$. Take any non-empty border of $s[0..i]$, of length $k + 1$. Remove its last letter from both copies. What remains is a border of $s[0..i-1]$ of length $k$, and the removed letter tells us that $s[k] = s[i]$. The reverse is also true: a border of length $k$ of $s[0..i-1]$ with $s[k] = s[i]$ extends to a border of length $k+1$.
+
+So we go through the borders of $s[0..i-1]$ from longest to shortest, along the chain of \hyperref[prefix-function-chain]{Lemma~\ref*{prefix-function-chain}}, and stop at the first $k$ with $s[k] = s[i]$. Then $\pi[i] = k+1$. If even $k = 0$ fails, $\pi[i] = 0$.
+
+\cppfile{prefix-function/prefix_function.hpp}{The prefix function}
+
+\begin{example}
+Take \code{abacabab} at $i = 7$, where $s[7] = {}$\code{b}. The previous value is $\pi[6] = 3$.
+\begin{enumerate}
+\item $k = 3$: the next letter would be $s[3] = {}$\code{c}, which is not \code{b}. Fall back to $k = \pi[2] = 1$.
+\item $k = 1$: the next letter is $s[1] = {}$\code{b}. It matches, so $\pi[7] = 2$.
+\end{enumerate}
+Check: \code{abacabab} starts and ends with \code{ab}. The candidate of length 4 would need \code{abac} at the end, where we have \code{abab}.
+\end{example}
+
+\subsection{Why it is linear}
+
+One step of the outer loop may fall back many times, so we count over the whole run.
+
+\begin{claim}\label{prefix-function-linear}
+Over the whole run, the \code{while} loop makes at most $n - 1$ iterations.
+\end{claim}
+\begin{proof}
+Follow the value of $k$. It starts at 0, and at the start of each step it is the value it had at the end of the previous step. The line \code{k++} runs at most once for each $i$ from $1$ to $n-1$, so $k$ goes up by at most $n-1$ in total. Every iteration of the \code{while} loop replaces $k$ by $\pi[k-1]$, which is smaller than $k$ because a border is shorter than its string. So each iteration lowers $k$ by at least 1. Since $k$ is never negative, it cannot go down more than it went up.
+\end{proof}
+
+This is an \emph{amortised} bound: a single step can be slow, but only by spending what earlier steps saved up.
+
+\section{Finding a pattern}
+
+Now read the text and maintain $k$, the length of the longest prefix of the pattern that is a suffix of the text read so far. The update is the same as before, with the text letter in place of $s[i]$. When $k$ reaches $m$, the pattern ends here.
+
+\cppfile{prefix-function/kmp.hpp}{Knuth--Morris--Pratt search}
+
+After a full match $k = m$, and there is no letter $p[m]$ to compare with. The longest border of the whole pattern is the best that can survive, so we fall back once before reading on. This also finds occurrences that overlap.
+
+\begin{example}
+Pattern \code{abab}, with $\pi = 0, 0, 1, 2$. Text \code{abacababab}.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}ccXc@{}}
+\toprule
+$i$ & letter & what happens & $k$ after\\\midrule
+0, 1, 2 & a, b, a & three matches in a row & 3\\
+3 & c & $p[3]={}$b fails, $k = \pi[2] = 1$; $p[1] = {}$b fails, $k = \pi[0] = 0$; $p[0] = {}$a fails & 0\\
+4, 5, 6 & a, b, a & three matches & 3\\
+7 & b & match, $k = m$: occurrence starting at $7 - 4 + 1 = 4$ & 4\\
+8 & a & fall back to $\pi[3] = 2$, then $p[2] = {}$a matches & 3\\
+9 & b & match: occurrence starting at $6$ & 4\\\bottomrule
+\end{tabularx}
+\end{center}
+\end{example}
+
+The counting argument of \hyperref[prefix-function-linear]{Claim~\ref*{prefix-function-linear}} applies again: $k$ rises at most $n$ times, so it falls at most $n$ times. With the preparation the total is $O(n + m)$.
+
+A common shortcut is to compute the prefix function of \code{pattern + '\#' + text}, where \code{\#} occurs in neither. No border can contain the separator, so values never exceed $m$, and each value equal to $m$ marks the end of an occurrence. It is easier to type but stores the whole text.
+
+\section{Periods}
+
+\begin{definition}
+A number $q$ with $1 \le q \le n$ is a \textbf{period} of a string $s$ of length $n$ if $s[i] = s[i+q]$ for every $i$ with $0 \le i < n - q$.
+\end{definition}
+
+So $s$ repeats every $q$ letters, and the last repetition may be cut short. For example, \code{abcabcab} has periods 3, 6 and 8. The length $n$ itself is always a period, since the condition is then empty.
+
+Periods and borders are the same information. The condition $s[i] = s[i+q]$ for all $i < n-q$ says that the first $n-q$ letters equal the last $n-q$ letters. Therefore:
+
+\begin{idea}[Periods are borders]
+$q$ is a period of $s$ exactly when $s$ has a border of length $n - q$. The shortest period is $n - \pi[n-1]$, and following the chain of borders lists all periods in increasing order.
+\end{idea}
+
+For \code{abcabcab} the border lengths are 5, 2 and 0, giving periods 3, 6 and 8.
+
+\subsection{Is the string a repeated block?}
+
+We want the shortest $u$ such that $s$ is $u$ written a whole number of times. If the shortest period $q$ divides $n$, the first $q$ letters are such a block. No shorter block can work, because its length would be a smaller period. If $q$ does not divide $n$, the code says that the only block is $s$ itself. That needs a proof: could some longer period divide $n$?
+
+\begin{claim}
+If some period $d < n$ divides $n$, then the shortest period $q$ divides $n$ as well.
+\end{claim}
+\begin{proof}
+We have $q \le d$, and $d \le n/2$ because $d$ divides $n$ and is smaller than $n$. So $q + d \le n$.
+
+First we show: if $x < y$ are periods and $x + y \le n$, then $y - x$ is a period. Take $i$ with $i + (y - x) < n$. If $i + y < n$, step forward by $y$ and back by $x$: $s[i] = s[i+y] = s[i+y-x]$. Otherwise $i \ge n - y \ge x$, so we can step back first: $s[i] = s[i-x] = s[i-x+y]$. In both cases every position used is inside the string.
+
+The pair $(x, y-x)$ has a smaller sum, so we may repeat this with the two new periods. This is Euclid's algorithm by subtraction (\chref{gcd-euclid}), started from $q$ and $d$, and it ends at $g = \gcd(q, d)$. So $g$ is a period. Since $g \le q$ and $q$ is the shortest, $g = q$. Hence $q$ divides $d$, and $d$ divides $n$.
+\end{proof}
+
+For \code{abcabcab}, $q = 3$ does not divide 8, so the string is not a repeated block.
+
+\subsection{Counting occurrences of every prefix}
+
+The last function in the listing counts, for every $k$, how often the prefix of length $k$ occurs in $s$. An occurrence that ends at position $i$ is either the whole of $s[0..i]$ or a border of it. Going along the chain for every $i$ could cost $O(n^2)$. Instead, give each full prefix one count and pass the counts down: whatever ends with the prefix of length $k$ also ends with its longest border, of length $\pi[k-1]$. Handling $k$ from large to small makes sure a count is complete before it is passed on.
+
+For \code{abab}, with $\pi = 0,0,1,2$, every length starts with count 1. Length 4 passes 1 to length 2, which now has 2. Length 3 passes 1 to length 1, which now has 2. The answer is 2, 2, 1, 1 for \code{a}, \code{ab}, \code{aba}, \code{abab}.
+
+\cppfile{prefix-function/periods.hpp}{Periods, repeated blocks and prefix counts}
+
+\section{The automaton}
+
+The number $k$ is all that KMP remembers about the text. For each value of $k$ from $0$ to $m$ and each letter $c$, the new value is fixed in advance, so we can put it in a table $\mathit{go}[k][c]$. Such a machine, with finitely many states and a rule that sends (state, letter) to a new state, is called a \emph{finite automaton}. Here state $k$ means ``the longest prefix of the pattern that ends here has length $k$''.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,st/.style={circle,draw=ink,fill=soft,minimum size=0.75cm},x=2.2cm]
+\foreach \i in {0,...,3} \node[st] (s\i) at (\i,0){\i};
+\node[st,double,fill=mint] (s4) at (4,0){4};
+\foreach \a/\b/\l in {0/1/a,1/2/b,2/3/a,3/4/b} \draw[->,thick,ink] (s\a)--(s\b) node[midway,above]{\ttfamily\l};
+\draw[->,accent] (s0) to[out=115,in=65,looseness=6] node[above]{\ttfamily b} (s0);
+\draw[->,accent] (s1) to[out=115,in=65,looseness=6] node[above]{\ttfamily a} (s1);
+\draw[->,accent] (s2) to[bend left=35] node[below]{\ttfamily b} (s0);
+\draw[->,accent] (s3) to[bend right=50] node[above]{\ttfamily a} (s1);
+\draw[->,accent] (s4) to[bend right=50] node[above]{\ttfamily a} (s3);
+\draw[->,accent] (s4) to[bend left=42] node[below]{\ttfamily b} (s0);
+\end{tikzpicture}
+\end{center}
+
+This is the automaton of \code{abab} for the letters \code{a} and \code{b}. Dark arrows match one more letter, red arrows fall back. State 4 is a full match.
+
+To fill the table, look at state $k$ and letter $c$. If $k < m$ and $p[k] = c$, the answer is $k + 1$. Otherwise KMP would fall back to state $\pi[k-1]$ and ask the same question there. That state is smaller, so its row is already complete and one lookup gives the final answer. From state 0 there is nowhere to fall, so the answer is 0.
+
+In the example, $\mathit{go}[4][\texttt{a}] = \mathit{go}[\pi[3]][\texttt{a}] = \mathit{go}[2][\texttt{a}] = 3$.
+
+\cppfile{prefix-function/automaton.hpp}{The automaton of a pattern}
+
+The table has $(m+1)\sigma$ entries, where $\sigma$ is the number of letters (26 in the code), and each takes $O(1)$. In return:
+\begin{itemize}
+\item every step costs $O(1)$ in the worst case, not only on average over the run;
+\item the state is a small number, so it can be a dimension in a dynamic program that builds a string letter by letter (\chref{dp-automata-matrix});
+\item we can ask what a \emph{whole block} of text does to each state, and reuse the answer.
+\end{itemize}
+
+\subsection{Matching in a text too long to write down}
+
+Here is the third point in use. Define $T_0 = {}$\code{a}, $T_1 = {}$\code{b}, and $T_i = T_{i-1}T_{i-2}$ (written one after the other) for $i \ge 2$. How many times does $p$ occur in $T_{60}$, which has more than $10^{12}$ letters?
+
+For each $i$ and each state $k$, store two numbers: $\mathit{to}_i[k]$, the state after starting in $k$ and reading all of $T_i$, and $\mathit{hits}_i[k]$, how many times state $m$ was entered on the way. Reading $T_i$ from $k$ means reading $T_{i-1}$ from $k$, arriving in $k' = \mathit{to}_{i-1}[k]$, and then reading $T_{i-2}$ from $k'$. So
+\[ \mathit{to}_i[k] = \mathit{to}_{i-2}[k'], \qquad \mathit{hits}_i[k] = \mathit{hits}_{i-1}[k] + \mathit{hits}_{i-2}[k'] . \]
+The occurrences crossing the join are counted correctly because $k'$ remembers the part of the pattern already matched. The cost is $O(m)$ per level.
+
+As a check, $T_3 = {}$\code{bab}, $T_4 = {}$\code{babba} and $T_5 = {}$\code{babbabab}. The pattern \code{bab} occurs once in $T_3$ and once in $T_4$, and starts at positions 0, 3 and 5 in $T_5$. The one starting at 3 crosses the join.
+
+\cppfile{prefix-function/growing_text.hpp}{Occurrences in $T_i$ (counts modulo $10^9+7$)}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Off by one in the fallback.} A border of length $k$ ends at position $k-1$, so the next border is $\pi[k-1]$ and not $\pi[k]$.
+\item \textbf{Forgetting to fall back after a full match.} The code would then read $p[m]$, which is outside the pattern.
+\item \textbf{Using the amortised bound where time goes backwards.} The proof needs one continuous run. If you undo letters, or walk through a tree and return to earlier states, a single slow step can be repeated many times. Use the automaton there: each step is $O(1)$ whatever happened before.
+\item \textbf{Memory of the automaton.} With $m = 10^6$ and 26 letters the table takes about 104 MB. If you only need to scan a text once, use $\pi$.
+\item \textbf{Shortest period and repeated block.} $n - \pi[n-1]$ is always a period, but it is a repeated block only when it divides $n$.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{Codeforces}{Camp Schedule}{https://codeforces.com/problemset/problem/1137/B}{1600}
+\prob{Codeforces}{Password}{https://codeforces.com/problemset/problem/126/B}{1700}
+\prob{USACO}{Censoring (Silver)}{https://usaco.org/index.php?page=viewproblem2\&cpid=529}{Medium}
+\prob{Codeforces}{MUH and Cube Walls}{https://codeforces.com/problemset/problem/471/D}{1800}
+\prob{Codeforces}{Tavas and Malekas}{https://codeforces.com/problemset/problem/535/D}{1900}
+\prob{CSES}{Required Substring}{https://cses.fi/problemset/task/1112}{Medium}
+\prob{Codeforces}{Prefix Function Queries}{https://codeforces.com/problemset/problem/1721/E}{2200}
+\prob{Codeforces}{Anthem of Berland}{https://codeforces.com/problemset/problem/808/G}{2300}
+\prob{oj.uz}{Matching}{https://oj.uz/problem/view/CEOI11_mat}{Hard}
+\end{problems}

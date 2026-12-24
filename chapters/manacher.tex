@@ -1,0 +1,161 @@
+\chapter{Manacher's Algorithm}\label{ch:manacher}
+\chapterinfo{3}{\chref{two-pointers}, \chref{z-function}}{$O(n)$ time and memory to describe all palindromic substrings of a string of length $n$; then $O(1)$ to test any substring}
+
+A \emph{palindrome} is a string that reads the same forwards and backwards, such as \code{abacaba} or \code{abba}. Given a string $s$ of length $n$, we may want its longest palindromic substring, or the number of its palindromic substrings, or a fast answer to ``is this substring a palindrome?'' many times over.
+
+There are $n(n+1)/2$ substrings, so for $n = 10^6$ we cannot even list them. Two observations make the problem manageable. The first gives a compact description of all palindromes. The second, due to Manacher, computes this description in linear time.
+
+\textbf{Notation.} Positions are $0, \dots, n-1$. In this chapter $s[l..r]$ includes \emph{both} ends, because palindromes are symmetric and it is convenient to treat the two ends alike. Its length is $r - l + 1$.
+
+\section{Centres and arms}
+
+Take off the first and last letter of a palindrome. What is left is again a palindrome (possibly empty) with the same centre. So for a fixed centre the palindromes are nested: there is a largest one, and all the smaller ones with that centre are palindromes too. One number per centre describes them all.
+
+A palindrome of odd length has a letter in the middle. One of even length has its middle between two letters. We keep two arrays.
+\begin{itemize}
+\item $\mathit{odd}[c]$ is the number of odd palindromes centred at the letter $c$. They have lengths $1, 3, \dots, 2\,\mathit{odd}[c] - 1$, and the largest is $s[c - \mathit{odd}[c] + 1\,..\,c + \mathit{odd}[c] - 1]$. A single letter is a palindrome, so $\mathit{odd}[c] \ge 1$.
+\item $\mathit{even}[c]$ is the number of even palindromes centred between positions $c - 1$ and $c$. They have lengths $2, 4, \dots, 2\,\mathit{even}[c]$, and the largest is $s[c - \mathit{even}[c]\,..\,c + \mathit{even}[c] - 1]$. This can be 0.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[font=\small,x=0.7cm,y=0.7cm]
+\foreach \c [count=\i from 0] in {a,b,a,c,a,b,a} {\node[draw=ink!50,fill=mint,minimum size=0.7cm,inner sep=0pt] at (\i,0){\ttfamily\c};\node[font=\scriptsize] at (\i,0.8){\i};}
+\draw[accent,thick] (3,-0.5)--(3,-0.9) node[below]{centre $c = 3$, $\mathit{odd}[3] = 4$};
+\begin{scope}[xshift=7cm]
+\foreach \c [count=\i from 0] in {c,a,b,b,a,a} {\node[draw=ink!50,minimum size=0.7cm,inner sep=0pt] at (\i,0){\ttfamily\c};\node[font=\scriptsize] at (\i,0.8){\i};}
+\foreach \c [count=\i from 1] in {a,b,b,a} \node[draw=ink!50,fill=mint,minimum size=0.7cm,inner sep=0pt] at (\i,0){\ttfamily\c};
+\draw[accent,thick] (2.5,-0.5)--(2.5,-0.9) node[below]{centre between 2 and 3, $\mathit{even}[3] = 2$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The direct way to compute $\mathit{odd}[c]$ is to start with the single letter and extend by one on both sides while the two new letters are equal. This takes $\mathit{odd}[c]$ steps. For a string of equal letters the arms have average length about $n/4$, so the total is $O(n^2)$. This is still a fine method for $n \le 5000$, and on random strings it is fast. We want a guarantee.
+
+\section{The mirror}
+
+Suppose we have found a large palindrome $s[l..r]$, and the next centre $c$ lies inside it. The right half of the palindrome is a mirror image of the left half. So whatever surrounds $c$ also surrounds its mirror image in the left half, in reversed order. A palindrome does not change when it is reversed. Since we go from left to right, the arm at the mirror image is already known.
+
+Reflection in the centre of $s[l..r]$ sends position $x$ to $l + r - x$: it swaps $l$ and $r$, and moving one step right on one side is one step left on the other. Let $c' = l + r - c$ be the mirror image of $c$, called its \emph{twin}.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,x=0.75cm,y=0.7cm]
+\begin{scope}
+\draw[ink,fill=paper] (-1,0) rectangle (16,0.7);\draw[ink,fill=soft] (0,0) rectangle (14,0.7);
+\draw[leaf,fill=mint] (2.5,0) rectangle (5.5,0.7);\draw[leaf,fill=mint] (8.5,0) rectangle (11.5,0.7);
+\draw[ink,dashed] (7,-0.5)--(7,1);
+\node[below] at (0.2,0){$l$};\node[below] at (13.8,0){$r$};\node at (4,0.35){$c'$};\node at (10,0.35){$c$};
+\node[anchor=west] at (-1,1.5){\textbf{Inside.} The arm at $c'$ stays within the box. The arm at $c$ is the same.};
+\end{scope}
+\begin{scope}[yshift=-2.4cm]
+\draw[ink,fill=paper] (-1,0) rectangle (16,0.7);\draw[ink,fill=soft] (0,0) rectangle (14,0.7);
+\draw[leaf,fill=mint] (0,0) rectangle (4,0.7);\draw[leaf,fill=mint] (10,0) rectangle (14,0.7);
+\draw[ink,dashed] (7,-0.5)--(7,1);
+\node[below] at (0.2,0){$l$};\node[below] at (13.8,0){$r$};\node at (2,0.35){$c'$};\node at (12,0.35){$c$};\node at (15,0.35){\color{accent}?};
+\node[anchor=west] at (-1,1.5){\textbf{At the edge.} The arm at $c'$ reaches $l$ or goes past it. Read on from $r+1$.};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+We keep the palindrome $s[l..r]$ whose right end $r$ is the largest so far, and call it the \emph{box}. This is the same plan as in \chref{z-function}, with a mirror image in place of a copy. For a new centre $c \le r$, the part of the box around $c$ that is symmetric about $c$ reaches to $r$, so it contains $r - c + 1$ letters from $c$ to the right, counting $c$ itself.
+
+\begin{claim}\label{manacher-claim-mirror}
+Let $c \le r$ and let $k = \min(\mathit{odd}[c'],\; r - c + 1)$. Then $\mathit{odd}[c] \ge k$. If $\mathit{odd}[c'] < r - c + 1$, then $\mathit{odd}[c] = \mathit{odd}[c']$.
+\end{claim}
+\begin{proof}
+The string $s[c'-k+1\,..\,c'+k-1]$ is a palindrome because $k \le \mathit{odd}[c']$. It lies inside the box: its left end is $c' - k + 1 \ge c' - (r - c) = l$, and its right end is below $c + k - 1 \le r$ because $c' < c$. Reflect it in the centre of the box. The reflection $s[c-k+1\,..\,c+k-1]$ is the same string reversed, so it is a palindrome too, and $\mathit{odd}[c] \ge k$.
+
+Now let $k = \mathit{odd}[c'] < r - c + 1$. The next pair around $c'$ is at positions $c' - k$ and $c' + k$. Both are inside the box, because $c' - k \ge c' - (r-c) = l$. Since the palindrome at $c'$ could not be extended, these two letters are different. Their reflections are $c + k$ and $c - k$, so those letters are different as well, and $\mathit{odd}[c] = k$.
+\end{proof}
+
+(We used $c' < c$, that is, $c$ is to the right of the middle of the box. This holds because the box was found from an earlier centre.)
+
+The algorithm for each centre is therefore: start with $k$ from the claim, or with $1$ if $c > r$; extend while the letters agree; and if the new palindrome ends further right than $r$, make it the box.
+
+\begin{example}
+The string is \code{abacabaca}, with $n = 9$.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}ccccXc@{}}
+\toprule
+$c$ & letter & box $[l, r]$ & twin $c'$ & start and what follows & $\mathit{odd}[c]$\\\midrule
+0 & a & none & & start 1, at the border of the string & 1\\
+1 & b & $[0,0]$ & & start 1, \code{a} = \code{a}, new box $[0,2]$ & 2\\
+2 & a & $[0,2]$ & 0 & $\min(1, 1) = 1$; \code{b} against \code{c} fails & 1\\
+3 & c & $[0,2]$ & & start 1, three pairs agree, new box $[0,6]$ & 4\\
+4 & a & $[0,6]$ & 2 & $\min(1, 3) = 1$, inside, final & 1\\
+5 & b & $[0,6]$ & 1 & $\min(2, 2) = 2$, at the edge; two more pairs agree, new box $[2,8]$ & 4\\
+6 & a & $[2,8]$ & 4 & $\min(1, 3) = 1$, inside, final & 1\\
+7 & c & $[2,8]$ & 3 & $\min(4, 2) = 2$, cut at the edge; the string ends & 2\\
+8 & a & $[2,8]$ & 2 & $\min(1, 1) = 1$, the string ends & 1\\\bottomrule
+\end{tabularx}
+\end{center}
+At $c = 7$ the twin's arm is 4, but only 2 of it is covered by the box. The largest palindromes are \code{abacaba} (centre 3) and \code{acabaca} (centre 5).
+\end{example}
+
+\subsection{Why it is linear}
+
+\begin{claim}
+Computing $\mathit{odd}$ takes at most $2n$ letter comparisons.
+\end{claim}
+\begin{proof}
+Each centre has at most one failed comparison, because it ends the loop. That is at most $n$.
+
+Consider a successful comparison. By \hyperref[manacher-claim-mirror]{Claim~\ref*{manacher-claim-mirror}} it cannot happen in the inside case. In the edge case the first pair compared has its right letter at $c + (r - c + 1) = r + 1$, and if $c > r$ it is at $c + 1 > r$. So each successful comparison has its right letter beyond the current $r$, and afterwards $r$ moves to the last such letter. Each position is therefore the right letter of a successful comparison at most once, which gives at most $n$ in total.
+\end{proof}
+
+\section{Even lengths}
+
+The same argument works for centres between letters; only the index arithmetic changes. The centre with index $c$ is at the point $c - \frac12$. Reflection sends it to $l + r - c + \frac12 = (l + r - c + 1) - \frac12$, so the twin has index $l + r - c + 1$. The letters from $c$ to $r$ number $r - c + 1$ as before. An arm can now be 0, so that is where we start if $c > r$.
+
+For example, in \code{abba} the centre $c = 2$ gives $\mathit{even}[2] = 2$: first \code{b} = \code{b}, then \code{a} = \code{a}.
+
+\cppfile{manacher/manacher.hpp}{Manacher's algorithm for odd and even palindromes}
+
+To test $s[l..r]$, find its centre and see whether the arm there is long enough. For odd length the middle letter is at $l + \lfloor \mathit{len}/2 \rfloor$, where $\mathit{len}$ is the length. For even length the same formula gives the letter just right of the middle, which is our index for even centres.
+
+\begin{idea}[One loop instead of two]
+You can also put a separator between all letters and at both ends, so that \code{abba} becomes \code{\#a\#b\#b\#a\#}. Every palindrome of the original, odd or even, becomes an odd palindrome centred at a letter or at a separator. Only the odd loop is needed. If its value at a centre is $k$, the longest original palindrome there has length $k - 1$. The price is a string of length $2n+1$ and a conversion of indices whenever you use the result.
+\end{idea}
+
+In \code{\#a\#b\#b\#a\#} the middle separator is at position 4, and the whole string of length 9 is a palindrome around it. So $k = 5$, and $k - 1 = 4$ is the length of \code{abba}.
+
+\section{Using the arrays}
+
+\textbf{Longest palindrome.} It is the largest one at some centre, so take the maximum of $2\,\mathit{odd}[c] - 1$ and $2\,\mathit{even}[c]$.
+
+\textbf{Counting.} Each palindromic substring, counted by position, has exactly one centre, and the arrays count palindromes per centre. The number is the sum of all entries. In the example there are no even palindromes, and the total is $1+2+1+4+1+4+1+2+1 = 17$. The sum can reach about $n^2/2$, so use 64-bit integers.
+
+\textbf{Longest palindrome ending at each position.} Fix an end $e$. A centre $c \le e$ has a palindrome ending exactly at $e$ if and only if its arm reaches $e$, that is $c + \mathit{odd}[c] - 1 \ge e$, since we can trim the largest palindrome equally on both sides. The further left the centre, the longer that palindrome. So for each $e$ we want the leftmost centre that reaches $e$. A centre that does not reach $e$ does not reach $e + 1$ either, so as $e$ grows, this leftmost centre only moves right: one pointer for odd centres and one for even. In the example the answers are $1, 1, 3, 1, 3, 5, 7, 5, 7$.
+
+By symmetry, running this on the reversed string gives the longest palindrome \emph{starting} at each position.
+
+\cppfile{manacher/uses.hpp}{Longest palindrome, number of palindromes, longest one ending at each position}
+
+Statistics such as ``how many palindromes start at each position'' come from the same picture. The palindromes at centre $c$ start at $\mathit{odd}[c]$ consecutive positions ending with $c$, so each centre adds 1 to an interval. A difference array (\chref{prefix-sums}) handles all of them in $O(n)$.
+
+\section{Which palindrome tool?}
+
+\begin{itemize}
+\item \textbf{Hashing} (\chref{string-hashing}) finds each arm by binary search in $O(n \log n)$ total. It is slower and random, but it supports changing letters.
+\item \textbf{Manacher} is exact and linear for a fixed string. It treats equal palindromes at different places as different.
+\item \textbf{The palindromic tree} (\chref{palindromic-tree}) groups equal palindromes together, so it answers questions about \emph{distinct} palindromes and how often each occurs.
+\end{itemize}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{What the arrays count.} Some versions store the arm without the centre letter, so that a single letter has arm 0. Decide on one meaning and derive lengths from it.
+\item \textbf{Twin index for even centres.} It has an extra $+1$. Leaving it out still passes many small tests.
+\item \textbf{Forgetting to cut the twin's arm.} At $c = 7$ in the example the start would be 4, which would claim letters beyond the end of the string.
+\item \textbf{One box for both loops.} The odd and even loops each need their own $l$ and $r$, reset at the start.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{Library Checker}{Enumerate Palindromes}{https://judge.yosupo.jp/problem/enumerate_palindromes}{Easy}
+\prob{Codeforces}{Prefix-Suffix Palindrome (Hard version)}{https://codeforces.com/problemset/problem/1326/D2}{1800}
+\prob{Codeforces}{Palindrome Degree}{https://codeforces.com/problemset/problem/7/D}{2200}
+\prob{Kattis}{Palindromes}{https://open.kattis.com/problems/palindromes}{Hard}
+\prob{Codeforces}{Palindrome Partition}{https://codeforces.com/problemset/problem/1827/C}{2600}
+\prob{Codeforces}{Tricky and Clever Password}{https://codeforces.com/problemset/problem/30/E}{2800}
+\prob{Codeforces}{Palisection}{https://codeforces.com/problemset/problem/17/E}{2900}
+\end{problems}

@@ -1,0 +1,175 @@
+\chapter{The Z-Function}\label{ch:z-function}
+\chapterinfo{3}{\chref{two-pointers}, \chref{prefix-function}}{$O(n)$ for a string of length $n$, $O(n+m)$ to match a pattern of length $m$ against a text of length $n$}
+
+The prefix function of \chref{prefix-function} looks at each position as an \emph{end}: which prefix finishes here? Often the natural question is about a \emph{start}: beginning at this position, how long does the string keep agreeing with its own beginning? The answers form the \emph{Z-function}. It holds the same information as the prefix function, but many arguments become shorter with it, especially those about comparing two parts of a string and about allowing a few mistakes.
+
+\textbf{Notation.} $s$ is a string of length $n$ with positions $0, \dots, n-1$. The substring $s[l..r)$ contains the letters $s[l], \dots, s[r-1]$, so position $r$ is \emph{not} included and the length is $r - l$. The \emph{longest common prefix} of two strings is the longest string that both start with.
+
+\begin{definition}
+$z[i]$ is the length of the longest common prefix of $s$ and its suffix $s[i..n)$. In particular $z[0] = n$. (Some books and judges set $z[0] = 0$ instead.)
+\end{definition}
+
+Here is the Z-function of \code{aabaabaaab}, which we use in the whole chapter.
+\begin{center}\small
+\begin{tabular}{@{}rcccccccccc@{}}
+\toprule
+$i$ & 0&1&2&3&4&5&6&7&8&9\\\midrule
+$s[i]$ & a&a&b&a&a&b&a&a&a&b\\
+$z[i]$ & 10&1&0&5&1&0&2&3&1&0\\\bottomrule
+\end{tabular}
+\end{center}
+For example, the suffix starting at 3 is \code{aabaaab}. It agrees with \code{aabaabaaab} in \code{aabaa} and then has \code{a} where $s$ has \code{b}, so $z[3] = 5$.
+
+Computing each $z[i]$ by comparing letters from scratch costs $O(n^2)$ for a string like \code{aaaa...a}, where $z[i] = n - i$.
+
+\section{The Z-box}
+
+After computing $z[3] = 5$ we know that $s[3..8)$ is a copy of $s[0..5)$. Now move to $i = 4$. Position 4 sits inside the copy, and the corresponding position in the original is $4 - 3 = 1$. We already know $z[1] = 1$, that is, what happens when you compare $s$ with itself starting from position 1. As long as we stay inside the copy, the same must happen starting from position 4. No letters need to be read.
+
+In general, whenever $z[j] > 0$ for some $j \ge 1$, the interval $[j, j + z[j])$ is called a \textbf{Z-box}. The algorithm remembers the Z-box $[l, r)$ whose right end $r$ is as large as possible among the positions handled so far. By definition of the box,
+\[ s[l..r) = s[0..r-l). \]
+
+For a new position $i$ with $l < i < r$, let $k = i - l$ be its twin near the start of the string. The piece $s[i..r)$ of the box is a copy of $s[k..r-l)$, and its length is $r - i$. There are two cases.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,x=0.75cm,y=0.7cm]
+\newcommand\base{%
+\draw[ink,fill=paper] (0,0) rectangle (16,0.7);
+\draw[ink,fill=soft] (0,0) rectangle (6,0.7);\draw[ink,fill=soft] (8,0) rectangle (14,0.7);
+\node[below] at (0,0){$0$};\node[below] at (2.5,0){$k$};\node[below] at (6,0){$r-l$};
+\node[below] at (8,0){$l$};\node[below] at (10.5,0){$i$};\node[below] at (14,0){$r$};}
+\begin{scope}
+\base
+\draw[leaf,fill=mint] (2.5,0) rectangle (4.2,0.7);\draw[leaf,fill=mint] (10.5,0) rectangle (12.2,0.7);
+\draw[accent,line width=1.4pt] (4.35,0.05)--(4.35,0.65) (12.35,0.05)--(12.35,0.65);
+\node[above] at (3.35,0.7){$z[k]$};\node[above] at (11.35,0.7){$z[k]$};
+\node[above,anchor=south west] at (12.2,0.7){\color{accent}same mismatch};
+\node[anchor=west] at (0,1.9){\textbf{Case 1:} $z[k] < r - i$. The first mismatch is inside the box.};
+\end{scope}
+\begin{scope}[yshift=-2.9cm]
+\base
+\draw[leaf,fill=mint] (2.5,0) rectangle (6,0.7);\draw[leaf,fill=mint] (10.5,0) rectangle (14,0.7);
+\node at (4.25,0.35){agrees};\node at (12.25,0.35){agrees};\node at (15,0.35){\color{accent}?};
+\node[anchor=west] at (0,1.5){\textbf{Case 2:} $z[k] \ge r - i$. We know nothing beyond $r$, so continue reading at $r$.};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Case 1: $z[k] < r - i$.} Starting from $k$, the string agrees with its beginning for $z[k]$ letters, and then there is a mismatch. (The mismatch exists: the string cannot have ended, because $k + z[k] < k + (r - i) = r - l \le n$.) All of these letters, including the mismatching one, lie within the part that was copied. So the comparison starting from $i$ sees the same letters, and $z[i] = z[k]$.
+
+\textbf{Case 2: $z[k] \ge r - i$.} The first $r - i$ letters agree, for the same reason. The letter $s[r]$ was not part of the copy, so we have to compare from there on, letter by letter.
+
+If $i \ge r$, no box helps, and we compare from the start. The code treats everything together: begin with $z[i] = \min(r - i, z[k])$ if $i < r$ and with 0 otherwise, and then try to extend.
+
+\cppfile{z-function/z_function.hpp}{The Z-function}
+
+In case 1 the \code{while} loop makes one failed comparison and stops, so we do not need a separate branch for it.
+
+\begin{example}
+The string is \code{aabaabaaab}, with $n = 10$.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}cclXc@{}}
+\toprule
+$i$ & box before & start with & then & $z[i]$\\\midrule
+1 & none & 0 & one letter agrees, new box $[1,2)$ & 1\\
+2 & $[1,2)$ & 0, as $i \ge r$ & \code{b} against \code{a} fails & 0\\
+3 & $[1,2)$ & 0, as $i \ge r$ & five letters agree, new box $[3,8)$ & 5\\
+4 & $[3,8)$ & $\min(4, z[1]) = 1$ & case 1, nothing to add & 1\\
+5 & $[3,8)$ & $\min(3, z[2]) = 0$ & case 1, nothing to add & 0\\
+6 & $[3,8)$ & $\min(2, z[3]) = 2$ & case 2: $s[8] = {}$\code{a} against $s[2] = {}$\code{b} fails & 2\\
+7 & $[3,8)$ & $\min(1, z[4]) = 1$ & case 2: $s[8] = s[1]$, $s[9] = s[2]$, end of string, new box $[7,10)$ & 3\\
+8 & $[7,10)$ & $\min(2, z[1]) = 1$ & case 1, nothing to add & 1\\
+9 & $[7,10)$ & $\min(1, z[2]) = 0$ & case 1, nothing to add & 0\\\bottomrule
+\end{tabularx}
+\end{center}
+At $i = 6$ the twin value $z[3] = 5$ is larger than what fits in the box, so it has to be cut to 2. Using 5 would be wrong.
+\end{example}
+
+\subsection{Why it is linear}
+
+\begin{claim}
+The algorithm makes fewer than $2n$ letter comparisons.
+\end{claim}
+\begin{proof}
+For each $i$ there is at most one failed comparison, since it ends the \code{while} loop. That gives at most $n - 1$ failures.
+
+Now count the successful ones. In case 1 there are none. In case 2 and in the case $i \ge r$, the first letter compared is at position $r$ or later. So every success is at a position that is at least $r$, and afterwards $r$ moves past all of these positions. Each position of the string can therefore be the right-hand side of a successful comparison only once. That gives at most $n - 1$ successes, because position 0 is never on the right-hand side.
+\end{proof}
+
+This is a two-pointer argument in the sense of \chref{two-pointers}: $i$ and $r$ only move forward.
+
+\section{Matching a pattern}
+
+Let the pattern have length $m$ and the text length $n$. Compute the Z-function of the pattern followed by the text. Text position $i$ is position $m + i$ in the joined string, and $z[m+i]$ says how many letters agree with the pattern starting there. The value may be larger than $m$, when the agreement runs on past the end of the pattern into the text. We only care about the pattern, so we cut it to $m$. The pattern occurs at $i$ exactly when the cut value is $m$.
+
+Another common choice is to put a letter such as \code{\#}, which occurs in neither string, between the two. Then no value can exceed $m$ and no cutting is needed. That fails if the separator can appear in the input, or if you are working with integers and cannot spare a value.
+
+The advantage over KMP is that we learn something at every position, not only where the pattern occurs. We know how far the match got.
+
+\subsection{Allowing one mistake}
+
+Suppose we want all positions where the text window of length $m$ differs from the pattern in at most one letter. Let $\mathit{lead}[i]$ be the number of letters that agree from the left end of the window starting at $i$. Let $\mathit{trail}[i]$ be the number that agree from the right end, going backwards. If there is exactly one mistake, the letters before it are counted by $\mathit{lead}$ and the letters after it by $\mathit{trail}$, so they add up to $m - 1$. If there are none, both are $m$. If there are two or more, the letters between the first and the last mistake, and both of these mistakes, are counted by neither, so the sum is at most $m-2$. The test is $\mathit{lead}[i] + \mathit{trail}[i] \ge m - 1$.
+
+To compute $\mathit{trail}$, reverse both strings and use the same function. The window $[i, i+m)$ of the text starts at position $n - i - m$ in the reversed text.
+
+For example, take the pattern \code{abcd} and the text \code{abxdabcd}. At $i = 0$, the window \code{abxd} has $\mathit{lead} = 2$ and $\mathit{trail} = 1$, with sum $3 = m - 1$. At $i = 4$ both are 4. At $i = 1$, the window \code{bxda} has $0 + 0$. The answer is positions 0 and 4.
+
+\cppfile{z-function/z_match.hpp}{Match lengths, and matching with at most one mistake}
+
+With more mistakes you can jump from one mistake to the next using longest common prefixes of arbitrary positions. The Z-function only compares with the start of the string, so that needs hashing (\chref{string-hashing}) or a suffix array (\chref{suffix-array}).
+
+\section{Periods}
+
+A number $q$ with $1 \le q < n$ is a \emph{period} of $s$ if $s[j] = s[j+q]$ whenever both positions exist. This says that the suffix starting at $q$ agrees with $s$ all the way to the end, so
+\[ q \text{ is a period of } s \iff q + z[q] = n. \]
+In our string, $7 + z[7] = 10$, so 7 is a period and \code{aabaabaaab} starts and ends with the same three letters. There is no smaller period: $q + z[q]$ is 2, 2, 8, 5, 5, 8 for $q = 1, \dots, 6$. As \chref{prefix-function} proves, $s$ is a repeated block exactly when its shortest period is a proper divisor of $n$.
+
+\section{Z-function and prefix function}
+
+Recall that $\pi[e]$ is the length of the longest border of $s[0..e]$, with $e$ included: the longest proper suffix of $s[0..e]$ that is also a prefix of $s$. Say this suffix starts at $i \ge 1$. Its length is $e - i + 1$, and being a prefix of $s$ means exactly $z[i] \ge e - i + 1$, in other words $i + z[i] > e$. The longest border comes from the smallest start. So
+\[ \pi[e] = e - i + 1, \quad\text{where } i \ge 1 \text{ is the smallest start with } i \le e < i + z[i], \]
+and $\pi[e] = 0$ if no such start exists. In terms of boxes: $\pi[e]$ is given by the leftmost box that covers $e$.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,x=0.95cm,y=0.6cm]
+\foreach \c [count=\i from 0] in {a,a,b,a,a,b,a,a,a,b} {
+ \node[draw=ink!50,minimum width=0.95cm,minimum height=0.6cm,inner sep=0pt] at (\i,0){\ttfamily\c};
+ \node[font=\scriptsize] at (\i,0.85){\i};}
+\foreach \a/\b/\y/\f in {1/1/-1.1/mint,3/7/-1.1/mint,4/4/-1.95/paper,6/7/-1.95/paper,8/8/-1.95/paper,7/9/-2.8/mint}
+ \draw[ink,fill=\f] (\a-0.45,\y-0.3) rectangle (\b+0.45,\y+0.3);
+\node at (1,-1.1){$z[1]$};\node at (5,-1.1){$z[3]=5$};\node at (4,-1.95){$z[4]$};\node at (6.5,-1.95){$z[6]=2$};\node at (8,-1.95){$z[8]$};\node at (8,-2.8){$z[7]=3$};
+\foreach \p [count=\i from 0] in {0,1,0,1,2,3,4,5,2,3} \node at (\i,-3.8){\p};
+\node[anchor=east] at (-0.7,-3.8){$\pi$};\node[anchor=east] at (-0.7,0){$s$};
+\end{tikzpicture}
+\end{center}
+
+Position 7 is covered by the boxes starting at 3, 6 and 7. The leftmost is 3, so $\pi[7] = 7 - 3 + 1 = 5$.
+
+To compute this quickly, handle the starts $i$ from left to right and write a value at each covered position that does not have one yet. Go through a box from its right end to its left and stop at the first position already written. Stopping is safe: an earlier box reached that position, and since it started before $i$, it covered everything from $i$ up to there. Every step but the last in each box writes a new value, so the total is $O(n)$.
+
+\cppfile{z-function/z_to_prefix.hpp}{From the Z-function to the prefix function}
+
+Which one should you use? The prefix function can be extended one letter at a time, because $\pi[e]$ depends only on letters up to $e$. It also gives an automaton. The Z-function needs the whole string first, since a new letter at the end can change many values. In return it answers ``how far do they agree from here'' directly. If a solution with one of them becomes awkward, try the other.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{The value of $z[0]$.} Our code uses $n$. If a judge expects 0, or if your loop treats $i = 0$ like the other positions, adjust it deliberately.
+\item \textbf{Forgetting the $\min$ with $r - i$.} The twin's value can run past the box, as at $i = 6$ in the example.
+\item \textbf{Mixing up inclusive and exclusive ends.} We use $[l, r)$. Many published versions store the last position of the box, and then the formula is $\min(r - i + 1, z[i-l])$. Do not combine lines from both.
+\item \textbf{Joining without a separator and testing $z = m$.} The value may be larger than $m$. Cut it or test $z \ge m$.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{Library Checker}{Z Algorithm}{https://judge.yosupo.jp/problem/zalgorithm}{Easy}
+\prob{SPOJ}{Extend to Palindrome}{https://www.spoj.com/problems/EPALIN/}{Medium}
+\prob{Codeforces}{Division + LCP (easy version)}{https://codeforces.com/problemset/problem/1968/G1}{1900}
+\prob{AtCoder}{Strings of Eternity}{https://atcoder.jp/contests/abc135/tasks/abc135_f}{Medium}
+\prob{AtCoder}{Xor Shift}{https://atcoder.jp/contests/abc150/tasks/abc150_f}{Medium}
+\prob{Codeforces}{Messenger}{https://codeforces.com/problemset/problem/631/D}{2100}
+\prob{Codeforces}{Om Nom and Necklace}{https://codeforces.com/problemset/problem/526/D}{2200}
+\prob{Codeforces}{Martian Strings}{https://codeforces.com/problemset/problem/149/E}{2300}
+\prob{Codeforces}{Scissors}{https://codeforces.com/problemset/problem/955/D}{2600}
+\prob{Codeforces}{Vasya and Big Integers}{https://codeforces.com/problemset/problem/1051/E}{2600}
+\end{problems}

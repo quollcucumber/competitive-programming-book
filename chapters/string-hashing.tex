@@ -1,0 +1,226 @@
+\chapter{String Hashing}\label{ch:string-hashing}
+\chapterinfo{2}{\chref{modular-arithmetic}, \chref{binary-search}, \chref{prefix-sums}}{$O(n)$ to prepare a string of length $n$, $O(1)$ to compare two substrings, $O(\log n)$ for a longest common prefix}
+
+Many string problems come down to one question asked a huge number of times: are these two substrings equal? Comparing them letter by letter costs as much as their length. If a string has $n = 200\,000$ letters and we compare $200\,000$ pairs of substrings, each of length about $100\,000$, that is $2 \cdot 10^{10}$ letter comparisons.
+
+Hashing replaces a substring by a single number, its \emph{hash}, which we can compute in constant time after some preparation. Equal substrings always get equal numbers. Different substrings \emph{almost} always get different numbers, and this chapter works out what ``almost'' means, because that is where people get hacked.
+
+\textbf{Notation.} Throughout, $s$ is a string of length $n$ and its letters are $s[0], s[1], \dots, s[n-1]$. The substring $s[l..r)$ consists of $s[l], \dots, s[r-1]$: position $l$ is included, position $r$ is not. Its length is $r - l$, and $s[0..i)$ is the prefix made of the first $i$ letters.
+
+\section{Reading a string as a number}
+
+Suppose for a moment that the letters are decimal digits, as in $s = 271827$. We could compare strings of equal length by comparing the numbers they spell. That is already a way of turning a string into one number without losing anything, and reading one more digit $d$ is easy: the number $x$ becomes $10x + d$.
+
+With real letters we give each letter $c$ a positive value $v(c)$, for example its character code plus one, and pick a \emph{base} $B$ to play the role of the 10. The string $s$ then becomes
+\[ v(s[0])\,B^{n-1} + v(s[1])\,B^{n-2} + \dots + v(s[n-1])\,B^0. \]
+This number is far too big to store, since it has about $n$ digits in base $B$. So we keep only its remainder modulo some fixed number $p$, called the \emph{modulus}. The result is the \textbf{polynomial hash} of $s$, written $H(s)$: it is a polynomial in $B$, with the letters as coefficients, taken modulo $p$.
+
+\subsection{The hash of any substring}
+
+Let $h_i = H(s[0..i))$ be the hash of the first $i$ letters. As with the digits,
+\[ h_0 = 0, \qquad h_{i+1} = (h_i B + v(s[i])) \bmod p , \]
+so all the $h_i$ take $O(n)$ time together.
+
+How do we get from these to the hash of $s[l..r)$? Look at decimal digits again. In $271827$, the last two digits are $271827 - 2718 \cdot 100$: we shift the prefix $2718$ left by two places and subtract it. In general the prefix $s[0..r)$ is the prefix $s[0..l)$ followed by $r-l$ more letters. Those extra letters multiplied the contribution of $s[0..l)$ by $B$ once each, that is by $B^{r-l}$ altogether. Hence
+\[ H(s[l..r)) = (h_r - h_l \cdot B^{r-l}) \bmod p. \]
+If we also store the powers $B^0, B^1, \dots, B^n$ modulo $p$, this is one multiplication and one subtraction. It is the prefix sum idea from \chref{prefix-sums} with a shift added.
+
+\begin{example}
+Take digits as letters with $v(d) = d$, base $B = 10$ and modulus $p = 101$. For $s = 271827$:
+\begin{center}\small
+\begin{tabular}{@{}rccccccc@{}}
+\toprule
+$i$ & 0 & 1 & 2 & 3 & 4 & 5 & 6\\\midrule
+prefix & empty & 2 & 27 & 271 & 2718 & 27182 & 271827\\
+$h_i$ & 0 & 2 & 27 & 69 & 92 & 13 & 36\\\bottomrule
+\end{tabular}
+\end{center}
+For instance $h_3 = 27 \cdot 10 + 1 = 271 = 2 \cdot 101 + 69$, so $h_3 = 69$, and then $h_4 = 69 \cdot 10 + 8 = 698 = 6 \cdot 101 + 92$.
+
+Is $s[4..6)$ equal to $s[0..2)$? The second hash is $h_2 = 27$. The first is $h_6 - h_4 \cdot 10^2 = 36 - 92 \cdot 100$. Modulo 101 we have $100 = -1$, so this is $36 + 92 = 128 = 27$. The hashes agree, and indeed both substrings are $27$.
+
+They could also have agreed by accident. The strings $001$ and $102$ are different, but both have hash 1. A modulus of 101 gives only 101 different hashes for 1000 strings, so accidents are unavoidable.
+\end{example}
+
+\section{How likely is an accident?}
+
+Two different strings with the same hash are called a \emph{collision}. If $B$ and $p$ are fixed numbers written in your source code, someone who reads the code can build a colliding pair, and on Codeforces they do. The defence is to choose $B$ at random when the program starts, so that no test can have been prepared against it. What can we prove then?
+
+\begin{claim}\label{string-hashing-claim-collision}
+Let $p$ be prime, and let all letter values lie between $1$ and $p-1$. Take two different strings, each of length at most $L$, that were fixed before $B$ was chosen. If $B$ is uniformly random in $\{0, \dots, p-1\}$, the two hashes agree with probability at most $(L-1)/p$.
+\end{claim}
+\begin{proof}
+Both hashes are polynomials in $B$. Subtract one from the other to get a polynomial $D(B)$ of degree at most $L-1$. The hashes agree exactly when $D(B) = 0$ modulo $p$.
+
+First, $D$ is not the zero polynomial. If the strings have the same length, they differ at some position, and the coefficient for that position is the difference of two different values between $1$ and $p-1$, which is not a multiple of $p$. If one string is longer, its first letter multiplies a power of $B$ that does not occur in the other string's polynomial, and that coefficient is not zero because letter values are at least 1.
+
+Now use a standard fact: modulo a prime, a nonzero polynomial of degree $d$ has at most $d$ roots. (If $B_0$ is a root, the polynomial is $(B - B_0)$ times one of degree $d-1$. A product is $0$ modulo a prime only if a factor is, so every other root is a root of the smaller polynomial. Repeat.) So at most $L - 1$ of the $p$ possible choices of $B$ are bad.
+\end{proof}
+
+The proof shows why letter values must not be zero. If \code{a} had value 0, then \code{a}, \code{aa} and \code{aaa} would all have hash 0 for every base.
+
+\subsection{Why one modulus near $10^9$ is not enough}
+
+The claim is about one pair of strings. A typical solution puts $k$ hashes in a set, which silently compares every pair, and there are $k(k-1)/2$ pairs. The probability that \emph{some} pair collides is at most the sum of the probabilities for the pairs (this is called the union bound), so at most
+\[ \frac{k(k-1)}{2} \cdot \frac{L-1}{p}. \]
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+\toprule
+Modulus $p$ & Bound for one comparison, $L = 10^6$ & Bound for a set of $k = 10^5$ strings, $L = 10^6$\\\midrule
+about $10^9$ & $10^{-3}$ & useless, far above 1\\
+about $2.3 \cdot 10^{18}$ & $4.3 \cdot 10^{-13}$ & $0.0022$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+These are upper bounds, and real behaviour is usually much better, closer to replacing $L-1$ by 1. Even so, with $p \approx 10^9$ and $k = 10^5$ we would expect about $k^2/(2p) = 5$ collisions if hashes behaved like random numbers. This is the birthday effect: a set starts colliding when its size gets near $\sqrt p$, not near $p$.
+
+One cure is to use two moduli near $10^9$ with two independent bases and compare pairs of hashes. A simpler one is to use a single prime near $2^{61}$.
+
+\section{Fast arithmetic modulo \texorpdfstring{$2^{61}-1$}{2\textasciicircum 61-1}}
+
+The number $p = 2^{61} - 1$ is prime. (This was proved in 1883; you can take it as a fact to memorise.) It fits in a 64-bit integer with room to spare, and it has a special shape that makes the remainder cheap.
+
+Multiply two numbers below $p$. The product $x$ is below $2^{122}$, so we store it in the compiler's 128-bit type. Split its binary form into the low 61 bits, called $\mathit{low}$, and everything above, called $\mathit{high}$:
+\[ x = \mathit{high} \cdot 2^{61} + \mathit{low}. \]
+Since $2^{61} = p + 1$, we have $2^{61} \equiv 1$ modulo $p$. (The symbol $\equiv$ means ``has the same remainder as''.) So $x \equiv \mathit{high} + \mathit{low}$. No division is needed.
+
+How big is that sum? We have $\mathit{low} \le 2^{61} - 1 = p$, and because $x \le (p-1)^2 < 2^{61}(p-1)$ we have $\mathit{high} < p - 1$. The sum is below $2p$, so subtracting $p$ at most once finishes the job.
+
+\cppfile{string-hashing/mod61.hpp}{Arithmetic modulo $2^{61}-1$ and a random base}
+
+\begin{example}[The same trick with small numbers]
+Use $p = 2^3 - 1 = 7$ and multiply $5 \cdot 6 = 30$. In binary $30$ is $11\,110$: the low three bits are $110 = 6$, and what is above them is $11 = 3$. Then $3 + 6 = 9$, and subtracting $7$ once gives $2$. Indeed $30 = 4 \cdot 7 + 2$.
+\end{example}
+
+\cppfile{string-hashing/string_hash.hpp}{Hashes of all substrings}
+
+The function \code{randomBase} skips about a thousand of the possible values, such as the useless bases 0 and 1. This makes the choice very slightly different from the claim, with no practical effect. The base is a global constant on purpose. Hashes from two different strings can be compared only if they were built with the same base.
+
+\begin{pitfall}[Do not let unsigned integers overflow instead of using a modulus]
+It is tempting to use \code{unsigned long long} without any modulus, which works modulo $2^{64}$. The claim above needs a prime, and here there is a fixed pair of strings that breaks every base.
+
+Build the pair by doubling. Start with $X_0 = {}$\code{a} and $Y_0 = {}$\code{b}, and let $X_{j+1} = X_j Y_j$ and $Y_{j+1} = Y_j X_j$. Both strings have length $2^j$ after $j$ steps. Let $D_j = H(X_j) - H(Y_j)$. The first half gets shifted by $2^j$ places, so
+\[ D_{j+1} = \bigl(H(X_j) B^{2^j} + H(Y_j)\bigr) - \bigl(H(Y_j) B^{2^j} + H(X_j)\bigr) = D_j \,(B^{2^j} - 1). \]
+Suppose $B$ is odd. Then $B - 1$ is even, and $B^2 - 1 = (B-1)(B+1)$ is a product of neighbouring even numbers, so it is divisible by 8. Each further squaring gives $B^{2^{j+1}} - 1 = (B^{2^j} - 1)(B^{2^j} + 1)$, which adds at least one more factor of 2. So $B^{2^j} - 1$ is divisible by $2^{j+2}$ for $j \ge 1$. After 10 steps $D_{10}$ is divisible by $2$ to the power $1 + 3 + 4 + \dots + 11 = 64$, and that is zero modulo $2^{64}$. Two different strings of length 1024 have the same hash.
+
+An even base is worse: $B^{64}$ is divisible by $2^{64}$, so the hash depends only on the last 64 letters.
+\end{pitfall}
+
+\section{Using substring hashes}
+
+We start with plain pattern search, then use hashes inside a binary search, which is where they are most useful.
+
+\subsection{Finding a pattern}
+
+Given a text of length $n$ and a pattern of length $m$, compare the pattern's hash with the hash of every window of length $m$. This is the Rabin--Karp algorithm. It takes $O(n + m)$ time, and with $p = 2^{61} - 1$ the chance of any false match is at most $n(m-1)/p$ by the union bound.
+
+\cppfile{string-hashing/rabin_karp.hpp}{All occurrences of a pattern}
+
+\chref{prefix-function} and \chref{z-function} solve the same problem with no randomness. Hashing earns its place when the comparisons are less regular: many patterns of the same length, substrings of several strings, or a comparison that depends on the result of the previous one.
+
+\subsection{Longest common prefix by binary search}
+
+The \emph{longest common prefix} (LCP) of two strings is the number of letters they share from the start before the first difference, or before one of them ends. For example, \code{abcab} and \code{abcca} have LCP 3.
+
+If the first $k$ letters agree, then so do the first $k-1$. So ``the first $k$ letters agree'' is true for all $k$ up to the LCP and false afterwards, which is the situation for binary search (\chref{binary-search}). Each test is one hash comparison.
+
+\begin{example}
+Let $s = {}$\code{abcabcab}, which has $n = 8$. We want the LCP of the suffix starting at 0 and the suffix starting at 3. The second has 5 letters, so the answer is between 0 and 5. We keep \code{good}, a length known to work, and \code{bad}, a length known not to work. We start with \code{good} $= 0$ and \code{bad} $= 6$, because length 6 does not fit.
+\begin{center}\small
+\begin{tabular}{@{}cccccl@{}}
+\toprule
+good & bad & mid & $s[0..\mathrm{mid})$ & $s[3..3+\mathrm{mid})$ & result\\\midrule
+0 & 6 & 3 & \code{abc} & \code{abc} & equal, so good becomes 3\\
+3 & 6 & 4 & \code{abca} & \code{abca} & equal, so good becomes 4\\
+4 & 6 & 5 & \code{abcab} & \code{abcab} & equal, so good becomes 5\\
+5 & 6 & & & & neighbours, stop: the LCP is 5\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+The LCP also tells us which of two substrings comes first in dictionary order. Skip the common part. If one substring has ended, it is a prefix of the other and comes first (or they are equal). Otherwise the first different letter decides. With this comparison you can sort all suffixes of a string in $O(n \log^2 n)$; \chref{suffix-array} does it faster.
+
+\cppfile{string-hashing/lcp.hpp}{Longest common prefix and dictionary order}
+
+\subsection{Joining and reversing}
+
+Three more facts follow directly from the formula.
+\begin{itemize}
+\item \textbf{Concatenation.} If $x$ and $y$ are strings, the hash of $x$ followed by $y$ is $H(x)\,B^{|y|} + H(y)$, where $|y|$ is the length of $y$. So you can hash a string glued together from pieces without building it.
+\item \textbf{Changing letters.} Because pieces can be joined, a segment tree whose nodes store (hash, length) supports changing one letter and hashing any substring in $O(\log n)$ each. See \chref{segment-tree}.
+\item \textbf{Palindromes.} A palindrome reads the same in both directions. Hash the string and also its reverse. The substring $s[l..r)$ reversed is the substring $[n-r, n-l)$ of the reversed string, so testing for a palindrome is again one comparison.
+\end{itemize}
+
+\section{Hashing rectangles}
+
+Now let the text be a grid of letters with rows numbered from 0 at the top. We want to compare two rectangles of the same height and width in constant time.
+
+Use two random bases, $R$ for rows and $C$ for columns. A rectangle of height $a$ and width $b$, with letter values $v_{ij}$ in row $i$ and column $j$ of the rectangle, gets the hash
+\[ \sum_{i=0}^{a-1} \sum_{j=0}^{b-1} v_{ij}\, R^{\,a-1-i}\, C^{\,b-1-j} \pmod p. \]
+In words: hash each row with base $C$, then treat those row hashes as the letters of a vertical string and hash that with base $R$.
+
+Let $P(i, j)$ be the hash of the rectangle made of the first $i$ rows and first $j$ columns. To cut out rows $r_1 \le i < r_2$ and columns $c_1 \le j < c_2$, we apply the substring formula twice, once in each direction.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth]
+% step 1
+\begin{scope}
+\fill[soft] (0,0) rectangle (3.2,-2.4);
+\fill[black!15] (0,0) rectangle (3.2,-0.9);
+\draw[ink] (0,0) rectangle (3.2,-2.4);
+\draw[ink!50] (0,-0.9)--(3.2,-0.9) (1.2,0)--(1.2,-2.4);
+\node[left] at (0,-0.9){$r_1$};\node[left] at (0,-2.4){$r_2$};
+\node[above] at (1.2,0){$c_1$};\node[above] at (3.2,0){$c_2$};
+\node[align=center,text width=4.2cm] at (1.6,-3.2){1. Remove the rows above, for both widths $c_2$ and $c_1$};
+\end{scope}
+\draw[->,thick,ink] (3.9,-1.2)--(5.1,-1.2);
+\begin{scope}[xshift=6.2cm]
+\fill[mint] (1.2,-0.9) rectangle (3.2,-2.4);
+\fill[black!15] (0,-0.9) rectangle (1.2,-2.4);
+\draw[ink] (0,-0.9) rectangle (3.2,-2.4);\draw[ink!50] (1.2,-0.9)--(1.2,-2.4);
+\node[left] at (0,-0.9){$r_1$};\node[left] at (0,-2.4){$r_2$};
+\node[above] at (1.2,-0.9){$c_1$};\node[above] at (3.2,-0.9){$c_2$};
+\node at (0.6,-1.65){left};\node at (2.2,-1.65){wanted};
+\node[align=center,text width=4.2cm] at (1.6,-3.2){2. Remove the columns on the left};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Removing the rows above from a strip of width $c$ gives $P(r_2, c) - P(r_1, c)\,R^{\,r_2-r_1}$. Call this $T(c)$; it is the hash of rows $r_1$ to $r_2 - 1$ and columns $0$ to $c - 1$. In that strip every row is a string, and dropping the first $c_1$ letters of every row at once works as before: the answer is $T(c_2) - T(c_1)\,C^{\,c_2-c_1}$.
+
+\begin{claim}
+Fix two different rectangles of the same height $a$ and width $b$, then choose $R$ and $C$ independently and uniformly from $\{0, \dots, p-1\}$. Their hashes agree with probability at most $(a + b - 2)/p$.
+\end{claim}
+\begin{proof}
+Let $D(R, C)$ be the difference of the two hashes. Group it by powers of $R$: the coefficient of $R^{\,a-1-i}$ is the difference between the row hashes of row $i$. Some row is different in the two rectangles. By \hyperref[string-hashing-claim-collision]{Claim~\ref*{string-hashing-claim-collision}}, the choice of $C$ makes the two hashes of that row agree with probability at most $(b-1)/p$. If they do not agree, $D$ is a nonzero polynomial in $R$ of degree at most $a - 1$, and $R$ is one of its roots with probability at most $(a-1)/p$. Add the two probabilities.
+\end{proof}
+
+\cppfile{string-hashing/hash2d.hpp}{Hashes of all rectangles in a grid}
+
+Building the table costs $O(nm)$ for an $n \times m$ grid, and each query is a fixed number of multiplications.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A base fixed in the code.} Anyone can construct a collision for it. Seed the base from the clock, as above.
+\item \textbf{Comparing substrings of different lengths by accident.} The claim covers different lengths, but only because letter values start at 1. Do not use \code{s[i] - 'a'} as the value.
+\item \textbf{Hashing equality of a condition you have not checked.} Equal hashes tell you that substrings are equal. They say nothing about substrings being ``close'' or one being smaller. Order needs the LCP.
+\item \textbf{A \code{map} of hashes.} Hashes are already spread out, so sort them or use a hash table (\chref{hash-tables}). The extra $\log n$ of a \code{map} with a large constant is often what causes a time limit.
+\item \textbf{Negative remainders.} In signed arithmetic, $h_r - h_l B^{r-l}$ can be negative after \code{\%}. The function \code{subMod} avoids this.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{Kattis}{String Hashing}{https://open.kattis.com/problems/hashing}{Easy}
+\prob{Codeforces}{Spelling Check}{https://codeforces.com/problemset/problem/39/J}{1500}
+\prob{AtCoder}{Who Says a Pun?}{https://atcoder.jp/contests/abc141/tasks/abc141_e}{Medium}
+\prob{AtCoder}{ABCBAC}{https://atcoder.jp/contests/abc284/tasks/abc284_f}{Medium}
+\prob{oj.uz}{Palindromic Partitions}{https://oj.uz/problem/view/CEOI17_palindromic}{Medium}
+\prob{Codeforces}{Watto and Mechanism}{https://codeforces.com/problemset/problem/514/C}{2000}
+\prob{Codeforces}{Compress Words}{https://codeforces.com/problemset/problem/1200/E}{2000}
+\prob{Codeforces}{Check Transcription}{https://codeforces.com/problemset/problem/1056/E}{2100}
+\prob{Codeforces}{Isomorphic Strings}{https://codeforces.com/problemset/problem/985/F}{2300}
+\prob{Codeforces}{Kefa and Watch}{https://codeforces.com/problemset/problem/580/E}{2500}
+\prob{Codeforces}{Permutation}{https://codeforces.com/problemset/problem/452/F}{2700}
+\end{problems}
