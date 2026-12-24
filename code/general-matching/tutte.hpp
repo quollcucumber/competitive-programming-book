@@ -5,7 +5,7 @@ using namespace std;
 // Size of a maximum matching, computed as rank / 2 of a random Tutte matrix mod p.
 // Never too large. Too small with probability below n / p.
 int matchingSizeByRank(int n, const vector<pair<int, int>>& edges, mt19937_64& rng) {
-    const long long P = 1'000'000'007;
+    const long long P = 1000000007;
     vector<vector<long long>> a(n, vector<long long>(n, 0));
     for (auto [u, v] : edges) if (u != v) {
         long long x = rng() % (P - 1) + 1;

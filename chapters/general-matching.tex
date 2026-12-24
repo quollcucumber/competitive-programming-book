@@ -1,0 +1,195 @@
+\chapter{Matching in General Graphs}\label{ch:general-matching}
+\chapterinfo{5}{\chref{bipartite-matching}, \chref{dsu}, \chref{gaussian-elimination} for the last section}{About $O(nm)$ for the blossom algorithm, $O(n^3)$ for the random matrix check}
+
+Let $G$ be an undirected graph with $n$ vertices and $m$ edges. A \emph{matching} is a set of edges in which no two share a vertex. We want a matching with as many edges as possible. Think of $n$ people, an edge between any two who are willing to work together, and the task of forming as many pairs as we can.
+
+If the vertices split into two sides with all edges going across, this is the problem of \chref{bipartite-matching}. Here no such split is given, and the graph may contain cycles of odd length. Those cycles break the bipartite algorithm, and repairing it is what this chapter is about.
+
+\section{What still works}
+
+Some words first, all relative to a current matching $M$. An edge of $M$ is a \emph{matched} edge. A vertex on a matched edge is matched too, and the vertex at the other end is its \emph{mate}. A vertex with no matched edge is \emph{free}. A path is \emph{alternating} if unmatched and matched edges take turns along it. An \emph{augmenting path} is an alternating path that visits no vertex twice and whose two ends are different free vertices.
+
+An augmenting path starts and ends with an unmatched edge, so it has one more unmatched edge than matched ones. Swap the two kinds along the path, and the matching grows by one edge. None of this used two sides, so it holds in every graph. The plan is also the same as before: take a free vertex $r$, called the \emph{root}, search for an augmenting path that starts at $r$, swap, and repeat with the next free vertex.
+
+The search grows a tree of alternating paths from $r$. Vertices at even distance from $r$ in the tree are called \emph{outer}, and those at odd distance \emph{inner}. The root is outer. From an outer vertex $u$ we try every edge $uv$:
+\begin{itemize}
+\item If $v$ is new and free, the tree path from $r$ to $u$ followed by $uv$ is an augmenting path.
+\item If $v$ is new and matched, then $v$ becomes inner and its mate becomes outer. The tree gains two vertices.
+\item If $v$ is inner, we learn nothing: we already had a way to arrive at $v$ through an unmatched edge.
+\end{itemize}
+
+In a bipartite graph the list ends here, because outer vertices all lie on the same side as $r$ and no edge joins two of them. In a general graph an edge can join two outer vertices, and then we have an odd cycle.
+
+\needspace{14\baselineskip}
+\begin{example}[The search gets stuck]
+Thick red edges are matched, and $0$ and $7$ are free. We start at $r=0$. Outer vertices are blue and inner ones are orange.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,minimum size=0.6cm,inner sep=0pt,font=\small},o/.style={v,fill=soft},i/.style={v,fill=warm},m/.style={accent,line width=2pt},x=1.25cm,y=0.95cm]
+\node[o] (0) at (0,0){0};\node[i] (1) at (1,0){1};\node[o] (2) at (2,0){2};
+\node[i] (3) at (3.1,0.9){3};\node[o] (4) at (4.4,0.9){4};\node[i] (5) at (3.1,-0.9){5};\node[o] (6) at (4.4,-0.9){6};
+\node[v,fill=white] (7) at (3.1,2){7};
+\draw (0)--(1) (2)--(3) (2)--(5) (3)--(7);\draw[m] (1)--(2) (3)--(4) (5)--(6);
+\draw[dashed,thick] (4)--(6);
+\end{tikzpicture}
+\end{center}
+
+From $0$ we reach $1$ and its mate $2$. From $2$ we reach $3$ and its mate $4$, and also $5$ and its mate $6$. Now $4$ and $6$ are both outer, and the dashed edge between them fits none of the three cases. The edge from $3$ to $7$ is never tried, because $3$ is inner and we only leave from outer vertices.
+
+Yet an augmenting path exists: $0,1,2,5,6,4,3,7$. It goes around the cycle the long way and so arrives at $3$ through a \emph{matched} edge.
+\end{example}
+
+\section{Blossoms}
+
+Suppose the search finds an edge between two outer vertices $u$ and $v$. Follow the tree from both of them towards the root until the two walks meet, at a vertex $b$. The walks pass from outer to inner to outer, and an inner vertex has just one tree child (its mate), so they can only meet at an outer vertex. Each walk therefore has an even number of edges. Together with $uv$ they form a cycle of odd length, called a \emph{blossom}. The vertex $b$ is its \emph{base}.
+
+\begin{idea}
+Inside a blossom every vertex can be reached from the base by an alternating path that \emph{ends with a matched edge}: of the two ways around the cycle, one has the right parity. So every vertex of the blossom deserves to be outer. Shrink the whole cycle to a single outer vertex and carry on.
+\end{idea}
+
+Shrinking the blossom $\{2,3,4,5,6\}$ of the example leaves a small graph where the free vertex $7$ is next to an outer vertex:
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,minimum size=0.6cm,inner sep=0pt,font=\small},o/.style={v,fill=soft},i/.style={v,fill=warm},m/.style={accent,line width=2pt},x=1.15cm,y=0.85cm]
+\begin{scope}
+\node[o] (0) at (0,0){0};\node[i] (1) at (1,0){1};\node[o] (2) at (2,0){2};
+\node[o] (3) at (3.1,0.9){3};\node[o] (4) at (4.3,0.9){4};\node[o] (5) at (3.1,-0.9){5};\node[o] (6) at (4.3,-0.9){6};
+\node[v,fill=white] (7) at (3.1,2.3){7};
+\begin{scope}[on background layer]\node[draw=ink,dashed,fill=soft!40,rounded corners=12pt,fit=(2)(3)(4)(5)(6),inner sep=5pt]{};\end{scope}
+\draw (0)--(1) (2)--(3) (2)--(5) (3)--(7) (4)--(6);\draw[m] (1)--(2) (3)--(4) (5)--(6);
+\end{scope}
+\draw[-{Stealth[length=3mm]},thick,ink] (5.1,0)--(6,0);
+\begin{scope}[shift={(6.7,0)}]
+\node[o] (0) at (0,0){0};\node[i] (1) at (1,0){1};\node[draw=ink,fill=soft,circle,minimum size=1.1cm,font=\small] (B) at (2.3,0){2--6};
+\node[v,fill=white] (7) at (2.3,2.3){7};
+\draw (0)--(1) (B)--(7);\draw[m] (1)--(B);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+After shrinking, the search goes on as before. A shrunken vertex may end up in a later blossom, so blossoms can be nested several levels deep. From here on, a \emph{node} means either a blossom, together with everything swallowed by it, or a single vertex that is in no blossom. The search tree is a tree of nodes. Its inner nodes are always single vertices, because everything in a blossom is outer.
+
+\subsection{Walking back out}
+
+To swap along an augmenting path we need the path itself, in the original graph. For every outer vertex $v$, let $P(v)$ be an alternating path from $v$ to the root that starts with the matched edge at $v$ (for the root, $P(r)$ is just $r$). We store enough to rebuild $P(v)$ later:
+
+\begin{itemize}
+\item If $v$ became outer in the ordinary way, its mate $w$ is an inner vertex that was reached from some outer vertex $\mathit{from}[w]$. Then $P(v)$ is $v, w$, followed by $P(\mathit{from}[w])$.
+\item If $v$ was inner and became outer because of a blossom, that blossom was closed by an edge $ab$, where $a$ is on $v$'s side of the cycle. We store $ab$ as the \emph{bridge} of $v$. Since $a$ hangs below $v$ in the tree, $P(a)$ runs from $a$ up to $v$'s mate, then $v$. So we take $v$, then the part of $P(a)$ from $a$ to the mate of $v$ \emph{backwards}, then cross to $b$ and follow $P(b)$.
+\end{itemize}
+
+\begin{claim}
+$P(v)$ is alternating and visits no vertex twice.
+\end{claim}
+\begin{proof}
+We go through the outer vertices in the order in which they became outer. In the ordinary case, $v$ and $w$ were both new when they were added, while $P(\mathit{from}[w])$ only uses vertices that were in the tree earlier. The edge from $w$ to $\mathit{from}[w]$ is unmatched, and $P(\mathit{from}[w])$ starts with a matched edge, so the types keep alternating.
+
+In the bridge case, look at the moment just before the blossom is shrunk. By then $P(a)$ and $P(b)$ are known to be good. $P(a)$ moves up through the nodes on $a$'s side, and the part we use stays in nodes strictly below $v$. $P(b)$ uses the nodes on $b$'s side and then the base and its ancestors. These two sets of nodes have nothing in common, and neither contains $v$. For the types: we leave $v$ by its matched edge, the reversed part ends at $a$ with the matched edge of $a$ (or is the single vertex $a$, when $a$ is the mate of $v$), the bridge $ab$ is unmatched, and $P(b)$ starts with a matched edge.
+\end{proof}
+
+When an outer vertex $u$ sees a new free vertex $v$, the augmenting path is $v$ followed by $P(u)$.
+
+\begin{example}[The example again]
+The edge between $4$ and $6$ closes a blossom with base $2$. The old inner vertices $3$ and $5$ become outer. Vertex $3$ is on the side of $4$, so its bridge is $(a,b)=(4,6)$, and the bridge of $5$ is $(6,4)$. Both enter the queue. When $3$ is taken out, it sees the free vertex $7$. Now
+\[ P(3) = 3,\ \underbrace{4}_{P(4)\text{ up to the mate of }3},\ \underbrace{6,\,5,\,2,\,1,\,0}_{P(6)}. \]
+The augmenting path is $7,3,4,6,5,2,1,0$. The new pairs are $7$--$3$, $4$--$6$, $5$--$2$ and $1$--$0$, and all eight vertices are matched.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,minimum size=0.6cm,inner sep=0pt,font=\small,fill=white},m/.style={accent,line width=2pt},x=1.25cm,y=0.85cm]
+\node[v] (0) at (0,0){0};\node[v] (1) at (1,0){1};\node[v] (2) at (2,0){2};
+\node[v] (3) at (3.1,0.9){3};\node[v] (4) at (4.4,0.9){4};\node[v] (5) at (3.1,-0.9){5};\node[v] (6) at (4.4,-0.9){6};\node[v] (7) at (3.1,2.1){7};
+\draw (1)--(2) (2)--(3) (3)--(4) (5)--(6);\draw[m] (0)--(1) (2)--(5) (4)--(6) (3)--(7);
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\section{Why a failed search means we are done}
+
+Suppose the search from $r$ runs out of outer vertices without finding a free vertex. We leave $r$ free, mark every vertex of its tree as \emph{dead}, and never look at those vertices again. Both decisions need a reason. One counting argument gives both.
+
+\begin{lemma}\label{general-matching:count}
+Let $A$ be a set of vertices, and suppose that deleting $A$ leaves a graph with $q$ connected components that have an odd number of vertices. Then every matching leaves at least $q-|A|$ vertices free.
+\end{lemma}
+\begin{proof}
+A matching cannot pair up an odd component within itself. So each odd component has a free vertex, or a vertex whose mate is outside the component, which means in $A$. At most $|A|$ components can be served by $A$. The remaining $q-|A|$ or more have a free vertex each.
+\end{proof}
+
+\begin{theorem}
+The matching found at the end has the largest possible size.
+\end{theorem}
+\begin{proof}
+Let $k$ be the number of failed searches, and let $A$ be the set of all inner vertices of the $k$ dead trees.
+
+Look at one dead tree. Each inner vertex has exactly one child node, the one with its mate, and every outer node except the root node is such a child. So the tree has one more outer node than inner vertices. Over all trees, there are $|A|+k$ outer nodes. Each has an odd number of vertices: a single vertex is odd, and shrinking an odd cycle of odd nodes gives an odd total.
+
+Next, consider an edge from a dead outer vertex $u$ to a vertex $v$ in a different node. When the search handled $u$, it looked at $v$. If $v$ was new, it joined the tree as an inner vertex (it was not free, since the search failed). If $v$ was outer in the same tree, both would have been put in one node. If $v$ was already dead from an earlier tree and outer there, then that earlier search would have looked at $u$ and taken it into its own tree, which did not happen. In every case that remains, $v$ is inner, so $v \in A$.
+
+Therefore deleting $A$ makes every outer node a component by itself, and all $|A|+k$ of them are odd. By Lemma~\ref{general-matching:count}, every matching leaves at least $k$ vertices free. Ours leaves exactly $k$ free, namely the roots of the failed searches: swapping along a path never makes a matched vertex free.
+\end{proof}
+
+The set $A$ is a certificate. If you ever need to convince yourself that a matching cannot be improved, find an $A$ for which the bound of the lemma is reached. That one always exists is known as the Tutte--Berge formula, and the proof above shows how the algorithm finds it.
+
+\section{The code}
+
+We never build the shrunken graph. Instead each vertex remembers the base of its node, using the pointer structure of \chref{dsu}: \code{base[v]} points towards the base, and \code{find(v)} follows the pointers with path compression. Shrinking a blossom means pointing its nodes at the new base.
+
+To find the base $b$ of a new blossom, \code{meet} walks up from both ends in turn, one node at a time, and leaves a stamp on each. The first node that is already stamped is where the walks meet. Taking turns matters for speed. If one side is short, its walk may run past $b$, but only by as many steps as the longer side needed. So the cost is proportional to the size of the blossom.
+
+\cppfile{general-matching/blossom.hpp}{Maximum matching in a general graph}
+
+\subsection{Cost}
+
+In one search, each vertex enters the queue at most once, and its edges are scanned once, which gives $O(m)$ edge looks. Every blossom removes nodes in proportion to the work spent on it, so all shrinking in one search costs $O(n)$ steps. The \code{find} calls add a small factor. With path compression alone it is at most logarithmic, and in practice you will not notice it. There are at most $n$ searches, so the total is about $O(nm)$.
+
+In practice it is far faster, since most searches end early. On random graphs with $5000$ vertices and $20\,000$ edges the code above needs well under a tenth of a second.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Shrinking too little.} The edge $uv$ may join two outer vertices that are already in the same node. Compare \code{find(u)} with \code{find(v)}, not $u$ with $v$.
+\item \textbf{Forgetting the queue.} Inner vertices that turn outer must be pushed. Leaving this out passes many small tests.
+\item \textbf{Recursion.} \code{trace} calls itself once per level of nesting. With $n$ in the thousands this is safe.
+\item \textbf{Using it when you do not need it.} If the graph is bipartite, Hopcroft--Karp is shorter and faster.
+\end{itemize}
+\end{pitfall}
+
+\section{A check with random numbers}\label{general-matching:tutte}
+
+There is a completely different way to compute the \emph{size} of a maximum matching. It is a few lines of Gaussian elimination, which makes it a good way to test your blossom code, and sometimes a replacement for it.
+
+Give every edge $ij$ with $i<j$ its own variable $x_{ij}$. The \emph{Tutte matrix} $T$ is the $n\times n$ matrix with
+\[ T_{ij} = x_{ij}\ \text{ and }\ T_{ji} = -x_{ij}\ \text{ for each edge } ij \text{ with } i<j, \qquad T_{ij}=0 \text{ everywhere else}. \]
+
+\begin{theorem}
+The determinant of $T$, as a polynomial in the variables, is nonzero exactly when $G$ has a \emph{perfect} matching, that is, one with no free vertices.
+\end{theorem}
+\begin{proof}
+The determinant is a sum over all permutations $\pi$ of the vertices. The term of $\pi$ is $\pm\prod_i T_{i\pi(i)}$, and it is nonzero only if $i\pi(i)$ is an edge for all $i$. Such a $\pi$ splits the vertices into cycles that run along edges, where a cycle of length $2$ uses one edge back and forth.
+
+Take the permutations that have at least one cycle of odd length. In each of them, reverse the odd cycle that contains the smallest possible vertex. This pairs these permutations up. Reversing keeps the sign of the permutation, but it replaces an odd number of factors $T_{ij}$ by $T_{ji}=-T_{ij}$, so the two terms cancel. What is left are the permutations whose cycles are all even. If one exists, take every second edge of each cycle, and you have a perfect matching. So without a perfect matching the determinant is zero.
+
+If there is a perfect matching, set its variables to $1$ and all others to $0$. Each row and column of $T$ now has a single nonzero entry, which is $1$ or $-1$, so the determinant is $\pm1$. A polynomial that can take a nonzero value is not the zero polynomial.
+\end{proof}
+
+For four vertices with all six edges, the determinant works out to $(x_{01}x_{23}-x_{02}x_{13}+x_{03}x_{12})^2$. The three products are the three perfect matchings. If you delete edges until no product survives, the determinant disappears.
+
+More generally, let $\nu$ be the size of a maximum matching. Then the \emph{rank} of $T$ is exactly $2\nu$. One direction follows from the theorem: the $2\nu$ matched vertices give a square block with nonzero determinant, so the rank is at least $2\nu$. For the other direction we use a fact about matrices with $T_{ij}=-T_{ji}$ that I will not prove here: if the rank is $\rho$, then some set of $\rho$ vertices has a block (the same rows and columns) with nonzero determinant. Those $\rho$ vertices then have a perfect matching among themselves, so $\rho\le 2\nu$.
+
+Working with polynomials would be slow. Instead we put in random numbers modulo a prime $p$ and compute the rank of the resulting matrix. Substituting numbers can only lower the rank, so the answer is never too large. By the Schwartz--Zippel lemma, a nonzero polynomial of degree $d$ is zero at a random point with probability at most $d$ divided by the number of values each variable can take. Here that is below $n/p$, which is less than one in a million for $n=500$ and $p=10^9+7$.
+
+\cppfile{general-matching/tutte.hpp}{Matching size from the rank of a random matrix}
+
+If all you need is whether a perfect matching exists, or how large the best matching is, and $n$ is at most about $500$, this is all the code you have to write. It does not tell you the pairs.
+
+\section{Weights}
+
+If edges have weights and we want the matching of largest total weight, the ideas of this chapter combine with the dual variables from \chref{hungarian}. Blossoms get dual variables too, stay shrunk between searches, and sometimes have to be opened again. The result is one of the longest standard algorithms in the field, and I leave it out. If you ever need it, use a tested library implementation. When $n\le 20$, the bitmask DP of \chref{bitmask-dp} does the job in a few lines.
+
+\begin{problems}
+\prob{Library Checker}{Matching on General Graph}{https://judge.yosupo.jp/problem/general_matching}{Medium}
+\prob{Kattis}{Translators' Dinner}{https://open.kattis.com/problems/translatorsdinner}{Medium}
+\prob{Kattis}{Debellatio}{https://open.kattis.com/problems/debellatio}{Hard}
+\prob{Codeforces}{23 Rises Again}{https://codeforces.com/problemset/problem/2127/H}{3100}
+\prob{Codeforces}{Bimatching}{https://codeforces.com/problemset/problem/1089/B}{3200}
+\prob{Codeforces}{Maximum Adjacent Pairs}{https://codeforces.com/problemset/problem/1615/G}{3300}
+\prob{Library Checker}{General Weighted Matching}{https://judge.yosupo.jp/problem/general_weighted_matching}{Very hard}
+\end{problems}
