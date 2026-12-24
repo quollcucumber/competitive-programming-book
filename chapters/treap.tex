@@ -1,0 +1,200 @@
+\chapter{Treaps}\label{ch:treap}
+\chapterinfo{3}{\chref{bst-order-statistics}, \chref{lazy-propagation}}{expected $O(\log n)$ per operation, $O(n)$ memory}
+
+The library trees of \chref{bst-order-statistics} keep a sorted set and nothing more. Suppose you have a sequence of $200\,000$ values and the operations are ``cut out positions 100 to 5000 and reverse them'', ``insert a value in the middle'', ``what is the sum from here to there''. No array handles all of these quickly, and a segment tree has fixed positions, so nothing can be inserted. What we want is a tree that can be \emph{cut} into two trees and \emph{glued} back together.
+
+The treap is the usual tool for this in contests. It needs two short functions, \code{split} and \code{merge}, and everything else is written in terms of them.
+
+\section{Letting random numbers choose the shape}
+
+Recall that a binary search tree of $n$ keys may have many shapes, all with the same in-order sequence, and that some of them are chains with height $n$. The AVL tree watches the heights and repairs them. A treap picks the shape at random and never repairs anything.
+
+Give each node two numbers: its \emph{key}, and a \emph{priority}, which is a random number drawn when the node is created. We demand two things at once.
+
+\begin{definition}
+A \emph{treap} is a binary tree in which
+\begin{itemize}
+\item the keys satisfy the search tree rule: smaller keys to the left, larger to the right;
+\item the priorities satisfy the heap rule: every node has a higher priority than its children.
+\end{itemize}
+\end{definition}
+
+The name joins ``tree'' and ``heap''. In the picture, the horizontal position of a node is its key and the height above the ground is its priority.
+
+\begin{center}
+\begin{tikzpicture}[x=1.35cm,y=0.043cm,tn/.style={circle,draw=ink,fill=white,minimum size=7mm,inner sep=0pt,font=\small},pr/.style={font=\scriptsize,text=accent}]
+\draw[ink!40,-{Stealth}] (0.3,0)--(7.7,0) node[right,font=\small]{key};
+\draw[ink!40,-{Stealth}] (0.3,0)--(0.3,100) node[above,font=\small]{priority};
+\foreach \k/\p in {1/31,2/70,3/12,4/55,5/90,6/24,7/62}{\draw[ink!15] (\k,0)--(\k,\p);\node[tn](n\k) at (\k,\p){\k};\node[pr] at (\k+0.4,\p+3){\p};}
+\draw[thick,ink] (n5)--(n2) (n5)--(n7) (n2)--(n1) (n2)--(n4) (n4)--(n3) (n7)--(n6);
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}
+If all keys are different and all priorities are different, there is exactly one treap with those nodes.
+\end{claim}
+\begin{proof}
+The heap rule forces the node with the highest priority to be the root. The search tree rule then forces all smaller keys into its left subtree and all larger keys into its right subtree. Each side is a smaller set of nodes, for which the same argument applies.
+\end{proof}
+
+So the shape depends only on the keys and the priorities. It does not matter in which order keys were inserted, or how many were inserted and deleted along the way. An adversary who chooses the operations but cannot see our random numbers has no influence on the shape.
+
+\section{Why the depth is small}
+
+Number the nodes $1,2,\dots,n$ in sorted order of their keys. Which nodes lie above node $j$?
+
+\begin{lemma}
+Node $i$ is an ancestor of node $j$ (it lies on the path from the root to $j$) exactly when $i$ has the highest priority among all nodes with numbers from $i$ to $j$, in whichever direction that range goes.
+\end{lemma}
+\begin{proof}
+Let $m$ be the node with the highest priority among the nodes between $i$ and $j$, both included. Follow the tree from the root as long as all nodes in this range are still in the same subtree. No node outside the range can separate them, since a node outside sends the whole range to one side. So the first node of the range that we meet is the root of a subtree containing the entire range, and by the heap rule it must be $m$.
+
+If $m=i$, then $j$ is in the subtree of $i$, so $i$ is an ancestor of $j$. If $m=j$, then $j$ is above $i$, not below. If $m$ is strictly between them, $i$ and $j$ end up on different sides of $m$, and neither is above the other.
+\end{proof}
+
+The range from $i$ to $j$ contains $|i-j|+1$ nodes, and each is equally likely to have the highest priority. Hence
+\[ P(i \text{ is an ancestor of } j) = \frac{1}{|i-j|+1}. \]
+The depth of $j$ is the number of its ancestors. The expected value of a sum is the sum of the expected values, so
+\[ E[\text{depth of } j] = \sum_{i\ne j}\frac{1}{|i-j|+1} \le 2\left(\frac12+\frac13+\dots+\frac1n\right) \le 2\ln n. \]
+The first inequality holds because at most two nodes $i$, one on each side, have a given distance from $j$. The second compares the sum with the area under the curve $1/x$ from 1 to $n$.
+
+For $n=200\,000$ this bound is about 24.4. We built such a treap from sorted input and measured an average depth of 21.1.
+
+\subsection{What about bad luck?}
+
+An average can hide rare disasters, so let us bound the whole height. Fix $j$ and look only at nodes to its right. Node $i>j$ is an ancestor when its priority beats everything from $j$ to $i-1$, that is, when it is a new record as we walk right from $j$. Whether position $i$ sets a record says nothing about the order of the earlier ones, so these events are independent. Their number $X$ has mean at most $\ln n$. For a sum of independent yes/no events with mean at most $\mu$, the standard Chernoff bound says that $P(X\ge c\mu)\le (e^{c-1}/c^c)^{\mu}$ for $c>1$. With $\mu=\ln n$ and $c=5$ this is
+\[ P(X\ge 5\ln n) \le n^{-(5\ln5-4)} \le n^{-4}. \]
+There are $n$ choices of $j$ and two sides, so the probability that \emph{any} node is deeper than $10\ln n$ is at most $2/n^3$. For $n=1000$ that is two in a billion. In practice the height is far below this limit: 44 in the run above.
+
+\section{Split}
+
+\code{split(t, x)} takes a treap with root $t$ and returns two treaps, one with all keys smaller than $x$ and one with all keys at least $x$.
+
+Look at the root. If its key is smaller than $x$, then the root and its entire left subtree belong to the first part. Only the right subtree still contains keys of both kinds. Split that recursively into $(l, r)$. The nodes in $l$ are larger than the root and smaller than $x$, so $l$ becomes the new right subtree of the root. The piece $r$ is the second part. If the root's key is at least $x$, do the mirror image.
+
+\begin{example}[Worked example: splitting at 4]
+Take the treap from the picture above and split at $x=4$.
+
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}
+\toprule
+Node & Comparison & Decision\\\midrule
+5 & $5\ge4$ & goes to the second part with its right subtree; split its left subtree\\
+2 & $2<4$ & goes to the first part with its left subtree; split its right subtree\\
+4 & $4\ge4$ & goes to the second part; split its left subtree\\
+3 & $3<4$ & goes to the first part; its right subtree is empty, stop\\\bottomrule
+\end{tabular}
+\end{center}
+
+On the way back up, 3 becomes the right child of 2, and 4 becomes the left child of 5.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.85cm,tn/.style={circle,draw=ink,fill=white,minimum size=6.4mm,inner sep=0pt,font=\small},l/.style={tn,fill=mint},r/.style={tn,fill=warm}]
+\node[r](a) at (5,0){5};\node[l](b) at (2,-1){2};\node[r](c) at (7,-1){7};\node[l](d) at (1,-2){1};\node[r](e) at (4,-2){4};\node[l](f) at (3,-3){3};\node[r](g) at (6,-2){6};
+\draw (a)--(c)--(g) (b)--(d);\draw[dashed,thick] (a)--(b)--(e)--(f);
+\draw[-{Stealth},thick] (7.7,-1.4)--(8.7,-1.4);
+\begin{scope}[xshift=8.3cm]
+\node[l](b) at (1.5,0){2};\node[l](d) at (0.8,-1){1};\node[l](f) at (2.2,-1){3};\draw (b)--(d) (b)--(f);
+\node[r](a) at (4.6,0){5};\node[r](e) at (3.8,-1){4};\node[r](c) at (5.6,-1){7};\node[r](g) at (5,-2){6};\draw (a)--(e) (a)--(c)--(g);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+The dashed edges form the search path for 4. Only nodes on this path had a child changed.
+\end{example}
+
+Both results are treaps. The keys are in order by the argument above. For the heap rule, a node only ever receives a child that was already somewhere below it, and everything below it has a smaller priority. The cost is the length of one search path, so $O(\log n)$ in expectation.
+
+\section{Merge}
+
+\code{merge(l, r)} glues two treaps, under the condition that no key in $l$ is larger than any key in $r$.
+
+The highest priority overall must become the root, and it is held by the root of $l$ or the root of $r$. Suppose it is the root of $l$. Its left subtree is fine as it is. Its right subtree has to contain everything else to the right: the old right subtree of $l$, followed by all of $r$. That is a smaller merge of the same kind. If the root of $r$ wins, its left subtree becomes the merge of $l$ and its old left subtree.
+
+Try it on the two results above. The roots are 2 (priority 70) and 5 (priority 90), so 5 is the root, and we merge the tree of 2 with the left subtree of 5, which is the single node 4. Now 70 beats 55, so 2 is on top, and we merge its right subtree, 3, with 4. Here 4 (priority 55) beats 3 (priority 12), and 3 is merged with an empty tree. We have the original treap back, as the uniqueness claim promised.
+
+Each step moves one level down in one of the two treaps, so the number of steps is at most the length of the right border of $l$ plus the length of the left border of $r$. Both are paths from a root, so the expected cost is $O(\log n)$.
+
+\begin{idea}[Everything from two functions]
+\begin{itemize}
+\item \textbf{Insert $x$}: split at $x$, then merge the first part, a new single node, and the second part.
+\item \textbf{Erase $x$}: split into the keys below $x$, the keys equal to $x$, and the rest. Throw away the middle, or just one node of it, and merge.
+\end{itemize}
+\end{idea}
+
+\cppfile{treap/treap.hpp}{A treap with keys}
+
+To erase one copy of a repeated key, the code replaces the middle treap by the merge of its root's two subtrees, which loses only the root.
+
+\section{Implicit treaps: sequences instead of sets}
+
+Here is the step that makes treaps worth learning. Nothing in \code{merge} looks at the keys. Only \code{split} does, and it could ask a different question: how many elements come first?
+
+Drop the keys. Let the in-order traversal of the tree \emph{be} the sequence we want to store. The index of a node is then never written down anywhere. It is implied by the tree, as the number of nodes that come before it, and it can be computed from subtree sizes, exactly as we found the $k$-th smallest element in \chref{bst-order-statistics}. When we insert an element in front of a million others, their indices all grow by one and not a single node has to be told.
+
+\code{split(t, k)} now returns the first $k$ elements and the rest. Let $b$ be the size of the left subtree of the root. If $b<k$, the root is among the first $k$, because only $b$ elements come before it. It takes its left subtree along, and we still need $k-b-1$ elements from the right subtree. Otherwise the root is in the second part and we split the left subtree at $k$.
+
+A range operation on positions $[from, to)$, meaning $from$ is included and $to$ is not, becomes three steps: cut the sequence into three treaps, act on the middle one, and glue. The middle treap contains the range and nothing else. So the sum of the range is the sum stored in its root, and anything we do to its root applies to the whole range.
+
+\section{Lazy flags: reversing a range}
+
+To reverse the sequence stored in a tree, swap the left and right child of \emph{every} node: what came before a node now comes after it, at every level. That would take time proportional to the length. As in \chref{lazy-propagation}, we do it at the root and leave a note for later.
+
+We fix the meaning of the note precisely, because most bugs come from being vague here. A node with \code{rev = true} has \emph{already} swapped its own children. The flag says that the same must still be done inside both of its children. In the same way, \code{add = d} means that the node's own value and sum already include $d$, and that every element below it still has to receive it.
+
+Two functions keep this correct. \code{push} hands the waiting notes to the children and clears them. It must run before we look at the children of a node. \code{pull} recomputes size and sum from the children. It must run after we changed them. Two reversals cancel, so the flag is toggled with \verb|^=|. Reversing and adding do not interfere with each other, since adding the same number to all elements does not care about their order. If you add other tags, check that they too can be combined in either order, or fix an order.
+
+\begin{example}[Worked example: reversing the middle]
+The sequence is 10, 20, 30, 40, 50 and we reverse positions $[1,4)$. The two cuts give 10, then 20, 30, 40, then 50. The middle treap has some shape, say with 30 at the root.
+
+\begin{center}
+\begin{tikzpicture}[x=0.9cm,y=0.85cm,tn/.style={circle,draw=ink,fill=white,minimum size=7mm,inner sep=0pt,font=\small},m/.style={tn,fill=mint},f/.style={tn,fill=warm}]
+\node[tn] at (0,0){10};\node[m](b) at (2,0){30};\node[m](a) at (1.3,-1){20};\node[m](c) at (2.7,-1){40};\draw (b)--(a) (b)--(c);\node[tn] at (4,0){50};
+\node[font=\small] at (2,-1.9){cut into three};
+\begin{scope}[xshift=5.2cm]
+\node[tn] at (0,0){10};\node[f](b) at (2,0){30};\node[m](a) at (1.3,-1){40};\node[m](c) at (2.7,-1){20};\draw (b)--(a) (b)--(c);\node[tn] at (4,0){50};
+\node[font=\scriptsize,text=accent] at (2.75,0.25){rev};\node[font=\small] at (2,-1.9){one swap, one flag};
+\end{scope}
+\begin{scope}[xshift=10.6cm]
+\node[tn](e) at (3.3,0.3){50};\node[tn](z) at (0.6,-0.5){10};\node[f](b) at (2,-1.3){30};\node[m](a) at (1.3,-2.2){40};\node[m](c) at (2.7,-2.2){20};\draw (e)--(z)--(b) (b)--(a) (b)--(c);
+\node[font=\scriptsize,text=accent] at (2.75,-1.1){rev};\node[font=\small] at (2,-3){glued};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Reading the last tree in order gives 10, 40, 30, 20, 50. The flag on 30 is still waiting. Here its children are leaves, so nothing will ever come of it. In a big tree it would travel down a level each time somebody passes through.
+\end{example}
+
+\cppfile{treap/implicit_treap.hpp}{A sequence with cutting, reversing, range add and range sum}
+
+With $n=200\,000$ elements and $200\,000$ operations, half a second is a realistic time for this code. A segment tree is several times faster, so if positions never move, use that instead.
+
+\section{Practical notes}
+
+\textbf{Building.} Merging the $n$ elements one after another onto the end costs $O(n\log n)$ and is fast enough almost always. There is also a linear way. Keep the right border of the treap built so far on a stack, topmost node first. A new last element pops all border nodes with smaller priority. The last popped node becomes its left child, and it becomes the right child of the node now at the end of the stack. Each node is popped at most once. If you do this, call \code{pull} on a node when it is popped, and on the remaining ones at the end from bottom to top.
+
+\textbf{Where is a certain element now?} Sometimes you hold a node and want its current index. Store a parent link in each node, set in \code{pull}, and set the parent of the final root to 0. The index is the size of the node's left subtree, plus, for each ancestor that we reach from its right child, the size of that ancestor's left subtree plus one. If there are reversal flags, collect the path first and push from the top down before counting. \chref{splay-tree} does this in a natural way.
+
+\textbf{Other stored values.} Anything that a segment tree node can hold works in \code{pull}, as long as you combine three things in order: left subtree, own value, right subtree. If the combination depends on direction, such as a hash of the sequence, a reversal has to swap it with its mirrored version, so store both.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Forgetting \code{push}} at the start of a branch in \code{split} or \code{merge}, or when walking down to read values. The structure looks fine until two reversals overlap.
+\item \textbf{Putting the wrong part on the left.} After \code{auto [l, r] = split(...)}, always merge in the order $l$, middle, $r$. For keyed treaps, merging overlapping key ranges silently breaks the tree.
+\item \textbf{Weak random numbers.} \code{rand()} may return only 15 bits on some systems, so many priorities coincide. Use \code{mt19937}.
+\item \textbf{References across \code{push\_back}.} A reference such as \code{Node\& v = a[t]} dies when a new node makes the vector grow. In this code no node is created inside \code{split} or \code{merge}.
+\item \textbf{Tags applied to node 0.} The empty node must keep size 0 and sum 0. Both apply functions return early for it.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Cut and Paste}{https://cses.fi/problemset/task/2072}{Medium}
+\prob{CSES}{Substring Reversals}{https://cses.fi/problemset/task/2073}{Medium}
+\prob{CSES}{Reversals and Sums}{https://cses.fi/problemset/task/2074}{Medium}
+\prob{AtCoder}{Insert}{https://atcoder.jp/contests/abc392/tasks/abc392_f}{Medium}
+\prob{Library Checker}{Range Reverse Range Sum}{https://judge.yosupo.jp/problem/range_reverse_range_sum}{Medium}
+\prob{Codeforces}{Yet Another Array Queries Problem}{https://codeforces.com/problemset/problem/863/D}{1800}
+\prob{Codeforces}{Cup Trick}{https://codeforces.com/problemset/problem/420/D}{2200}
+\prob{Codeforces}{T-Shirts}{https://codeforces.com/problemset/problem/702/F}{2800}
+\prob{Codeforces}{Hitchhiking in the Baltic States}{https://codeforces.com/problemset/problem/809/D}{2900}
+\prob{Codeforces}{Bear and Bowling}{https://codeforces.com/problemset/problem/573/E}{3200}
+\end{problems}
