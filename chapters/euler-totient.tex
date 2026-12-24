@@ -41,7 +41,7 @@ Let $\varphi(n)$ (``phi'', called Euler's \emph{totient}) be the number of integ
 If $\gcd(a,b)=1$, then $\varphi(ab) = \varphi(a)\,\varphi(b)$.
 \end{theorem}
 
-Before the proof, look at $a = 6$, $b=5$. Write the numbers $0,\dots,29$ in $5$ rows of $6$. The shaded ones are coprime to $30$.
+Before the proof, look at $a = 6$, $b=5$. Write the numbers $0,\dots,29$ in $5$ rows of $6$. The green ones are coprime to $30$.
 \begin{center}
 \begin{tikzpicture}[x=1.05cm,y=0.68cm,every node/.style={font=\small}]
 \foreach \n in {0,...,29}{\pgfmathtruncatemacro{\c}{mod(\n,6)}\pgfmathtruncatemacro{\r}{\n/6}
@@ -100,15 +100,15 @@ Look at the $n$ fractions $\frac1n,\frac2n,\dots,\frac nn$ and reduce each to lo
 \end{proof}
 
 \begin{example}[The twelve fractions for $n=12$]
-\begin{center}\small
+\begin{center}\small\renewcommand{\arraystretch}{1.35}
 \begin{tabular}{@{}cll@{}}
 \toprule
 $d$ & fractions with denominator $d$ & $\varphi(d)$\\\midrule
-1 & $\frac11$ & 1\\[1pt]
-2 & $\frac12$ & 1\\[1pt]
-3 & $\frac13,\ \frac23$ & 2\\[1pt]
-4 & $\frac14,\ \frac34$ & 2\\[1pt]
-6 & $\frac16,\ \frac56$ & 2\\[1pt]
+1 & $\frac11$ & 1\\
+2 & $\frac12$ & 1\\
+3 & $\frac13,\ \frac23$ & 2\\
+4 & $\frac14,\ \frac34$ & 2\\
+6 & $\frac16,\ \frac56$ & 2\\
 12 & $\frac1{12},\ \frac5{12},\ \frac7{12},\ \frac{11}{12}$ & 4\\\midrule
  & & total 12\\\bottomrule
 \end{tabular}
