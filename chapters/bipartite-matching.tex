@@ -224,6 +224,7 @@ In the example $\{1, 2\}$ and $\{4, 5\}$ are antichains with 2 vertices, matchin
 \item \textbf{A maximal matching is not a maximum matching.} A matching to which no edge can be added may have only half the largest size.
 \item \textbf{Antichain without all reachable pairs.} \code{maxAntichain} needs every reachable pair, and the direct edges are not enough. With the direct edges alone it may return comparable vertices.
 \item \textbf{Clearing the visited array.} Resetting it before each search in Kuhn costs $O(L^2)$ in total. Storing the number of the round avoids that.
+\item \textbf{Deep recursion.} An augmenting path can visit every left vertex, and \code{augment} calls itself once for each of them. A chain of 200\,000 left vertices overflowed the default 8 MB stack in our test. If the judge does not give a larger stack, raise the limit or write the DFS with an explicit stack.
 \end{itemize}
 \end{pitfall}
 

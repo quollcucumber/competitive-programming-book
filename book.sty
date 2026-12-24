@@ -48,7 +48,11 @@
 % \cppfile{chapter-slug/name.hpp}{caption}
 \newcommand{\cppfile}[2]{\par\needspace{6\baselineskip}\medskip{\small\sffamily\bfseries\color{ink}#2}\hfill{\scriptsize\ttfamily\color{gray}code/\detokenize{#1}}\par\vspace{-0.3em}\lstinputlisting[firstline=5]{code/#1}}
 \newcommand{\code}[1]{\texttt{#1}}
-\newenvironment{problems}{\section{Problems}\small\renewcommand{\arraystretch}{1.15}
+\RequirePackage{etoolbox}
+\makeatletter
+\patchcmd{\l@chapter}{1.5em}{2.3em}{}{\PackageError{book}{contents patch failed}{}}
+\makeatother
+\newenvironment{problems}{\needspace{250pt}\section{Problems}\small\renewcommand{\arraystretch}{1.15}
  \begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.60\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedleft\arraybackslash}p{0.13\linewidth}@{}}
  \toprule\sffamily\bfseries Problem&\sffamily\bfseries Judge&\sffamily\bfseries Level\\\midrule\endhead\bottomrule\endfoot}{\end{longtable}}
 % \prob{judge}{problem name}{url}{level}
