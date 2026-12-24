@@ -1,0 +1,296 @@
+\chapter{Sublinear Prefix Sums: Du and Min\_25 Sieves}\label{ch:sublinear-sums}
+\chapterinfo{5}{\chref{mobius-inversion}, \chref{sieves}, \chref{euler-totient}}{Du sieve: $O(N^{2/3})$ time and memory. Prime counting: $O(N^{3/4}/\log N)$ time, $O(\sqrt N)$ memory. Min\_25 sieve: the same plus a recursion that is fast for $N \le 10^{12}$ or so}
+
+A linear sieve finds $\mu(1), \dots, \mu(N)$ or $\varphi(1), \dots, \varphi(N)$ in $O(N)$ time. Here $\mu$ is the Mobius function and $\varphi(n)$ counts the integers from $1$ to $n$ that are coprime to $n$. If only the \emph{sum} $\varphi(1) + \dots + \varphi(N)$ is wanted, and $N$ is $10^{10}$ or $10^{11}$, visiting each number is too slow and storing them is impossible. The same goes for the number of primes up to $N$.
+
+This chapter has three methods that never look at most of the numbers:
+\begin{itemize}
+\item the \textbf{Du sieve}, for functions that have a convenient Dirichlet convolution partner;
+\item the \textbf{Lucy DP}, which counts primes, or adds up powers of primes;
+\item the \textbf{Min\_25 sieve}, which builds on the second and handles most multiplicative functions.
+\end{itemize}
+The names come from Du Yuhao, from a Project Euler user called Lucy\_Hedgehog, and from the Japanese competitor Min\_25. All three methods store answers only at a small set of special points, so we start there.
+
+\section{The points \texorpdfstring{$\lfloor N/k \rfloor$}{floor(N/k)}}
+
+Fix $N \ge 1$. Let $Q$ be the set of values $\lfloor N/k \rfloor$ for $k = 1, 2, \dots, N$. In \chref{mobius-inversion} we saw that $Q$ has at most $2\sqrt N$ elements. For $N = 30$ it is
+\[ Q = \{30, 15, 10, 7, 6, 5, 4, 3, 2, 1\} . \]
+
+\begin{lemma}\label{sublinear-sums:nested}
+For positive integers $a$, $b$: $\bigl\lfloor \lfloor N/a \rfloor / b \bigr\rfloor = \lfloor N/(ab) \rfloor$. So if $x \in Q$ and $1 \le b \le x$, then $\lfloor x/b \rfloor \in Q$.
+\end{lemma}
+\begin{proof}
+Take any integer $t \ge 0$. The left side is at least $t$ exactly when $\lfloor N/a \rfloor \ge tb$. As $tb$ is an integer, that means $N/a \ge tb$, so $N/(ab) \ge t$, and this is exactly when the right side is at least $t$. Two integers that pass the same tests ``$\ge t$'' are equal.
+\end{proof}
+
+This is why $Q$ is the right set: a recursion that starts at $N$ and only ever divides and rounds down never leaves $Q$.
+
+To store one number for each element of $Q$ without a hash table, use two arrays split at a limit $L \ge \lfloor\sqrt N\rfloor$. A point $x \le L$ goes to \code{small[x]}. A point $x > L$ goes to \code{big[k]} with $k = \lfloor N/x \rfloor$. This index leads back to the right point:
+
+\begin{lemma}
+If $x = \lfloor N/j \rfloor$ and $x > \sqrt N$, then $\lfloor N/x \rfloor = j$.
+\end{lemma}
+\begin{proof}
+From $x \le N/j$ we get $N/x \ge j$. Suppose $N/x \ge j + 1$, that is, $x(j+1) \le N$. Since $x$ was rounded down, $(x+1)j > N$. Together $(x + 1)j > x(j + 1)$, so $j > x$. But $j \le N/x < \sqrt N < x$, a contradiction.
+\end{proof}
+
+\section{The Du sieve}
+
+\subsection{An equation between prefix sums}
+
+For a function $f$ on the positive integers write $S_f(x) = f(1) + f(2) + \dots + f(x)$ for its prefix sum. We want $S_f(N)$. Take any second function $g$ and form the Dirichlet convolution
+\[ h(n) = (g * f)(n) = \sum_{de = n} g(d)\, f(e) . \]
+Now add up $h(1), \dots, h(x)$. The result is the sum of $g(d) f(e)$ over \emph{all} pairs of positive integers with $de \le x$. Group these pairs by $d$. For a fixed $d$, the partner $e$ runs from $1$ to $\lfloor x/d \rfloor$, so
+\[ S_h(x) = \sum_{d=1}^{x} g(d)\, S_f\Bigl(\Bigl\lfloor \frac xd \Bigr\rfloor\Bigr) . \]
+
+\begin{center}
+\begin{tikzpicture}[x=0.5cm,y=0.42cm]
+\foreach \d/\m in {1/10,2/5,3/3,4/2,5/2,6/1,7/1,8/1,9/1,10/1}{
+  \foreach \e in {1,...,\m}{\ifnum\d=1 \fill[accent] (\d,\e) circle (0.13);\else\fill[ink] (\d,\e) circle (0.13);\fi}
+  \node[font=\scriptsize] at (\d,0){\d};}
+\foreach \e in {1,...,10}{\node[font=\scriptsize] at (0.1,\e){\e};}
+\draw[accent] (0.6,0.5) rectangle (1.4,10.5);
+\draw[ink!60] (1.6,0.5) rectangle (2.4,5.5);
+\draw[ink!60] (2.6,0.5) rectangle (3.4,3.5);
+\draw[ink!60] (3.6,0.5) rectangle (5.4,2.5);
+\draw[ink!60] (5.6,0.5) rectangle (10.4,1.5);
+\node[font=\small] at (11.2,0){$d$};\node[font=\small] at (0.1,11.1){$e$};
+\node[anchor=west,text width=7.3cm,font=\small] at (12,5.6){All pairs with $de \le x$, for $x = 10$.\\[0.4em]
+Column $d$ contributes $g(d)\,S_f(\lfloor 10/d \rfloor)$. The first column is $g(1)\,S_f(10)$, the value we want.\\[0.4em]
+Columns of equal height form one block: $d = 4, 5$ both need $S_f(2)$, and $d = 6, \dots, 10$ all need $S_f(1)$.};
+\end{tikzpicture}
+\end{center}
+
+The term $d = 1$ is the unknown $S_f(x)$ itself. Move everything else to the other side:
+
+\begin{idea}[Du's recursion]
+\[ g(1)\, S_f(x) = S_h(x) - \sum_{d=2}^{x} g(d)\, S_f\Bigl(\Bigl\lfloor \frac xd \Bigr\rfloor\Bigr) . \]
+This computes $S_f(x)$ from values at smaller points, all of them in $Q$ when $x \in Q$. The sum over $d$ is done in blocks of equal $\lfloor x/d \rfloor$. A block from $l$ to $r$ contributes $\bigl(S_g(r) - S_g(l-1)\bigr)\, S_f(\lfloor x/l \rfloor)$.
+\end{idea}
+
+It only helps if $S_g$ and $S_h$ are both easy to compute directly, and $g(1) \ne 0$. Finding such a $g$ is the creative step. The two standard cases use $g = \mathbf 1$, the function that is $1$ everywhere:
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+$f$ & $g$ & $h = g * f$ & $S_h(x)$\\\midrule
+$\mu$ & $\mathbf 1$ & $h(n) = [n = 1]$ & $1$\\
+$\varphi$ & $\mathbf 1$ & $h(n) = n$ & $x(x+1)/2$\\
+$n\,\varphi(n)$ & $g(n) = n$ & $h(n) = n^2$ & $x(x+1)(2x+1)/6$\\\bottomrule
+\end{tabular}
+\end{center}
+The first two are identities from \chref{mobius-inversion}. For the third, $h(n) = \sum_{d \mid n} d\,\varphi(d) \cdot \frac nd = n \sum_{d \mid n} \varphi(d) = n \cdot n$. The factor $d$ in $f$ cancels against $n/d$ from $g$, and this trick works for $\mu(n)\, n^k$ and $\varphi(n)\, n^k$ in general.
+
+\begin{example}[Worked example: $M(30) = \mu(1) + \dots + \mu(30)$]
+Write $M$ for $S_\mu$. The recursion is $M(x) = 1 - \sum_{d=2}^x M(\lfloor x/d \rfloor)$. For the smallest points:
+\[ M(1) = 1,\quad M(2) = 1 - M(1) = 0,\quad M(3) = 1 - M(1) - M(1) = -1 . \]
+Continuing through $Q$ in increasing order gives
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+$x$ & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 10 & 15\\\midrule
+$M(x)$ & 1 & 0 & $-1$ & $-1$ & $-2$ & $-1$ & $-2$ & $-1$ & $-1$\\\bottomrule
+\end{tabular}
+\end{center}
+For $x = 30$ the blocks of $d$ are
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+$d$ & 2 & 3 & 4 & 5 & 6 & 7 & 8--10 & 11--15 & 16--30\\\midrule
+$\lfloor 30/d \rfloor$ & 15 & 10 & 7 & 6 & 5 & 4 & 3 & 2 & 1\\
+contribution & $-1$ & $-1$ & $-2$ & $-1$ & $-2$ & $-1$ & $3 \cdot (-1)$ & $5 \cdot 0$ & $15 \cdot 1$\\\bottomrule
+\end{tabular}
+\end{center}
+The contributions add up to $4$, so $M(30) = 1 - 4 = -3$. We used nine stored values of $M$ and never asked for $\mu(29)$.
+\end{example}
+
+\subsection{How long it takes, and the \texorpdfstring{$N^{2/3}$}{N to the 2/3} trick}
+
+Computing one $S_f(x)$ takes at most $2\sqrt x$ blocks. Suppose we do that for all of $Q$. The points above $\sqrt N$ are $N/k$ for $k < \sqrt N$, and they cost about
+\[ \sum_{k=1}^{\sqrt N} 2\sqrt{N/k} \;=\; 2\sqrt N \sum_{k=1}^{\sqrt N} \frac 1{\sqrt k} \;\le\; 2\sqrt N \cdot 2 N^{1/4} = 4 N^{3/4} . \]
+We used $\sum_{k=1}^{m} 1/\sqrt k \le 2\sqrt m$, which follows by comparing the sum with $\int_0^m dt/\sqrt t$. The points up to $\sqrt N$ are cheaper: at most $\sqrt N$ of them, each costing at most $2 N^{1/4}$. So the total is $O(N^{3/4})$.
+
+The many small points can be done better by a linear sieve. Sieve $f$ up to some limit $L \ge \sqrt N$ and take prefix sums, in $O(L)$. The recursion is then needed only for $N/k > L$, that is, $k < N/L$, with cost at most
+\[ \sum_{k < N/L} 2\sqrt{N/k} \;\le\; 2 \sqrt N \cdot 2\sqrt{N/L} \;=\; \frac{4N}{\sqrt L} . \]
+A larger $L$ makes the sieve slower and the recursion faster. They balance when $L = N/\sqrt L$, so $L = N^{2/3}$, and the whole computation takes $O(N^{2/3})$. For $N = 10^{10}$ that is a sieve up to about $4.6$ million.
+
+\cppfile{sublinear-sums/du_sieve.hpp}{Du sieve for $\mu$ and $\varphi$ together}
+
+The loop over $k$ goes downwards, so the points $N/k$ come in increasing order, and everything on the right side is ready when needed. Two details are worth checking against the text. In \code{sumMu(q)} with $q = \lfloor x/l \rfloor$ and $x = \lfloor N/k \rfloor$, Lemma~\ref{sublinear-sums:nested} says $q \in Q$. And the block weight is $r - l + 1$ because $S_g(x) = x$ for $g = \mathbf 1$. For another $g$ replace it by $S_g(r) - S_g(l-1)$.
+
+For $N = 10^{10}$ the listing took about $0.25$ seconds on our machine. If a problem has several values of $N$, run the linear sieve once for the largest.
+
+\section{Counting primes: the Lucy DP}
+
+Let $\pi(N)$ be the number of primes up to $N$. The indicator ``$n$ is prime'' has no obvious partner $g$, so we need another idea. The one that works is to run the sieve of Eratosthenes without the array, keeping track only of \emph{how many} numbers are left.
+
+The sieve starts with $2, 3, \dots, N$. For each prime $p$ in increasing order it crosses out the multiples of $p$ other than $p$ itself. For a point $v$, let $C(v)$ be the number of integers in $2, \dots, v$ that are not crossed out at the current moment. At the start $C(v) = v - 1$. Once all primes up to $\sqrt v$ are done, every composite number up to $v$ is gone, because its smallest prime factor is at most $\sqrt v$. So then $C(v) = \pi(v)$.
+
+\subsection{What one prime does}
+
+Suppose the primes smaller than $p$ have been processed. Which numbers up to $v$ does $p$ cross out for the first time? They are the numbers $m = p \cdot t \le v$ with $t \ge 2$ such that $m$ has no prime factor below $p$. In other words, $2 \le t \le v/p$ and all prime factors of $t$ are at least $p$.
+
+Compare this with the numbers $t \le v/p$ that are \emph{still standing} before step $p$. Those are of two kinds:
+\begin{itemize}
+\item numbers $t \ge 2$ whose prime factors are all at least $p$: exactly the ones we want;
+\item the primes below $p$, which were never crossed out. If $p \le v/p$, all of them are at most $v/p$.
+\end{itemize}
+The primes below $p$ number $\pi(p - 1)$, and this is the current $C(p-1)$, since all primes up to $\sqrt{p-1}$ are done.
+
+\begin{idea}[One step of the sieve, in counts]
+For every $v \ge p^2$:
+\[ C(v) \leftarrow C(v) - \Bigl( C\bigl(\lfloor v/p \rfloor\bigr) - C(p - 1) \Bigr) . \]
+For $v < p^2$ nothing changes: a composite number below $p^2$ has a prime factor below $p$ and is already gone.
+\end{idea}
+
+The right side uses the values from before step $p$. As $\lfloor v/p \rfloor < v$, we can work in place if we update the points in \emph{decreasing} order. By Lemma~\ref{sublinear-sums:nested} we never leave $Q$. The point $p - 1$ is below $\sqrt N$, and every integer up to $\sqrt N$ has a place in the array \code{small}.
+
+\begin{example}[Worked example: the primes up to 30]
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+$v$ & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 10 & 15 & 30\\\midrule
+start & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 9 & 14 & 29\\
+after $p = 2$ & 0 & 1 & 2 & \textbf{2} & \textbf{3} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{8} & \textbf{15}\\
+after $p = 3$ & 0 & 1 & 2 & 2 & 3 & 3 & 4 & \textbf{4} & \textbf{6} & \textbf{11}\\
+after $p = 5$ & 0 & 1 & 2 & 2 & 3 & 3 & 4 & 4 & 6 & \textbf{10}\\\bottomrule
+\end{tabular}
+\end{center}
+Bold entries were updated in that step. Look at $v = 30$.
+\begin{itemize}
+\item $p = 2$: subtract $C(15) - C(1) = 14 - 0$. These are $4, 6, \dots, 30$, so $15$ numbers remain.
+\item $p = 3$: subtract $C(10) - C(2) = 5 - 1 = 4$. The standing numbers up to $10$ are $2, 3, 5, 7, 9$. Leaving out the prime $2$, the others give $9, 15, 21, 27$, which are the numbers crossed out now.
+\item $p = 5$: subtract $C(6) - C(4) = 3 - 2 = 1$, the number $25$.
+\end{itemize}
+The next prime is $7$ and $7^2 > 30$, so we stop with $\pi(30) = 10$.
+\end{example}
+
+\cppfile{sublinear-sums/prime_count.hpp}{Counting primes in $O(N^{3/4}/\log N)$}
+
+There is no separate prime sieve. When the loop reaches $p$, the value \code{small[p]} is already $\pi(p)$, because all primes up to $\sqrt p$ are done. So $p$ is prime exactly when \code{small[p]} differs from \code{small[p - 1]}.
+
+\subsection{Cost}
+
+A point $v$ is updated once for each prime $p \le \sqrt v$, at most $\sqrt v$ times. Adding $\sqrt v$ over $Q$ is the sum from the last section, $O(N^{3/4})$. Only primes count, and by the prime number theorem there are about $\sqrt v / \ln\sqrt v$ of them, where $\ln$ is the natural logarithm. The points with $v > \sqrt N$ make up the main part of the cost, and there $\ln\sqrt v$ is at least a quarter of $\ln N$. This gives $O(N^{3/4}/\log N)$. The memory is $O(\sqrt N)$. For $N = 10^{11}$ the listing took $0.3$ seconds on our machine.
+
+\subsection{Sums over primes}
+
+The same argument adds up a weight $w(p)$ over primes, if $w$ satisfies two conditions. First, $w(ab) = w(a)\, w(b)$ for \emph{all} $a$ and $b$; such a $w$ is called \emph{completely multiplicative}. Second, $w(2) + w(3) + \dots + w(v)$ must be easy to compute. The main examples are $w(n) = n^k$. Let $C_w(v)$ be the sum of $w$ over the numbers still standing. The numbers crossed out are $p \cdot t$, with weight $w(p) w(t)$, so
+\[ C_w(v) \leftarrow C_w(v) - w(p) \Bigl( C_w\bigl(\lfloor v/p \rfloor\bigr) - C_w(p-1) \Bigr) . \]
+Counting is the case $w = 1$. With $w(n) = n$, starting from $C_w(v) = v(v+1)/2 - 1$, we get the sum of all primes up to $v$. Combinations such as $3p^2 - p + 5$ are not completely multiplicative, but they are handled by keeping one table for each power of $p$ and combining at the end.
+
+\section{The Min\_25 sieve}
+
+Now let $f$ be \emph{multiplicative}: $f(1) = 1$ and $f(ab) = f(a) f(b)$ whenever $\gcd(a, b) = 1$. Such an $f$ is determined by its values at prime powers. We want $f(1) + \dots + f(N)$, and we assume
+\begin{itemize}
+\item at primes, $f(p)$ is a polynomial in $p$ of small degree, such as $f(p) = p - 1$;
+\item $f(p^e)$ can be computed quickly for any given prime $p$ and $e \ge 1$.
+\end{itemize}
+No partner $g$ is needed. The number of divisors qualifies, with $f(p) = 2$ and $f(p^e) = e + 1$. So does almost any function that a problem setter defines by its values at prime powers.
+
+\subsection{Part 1: the primes}
+
+By the last section we can compute, for every $v \in Q$,
+\[ F(v) = \sum_{p \le v,\ p \text{ prime}} f(p) . \]
+The Lucy DP treats each power of $p$ in the polynomial separately. While it runs, it replaces the true values $f(m)$ at composite $m$ by the values of the polynomial, which are usually wrong. This does no harm, since all composite numbers are crossed out by the end.
+
+\subsection{Part 2: putting the composite numbers back}
+
+Let $p_0 < p_1 < p_2 < \dots$ be the primes $2, 3, 5, \dots$. Define
+\[ S(x, i) = \text{the sum of } f(m) \text{ over all } m \text{ with } 2 \le m \le x \text{ and no prime factor below } p_i . \]
+Every number $m \ge 2$ is allowed when $i = 0$, so the answer is $S(N, 0) + f(1) = S(N, 0) + 1$.
+
+Split the numbers $m$ counted in $S(x, i)$ into two groups.
+
+\textbf{Primes.} These are the primes from $p_i$ to $x$. They contribute $F(x) - F(p_{i-1})$, where the second term is $0$ for $i = 0$.
+
+\textbf{Composite numbers.} Let $p_j$ be the smallest prime factor of $m$, and $e \ge 1$ its exponent, so $m = p_j^e \cdot t$ where all prime factors of $t$ are larger than $p_j$. As $m$ is composite, $p_j^2 \le m \le x$. The number $t$ is coprime to $p_j$, so $f(m) = f(p_j^e)\, f(t)$. There are two cases:
+\begin{itemize}
+\item $t \ge 2$. Then $t \le x / p_j^e$ and its primes are $p_{j+1}$ or later. For fixed $j$ and $e$, the sum of $f(t)$ over all such $t$ is $S(\lfloor x/p_j^e \rfloor,\ j + 1)$.
+\item $t = 1$. Then $m = p_j^e$ with $e \ge 2$, since $m$ is not prime.
+\end{itemize}
+
+\begin{idea}[The Min\_25 recursion]
+\[ S(x, i) = F(x) - F(p_{i-1}) + \sum_{\substack{j \ge i\\ p_j^2 \le x}}\ \sum_{\substack{e \ge 1\\ p_j^{e+1} \le x}} \Bigl( f(p_j^e)\, S\bigl(\lfloor x/p_j^e \rfloor,\, j+1\bigr) + f(p_j^{e+1}) \Bigr), \]
+and $S(x, i) = 0$ if $x \le p_{i-1}$ or $x \le 1$.
+\end{idea}
+
+The condition $p_j^{e+1} \le x$ covers both cases at once. If $t \ge 2$ exists for an exponent $e$, then $t > p_j$, so $p_j^{e+1} < p_j^e t \le x$. And the prime powers $p_j^2, p_j^3, \dots$ up to $x$ are listed as $p_j^{e+1}$ with $e = 1, 2, \dots$. Each composite $m$ appears exactly once, because its smallest prime and that prime's exponent are determined by $m$.
+
+All first arguments are obtained from $N$ by dividing and rounding down, so they lie in $Q$, where $F$ is known. The primes $p_{i-1}$ are at most $\sqrt N$, so $F(p_{i-1})$ is in the small table.
+
+\begin{example}[Worked example: $\varphi(1) + \dots + \varphi(20)$]
+Here $f(p) = p - 1$ and $f(p^e) = p^e - p^{e-1}$. The primes with $p^2 \le 20$ are $p_0 = 2$ and $p_1 = 3$.
+\begin{center}
+\begin{tikzpicture}[box/.style={draw=ink,fill=soft!60,rounded corners=2pt,font=\small,align=center,inner sep=4pt},lab/.style={font=\scriptsize,fill=mint!55,inner sep=1.5pt}]
+\node[box] (r) at (0,0) {$S(20, 0) = 127$\\\scriptsize primes: 69};
+\node[box] (a) at (-5.1,-2.1) {$S(10, 1) = 18$\\\scriptsize primes 3, 5, 7: 12};
+\node[box] (b) at (-1.6,-2.1) {$S(5, 1) = 6$\\\scriptsize primes 3, 5: 6};
+\node[box] (c) at (1.7,-2.1) {$S(2, 1) = 0$\\\scriptsize nothing left};
+\node[box] (d) at (5.0,-2.1) {$S(6, 2) = 4$\\\scriptsize prime 5: 4};
+\node[box] (e) at (-5.1,-4.1) {$S(3, 2) = 0$\\\scriptsize nothing left};
+\draw[->] (r)--node[lab]{$2^1$}(a);\draw[->] (r)--node[lab]{$2^2$}(b);
+\draw[->] (r)--node[lab]{$2^3$}(c);\draw[->] (r)--node[lab]{$3^1$}(d);
+\draw[->] (a)--node[lab]{$3^1$}(e);
+\end{tikzpicture}
+\end{center}
+An arrow marked $p^e$ leads to a term $f(p^e) \cdot S(\dots) + f(p^{e+1})$. Start at the bottom. In $S(10, 1)$ the odd composite number $9$ is missing from the primes, and the arrow $3^1$ adds $2 \cdot 0 + f(9) = 6$, so $S(10, 1) = 12 + 6 = 18$. At the top,
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+arrow & term & numbers $m$ covered\\\midrule
+$2^1$ & $1 \cdot 18 + 2 = 20$ & $6, 10, 14, 18$ and $4$\\
+$2^2$ & $2 \cdot 6 + 4 = 16$ & $12, 20$ and $8$\\
+$2^3$ & $4 \cdot 0 + 8 = 8$ & $16$\\
+$3^1$ & $2 \cdot 4 + 6 = 14$ & $15$ and $9$\\\bottomrule
+\end{tabular}
+\end{center}
+All eleven composite numbers up to $20$ are there. The total is $69 + 20 + 16 + 8 + 14 = 127$, and with $f(1) = 1$ the answer is $128$.
+\end{example}
+
+\cppfile{sublinear-sums/min25.hpp}{Min\_25 sieve for $f(p) = Ap + B$}
+
+To use it for $\varphi$, take $A = 1$, $B = \code{MOD} - 1$, and a function that returns $p^{e-1}(p - 1)$ modulo \code{MOD}. For the number of divisors take $A = 0$, $B = 2$ and return $e + 1$. If $f(p)$ has a term $p^2$, add a third table that starts from the sum of squares, with the factor $p^2$ in \code{drop}.
+
+\subsection{Cost}
+
+Part 1 is two Lucy DPs, so $O(N^{3/4}/\log N)$. In part 2 no results are stored. Different calls belong to different numbers: a call is reached through a product $q$ of prime powers with first argument $\lfloor N/q \rfloor$, and by unique factorisation each $q$ comes up once. The recursion for that $q$ is entered only if $q$ times its largest prime is at most $N$. Counting such $q$ precisely is hard and we do not prove a bound here. The known result is that their number grows faster than $N^{1 - \delta}$ for every fixed $\delta > 0$, so in the long run it is worse than part 1, but for $N$ up to about $10^{13}$ it is small enough that part 1 dominates or matches it. For $N = 10^{10}$ the whole listing took $0.2$ seconds on our machine.
+
+Storing results in a table indexed by $(x, i)$ is not worth it. The recursion depth is at most the number of different primes in a number up to $N$, which is $10$ for $N = 10^{10}$, so the stack is no concern.
+
+\section{Which one to use}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Method & Needs & Gives\\\midrule
+Du sieve & a partner $g$ with easy $S_g$ and $S_{g * f}$ & $S_f$ at every point of $Q$\\
+Lucy DP & a completely multiplicative weight with easy sums & sums over primes at every point of $Q$\\
+Min\_25 & $f$ multiplicative, polynomial at primes & $S_f(N)$ only\\\bottomrule
+\end{tabularx}
+\end{center}
+
+The last column matters. A sum such as $\sum_d f(d) \lfloor N/d \rfloor^2$ is evaluated in blocks and needs $S_f$ at all points of $Q$. The Du sieve provides them in one run, while the recursive form of the Min\_25 sieve would have to be called for each point.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Square roots in floating point.} \code{sqrtl} can be off by one after rounding. Correct $R$ with two \code{while} loops, as in the listings, or an index will fall outside the arrays.
+\item \textbf{Update order.} In the Lucy DP large points come first. In the other order $C(\lfloor v/p \rfloor)$ has already lost numbers for this $p$.
+\item \textbf{Asking for a point outside $Q$.} The tables answer only for $x = \lfloor N/k \rfloor$. For any other $x > \sqrt N$ the lookup returns the value of a different point, with no error message.
+\item \textbf{Overflow.} $x(x+1)/2$ exceeds a signed 64-bit integer from about $x = 4.3 \cdot 10^9$, and an unsigned one from about $6.1 \cdot 10^9$. When working modulo a prime, reduce $x$ first. When working modulo $2^{64}$, halve the even factor before multiplying.
+\item \textbf{Forgetting $f(1)$.} The number $1$ is in neither group of the Min\_25 recursion. Add it once, at the very end.
+\item \textbf{Values at prime powers.} $f(p^2)$ is not $f(p)^2$ in general. The polynomial for $f(p)$ must be used for primes only.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{Kattis}{Prime Count}{https://open.kattis.com/problems/primecount}{Hard}
+\prob{Library Checker}{Counting Primes}{https://judge.yosupo.jp/problem/counting_primes}{Hard}
+\prob{Codeforces}{Four Divisors}{https://codeforces.com/problemset/problem/665/F}{2400}
+\prob{Library Checker}{Sum of Totient Function}{https://judge.yosupo.jp/problem/sum_of_totient_function}{Hard}
+\prob{Library Checker}{Dirichlet Convolution and Prefix Sums}{https://judge.yosupo.jp/problem/dirichlet_convolution_and_prefix_sums}{Hard}
+\prob{Library Checker}{Sum of Multiplicative Function}{https://judge.yosupo.jp/problem/sum_of_multiplicative_function}{Very hard}
+\prob{AtCoder}{Divisible by 3}{https://atcoder.jp/contests/abc370/tasks/abc370_g}{Very hard}
+\prob{SPOJ}{Counting Divisors (square)}{https://www.spoj.com/problems/DIVCNT2/}{Very hard}
+\prob{SPOJ}{Counting Divisors (cube)}{https://www.spoj.com/problems/DIVCNT3/}{Very hard}
+\end{problems}
