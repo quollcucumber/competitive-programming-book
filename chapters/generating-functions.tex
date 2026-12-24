@@ -1,0 +1,294 @@
+\chapter{Generating Functions}\label{ch:generating-functions}
+\chapterinfo{4}{\chref{combinatorics}, \chref{counting-dp}, \chref{polynomial-operations}}{Usually one or two power series operations, $O(n \log n)$, for all answers up to size $n$}
+
+A counting problem often comes as a whole family: how many trees have $n$ vertices, for $n = 0, 1, 2, \dots$? Instead of treating the answers $a_0, a_1, a_2, \dots$ as separate numbers, put them all into one power series,
+\[ A(x) = a_0 + a_1x + a_2x^2 + \cdots . \]
+This is the \emph{ordinary generating function} of the sequence, or OGF. Combining objects then becomes adding and multiplying series, and a recurrence becomes an equation for $A(x)$ that we can solve.
+
+As in \chref{polynomial-operations}, the series are formal. The letter $x$ never gets a value, and $[x^n]\,A(x)$ means the coefficient $a_n$. That chapter shows how to compute inverses, logarithms and exponentials of series in $O(n \log n)$. This one is about finding the right series.
+
+\section{Two rules}
+
+Suppose every object has a \emph{size}, a whole number $\ge 0$, and there are finitely many objects of each size. For a class of objects $\mathcal A$, let $a_n$ be the number of objects of size $n$ and $A(x)$ its OGF. Let $\mathcal B$ be another class, with OGF $B(x)$.
+
+\textbf{Either-or.} If an object is taken either from $\mathcal A$ or from $\mathcal B$, and no object is in both, the counts add. The OGF is $A(x) + B(x)$.
+
+\textbf{Pairs.} If we take one object from each, and sizes add up, then the number of pairs with total size $n$ is $\sum_{i+j=n} a_i b_j$. That is $[x^n]\,A(x)B(x)$. The OGF is the product.
+
+Everything in the first half of the chapter comes from these two rules. The pair rule relies on the choices being independent: every object of $\mathcal A$ may go with every object of $\mathcal B$.
+
+\begin{example}
+A snack costing $n$ cents consists of at most two apples at $1$ cent each, and any number of buns at $2$ cents each. The apples give $1 + x + x^2$. The buns give $1 + x^2 + x^4 + \cdots$. The product is
+\[ (1 + x + x^2)(1 + x^2 + x^4 + \cdots) = 1 + x + 2x^2 + x^3 + 2x^4 + x^5 + \cdots . \]
+The coefficient $2$ of $x^4$ stands for two buns, or two apples with one bun.
+\end{example}
+
+\subsection{Sequences}
+
+The series $1 + x + x^2 + \cdots$ equals $1/(1-x)$, because multiplying it by $1 - x$ cancels everything but the $1$. The same works with any series $A(x)$ in place of $x$, provided $a_0 = 0$:
+\[ 1 + A + A^2 + A^3 + \cdots = \frac{1}{1 - A} . \]
+Here $A^k$ counts lists of exactly $k$ objects from $\mathcal A$. So $1/(1-A)$ counts lists of any length. The condition $a_0 = 0$ is needed: with an object of size $0$ there would be infinitely many lists of the same size.
+
+For example, cover a strip of length $n$ with tiles of length $1$ and $2$. One tile gives $x + x^2$, so the strips give $1/(1 - x - x^2)$. Multiplying by the denominator, the coefficients satisfy $f_n = f_{n-1} + f_{n-2}$ for $n \ge 2$, with $f_0 = f_1 = 1$. These are the Fibonacci numbers.
+
+In the same way every quotient $P(x)/Q(x)$ of two polynomials with $Q$ having constant term $1$ has coefficients that satisfy a linear recurrence, whose coefficients can be read off $Q$. \chref{linear-recurrences} computes the $n$-th coefficient of such a quotient for enormous $n$.
+
+\subsection{A small dictionary}
+
+\begin{center}\small\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}lll@{}}\toprule
+Sequence & OGF & Reason\\\midrule
+$1, 1, 1, \dots$ & $\frac{1}{1-x}$ & above\\
+$1, c, c^2, \dots$ & $\frac{1}{1-cx}$ & put $cx$ for $x$\\
+$a_0, a_0 + a_1, a_0 + a_1 + a_2, \dots$ & $\frac{A(x)}{1-x}$ & product with $1, 1, 1, \dots$\\
+$0, a_0, a_1, \dots$ & $x A(x)$ & shift by one place\\
+$0, a_1, 2a_2, 3a_3, \dots$ & $x A'(x)$ & $A'$ is the derivative\\\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Binomial series}
+
+How many lists $(v_1, \dots, v_k)$ of whole numbers $\ge 0$ have sum $n$? One number gives $1/(1-x)$, so $k$ of them give $(1-x)^{-k}$. The same question is answered by stars and bars in \chref{combinatorics}: arrange $n$ stars and $k - 1$ bars in a row. Therefore
+\begin{equation}\label{generating-functions:negbin}
+\frac{1}{(1-x)^k} = \sum_{n \ge 0} \binom{n+k-1}{k-1} x^n \qquad (k \ge 1).
+\end{equation}
+
+Now limit each number to $0, 1, \dots, m-1$. One number gives $1 + x + \dots + x^{m-1} = (1 - x^m)/(1-x)$, and $k$ of them give
+\[ (1 - x^m)^k \cdot \frac{1}{(1-x)^k} . \]
+Expand the first factor with the binomial theorem, $(1 - x^m)^k = \sum_j (-1)^j \binom kj x^{jm}$, and use (\ref{generating-functions:negbin}) for the second. The coefficient of $x^n$ is
+\[ \sum_{j \ge 0,\; jm \le n} (-1)^j \binom kj \binom{n - jm + k - 1}{k-1} . \]
+This is an inclusion-exclusion over the numbers that break the limit, but nobody had to set it up.
+
+\begin{example}
+Three numbers from $\{0, 1, 2\}$ with sum $4$: here $k = 3$, $m = 3$, $n = 4$. The sum has two terms:
+\[ \binom30\binom{6}{2} - \binom31\binom{3}{2} = 15 - 9 = 6 . \]
+The lists are the three orders of $2, 2, 0$ and the three orders of $2, 1, 1$.
+\end{example}
+
+\cppfile{generating-functions/dice.hpp}{Lists of $k$ bounded numbers with a given sum}
+
+\subsection{Any exponent}
+
+For a number $\alpha$ that need not be a whole number, let $(1+x)^\alpha$ mean $e^{\alpha \ln(1+x)}$. For whole $\alpha$ this is the ordinary power.
+
+\begin{claim}
+$(1+x)^\alpha = \sum_{n\ge0} \binom{\alpha}{n} x^n$, where $\binom{\alpha}{n} = \dfrac{\alpha(\alpha-1)\cdots(\alpha-n+1)}{n!}$.
+\end{claim}
+\begin{proof}
+Let $f = e^{\alpha\ln(1+x)}$. Its derivative is $f' = \frac{\alpha}{1+x} f$, so $(1 + x)f' = \alpha f$. The coefficient of $x^n$ on both sides gives $(n+1)f_{n+1} + n f_n = \alpha f_n$, hence $f_{n+1} = \frac{\alpha - n}{n+1} f_n$. We also have $f_0 = 1$. The numbers $\binom\alpha n$ start at $1$ and satisfy the same rule.
+\end{proof}
+
+With $\alpha = \frac12$ this gives square roots, which we need right away.
+
+\section{Trees: equations for the unknown series}
+
+A \emph{binary tree} is either empty, or a root with a left and a right subtree, each of which is again a binary tree. Let the size be the number of vertices, and let $C_n$ be the number of binary trees with $n$ vertices. These are the five with $n = 3$:
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.34cm,inner sep=0pt},x=0.62cm,y=0.75cm]
+\newcommand{\tri}[7]{\node[v] (a) at (#1+#2,#3) {};\node[v] (b) at (#1+#4,#5) {};\node[v] (c) at (#1+#6,#7) {};}
+\tri{0}{0}{0}{-1}{-1}{-2}{-2}\draw (a)--(b)--(c);
+\tri{3.5}{0}{0}{-1}{-1}{-0.2}{-2}\draw (a)--(b)--(c);
+\tri{7.5}{0}{0}{-1}{-1}{1}{-1}\draw (b)--(a)--(c);
+\tri{11}{0}{0}{1}{-1}{0.2}{-2}\draw (a)--(b)--(c);
+\tri{14.5}{0}{0}{1}{-1}{2}{-2}\draw (a)--(b)--(c);
+\end{tikzpicture}
+\end{center}
+
+The definition translates word by word. Empty: size $0$, contributing $1$. Otherwise: a root of size $1$, contributing $x$, and a pair of trees, contributing $C(x)^2$. So
+\[ C(x) = 1 + x\,C(x)^2 . \]
+This is a quadratic equation $x C^2 - C + 1 = 0$ for the unknown $C$. The school formula gives
+\[ C(x) = \frac{1 \pm \sqrt{1 - 4x}}{2x} . \]
+The square root has constant term $1$. With the plus sign the numerator has constant term $2$, and we could not divide by $x$. So the sign is minus.
+
+To get the coefficients, use the binomial series with $\alpha = \frac12$ and $-4x$ in place of $x$. For $n \ge 1$,
+\[ [x^n]\sqrt{1-4x} = \frac{\frac12 \cdot \left(-\frac12\right)\cdot\left(-\frac32\right)\cdots\left(-\frac{2n-3}{2}\right)}{n!}\,(-4)^n = -\frac{2^n \cdot 1 \cdot 3 \cdot 5 \cdots (2n-3)}{n!} . \]
+There are $n - 1$ minus signs in the fraction and $n$ more from $(-4)^n$, which leaves one, and the $n$ factors $\frac12$ turn $4^n$ into $2^n$. The product of odd numbers is $(2n-2)!$ divided by the even numbers $2 \cdot 4 \cdots (2n-2) = 2^{n-1}(n-1)!$. So the coefficient is
+\[ -\frac{2\,(2n-2)!}{(n-1)!\;n!} . \]
+Finally $C_n = -\frac12\,[x^{n+1}]\sqrt{1-4x} = \dfrac{(2n)!}{n!\,(n+1)!} = \dfrac{1}{n+1}\dbinom{2n}{n}$, the \emph{Catalan numbers}: $1, 1, 2, 5, 14, \dots$
+
+Even without a closed form, an equation like this is enough. Newton's method, the square root, or online convolution (\chref{ntt}) produce the first $n$ coefficients.
+
+\subsection{Lagrange inversion}
+
+Many tree equations have the form
+\[ T(x) = x \cdot \varphi(T(x)), \]
+where $\varphi(u) = \varphi_0 + \varphi_1 u + \varphi_2 u^2 + \cdots$ is a known series with $\varphi_0 \ne 0$: a root, whose children are arranged in one of the ways that $\varphi$ describes. There is a formula for one coefficient that does not need the others.
+
+\begin{theorem}[Lagrange inversion]
+For $n \ge 1$, $\;[x^n]\,T(x) = \dfrac1n\,[u^{n-1}]\,\varphi(u)^n$.
+\end{theorem}
+\begin{proof}
+We work with rational coefficients and allow finitely many negative powers of $u$. Let $g(u) = u/\varphi(u)$. The equation says $T(x)/\varphi(T(x)) = x$, that is $g(T(x)) = x$. So $T$ and $g$ undo each other, and also $T(g(u)) = u$. (A series that starts with a nonzero multiple of $u$ has a unique inverse under substitution, and it works from both sides.) With $t_k = [x^k]\,T(x)$ this reads
+\[ u = \sum_{k \ge 1} t_k\, g(u)^k . \]
+Take the derivative with respect to $u$ and divide by $g(u)^n$:
+\[ \frac{1}{g^n} = \sum_{k\ge1} k\,t_k\, g^{k-n-1} g' . \]
+Compare the coefficients of $u^{-1}$ on both sides. For $k \ne n$, the term $g^{k-n-1}g'$ is the derivative of $g^{k-n}/(k-n)$. A derivative never contains $u^{-1}$, since that could only come from $u^0$, whose derivative is $0$. For $k = n$ we have $g'/g$. Since $g = u/\varphi_0 + \cdots$ starts at $u^1$, this quotient is $1/u + \cdots$, with coefficient $1$. So the right side gives $n\,t_n$. The left side is $\varphi(u)^n/u^n$, whose coefficient at $u^{-1}$ is $[u^{n-1}]\,\varphi(u)^n$.
+\end{proof}
+
+As a check, count nonempty binary trees by $T = x(1 + T)^2$, so $\varphi(u) = (1 + u)^2$. Then $t_n = \frac1n[u^{n-1}](1+u)^{2n} = \frac1n\binom{2n}{n-1}$, which equals $\frac{1}{n+1}\binom{2n}{n}$. For $n = 3$ it is $\frac13\binom62 = 5$.
+
+\section{Multisets and partitions}
+
+A \emph{partition} of $n$ is a way to write $n$ as a sum of positive whole numbers where the order does not matter: $4 = 3+1 = 2+2 = 2+1+1 = 1+1+1+1$, five partitions. A partition is decided by how many ones it has, how many twos, and so on. These choices are independent, so with $p(n)$ for the number of partitions of $n$,
+\[ P(x) = \sum_{n \ge 0} p(n)x^n = \prod_{s \ge 1} \bigl(1 + x^s + x^{2s} + \cdots\bigr) = \prod_{s \ge 1}\frac1{1 - x^s} . \]
+Multiplying the factors in one after another is the knapsack DP of \chref{counting-dp} and takes $O(n^2)$. There are two ways to go faster.
+
+\subsection{Products through logarithms}
+
+More generally, let there be $c_s$ different types of items of size $s$, for each $s \ge 1$, and let us pick a multiset of items: every type any number of times. The OGF is $\prod_s (1 - x^s)^{-c_s}$. A logarithm turns the product into a sum. From $\ln\frac{1}{1-x} = \sum_{j\ge1} \frac{x^j}{j}$ with $x^s$ in place of $x$,
+\[ \ln \prod_{s \ge 1} \frac{1}{(1 - x^s)^{c_s}} = \sum_{s\ge1} c_s \sum_{j \ge 1} \frac{x^{js}}{j} . \]
+Up to $x^n$, size $s$ gives $\lfloor n/s \rfloor$ terms. Altogether that is at most $n + \frac n2 + \frac n3 + \dots + 1 = O(n \log n)$ terms. One exponential at the end gives the answer. In the same way, if every type may be used at most once, the factors are $(1 + x^s)^{c_s}$ and the terms get alternating signs.
+
+\subsection{Euler's pentagonal numbers}
+
+For partitions there is something better. The inverse of $P(x)$ is $\prod_s (1 - x^s)$, and this product is almost empty:
+\[ (1-x)(1-x^2)(1-x^3)\cdots = 1 - x - x^2 + x^5 + x^7 - x^{12} - x^{15} + \cdots . \]
+
+\begin{theorem}[Euler]
+$\displaystyle\prod_{s\ge1}(1 - x^s) = 1 + \sum_{k \ge 1} (-1)^k \Bigl(x^{k(3k-1)/2} + x^{k(3k+1)/2}\Bigr)$.
+\end{theorem}
+\begin{proof}
+Expand the product. Choosing $-x^s$ from some of the factors gives a partition into \emph{different} parts, with sign $+$ if the number of parts is even and $-$ if it is odd. So the coefficient of $x^n$ is the number of partitions of $n$ into an even number of different parts, minus the number with an odd number. We pair up almost all of them so that each pair cancels.
+
+Draw a partition as rows of dots, largest on top. Let $s$ be the length of the smallest row. Let $d$ be the length of the \emph{staircase}: the number of rows, counted from the top, in which each row is exactly one shorter than the one before. In the picture the last dots of the staircase are orange.
+
+\begin{center}
+\begin{tikzpicture}[x=0.42cm,y=0.42cm]
+\newcommand{\dotrow}[4]{\foreach \i in {1,...,#3}{\fill[ink!55] (#1+\i,-#2) circle (2.4pt);}\ifnum#4=1 \fill[accent] (#1+#3,-#2) circle (3.2pt);\fi}
+\dotrow{0}{0}{7}{1}\dotrow{0}{1}{6}{1}\dotrow{0}{2}{4}{0}\dotrow{0}{3}{2}{0}
+\draw[leaf,thick,rounded corners=2pt] (0.5,-2.6) rectangle (2.5,-3.4);
+\node[font=\small] at (3.8,-4.4) {$s = 2,\ d = 2$};
+\draw[->,thick,accent] (9.3,-1.1)--(12.2,-1.1) node[midway,above,font=\small]{A};
+\draw[->,thick,accent] (12.2,-1.9)--(9.3,-1.9) node[midway,below,font=\small]{B};
+\dotrow{13}{0}{8}{1}\dotrow{13}{1}{7}{1}\dotrow{13}{2}{4}{0}
+\node[font=\small] at (17.3,-4.4) {$s = 4,\ d = 2$};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Move A, if $s \le d$.} Remove the smallest row and add one dot to each of the $s$ largest rows.
+
+\textbf{Move B, if $s > d$.} Take one dot from each of the $d$ rows of the staircase and make them a new smallest row, of length $d$.
+
+Both moves keep $n$ and change the number of rows by one, so they change the sign. We check that they undo each other. After move A the top $s$ rows are consecutive, and the row below them, if there is one, is now at least two shorter than row $s$. So the new staircase has length exactly $s$. The new smallest row is longer than $s$, so move B applies, and it takes back exactly the dots that were added. After move B the smallest row has length $d$ and the top $d$ rows are still consecutive, so the new staircase is at least $d$ long. Move A applies and undoes it.
+
+The moves fail in only one situation: the staircase consists of all the rows, and the smallest row is needed for two purposes.
+\begin{itemize}
+\item Move A with $s = d$ and exactly $d$ rows: the row to be removed is also one of the rows to be extended. The rows are $2d-1, \dots, d+1, d$, and $n = d^2 + \frac{d(d-1)}2 = \frac{d(3d-1)}{2}$.
+\item Move B with $s = d + 1$ and exactly $d$ rows: the smallest row shrinks to $d$, and the new row would have the same length. The rows are $2d, \dots, d+1$, and $n = d^2 + \frac{d(d+1)}{2} = \frac{d(3d+1)}2$.
+\end{itemize}
+The moves never lead to one of these partitions. Move A ends with a smallest row of length at least $s + 2$ if the staircase is everything, and move B ends with more than $d$ rows. So all other partitions cancel in pairs. For $n = d(3d \mp 1)/2$ one partition is left over, with $d$ rows and sign $(-1)^d$. These numbers $n$ are all different, which gives the theorem. The empty partition gives the $1$.
+\end{proof}
+
+Multiply out $P(x) \cdot \prod_s(1 - x^s) = 1$ and compare the coefficients of $x^n$ for $n \ge 1$:
+\[ p(n) = \sum_{k\ge1} (-1)^{k-1}\Bigl(p\bigl(n - \tfrac{k(3k-1)}2\bigr) + p\bigl(n - \tfrac{k(3k+1)}2\bigr)\Bigr), \]
+where $p$ of a negative number is $0$. For instance $p(5) = p(4) + p(3) - p(0) = 5 + 3 - 1 = 7$. Since $k(3k-1)/2 \le n$ allows only $O(\sqrt n)$ values of $k$, all of $p(0), \dots, p(n)$ take $O(n\sqrt n)$ steps, without any transform.
+
+\cppfile{generating-functions/partitions.hpp}{Partitions, and general multisets}
+
+\section{Unlabelled rooted trees}
+
+Count rooted trees where the children of a vertex have no order and the vertices have no names. Let $t_n$ be the number with $n$ vertices. A tree is a root together with a multiset of trees, so the previous section applies with $c_s = t_s$:
+\[ T(x) = x \prod_{s\ge1} \frac{1}{(1 - x^s)^{t_s}} . \]
+The unknown is on both sides, but that is no problem. The coefficient of $x^{n}$ on the right depends only on $t_1, \dots, t_{n-1}$, because of the factor $x$.
+
+To get a recurrence, take logarithms, then derivatives, and multiply by $x$. For one factor, $x \cdot \bigl(-\ln(1 - x^s)\bigr)' = \frac{s x^s}{1 - x^s} = s\,(x^s + x^{2s} + \cdots)$. So
+\[ \frac{x\,T'(x)}{T(x)} = 1 + \sum_{s\ge1} t_s \cdot s\,(x^s + x^{2s} + \cdots) = 1 + \sum_{k\ge1} S_k x^k, \qquad S_k = \sum_{s \mid k} s\,t_s . \]
+Here $s \mid k$ means that $s$ divides $k$. Multiply by $T(x)$ and compare the coefficients of $x^n$: $\;n\,t_n = t_n + \sum_{k=1}^{n-1} S_k t_{n-k}$, so
+\[ (n-1)\,t_n = \sum_{k=1}^{n-1} S_k\, t_{n-k} . \]
+
+\begin{example}
+Start with $t_1 = 1$. Then $S_1 = 1$ and $t_2 = S_1t_1 = 1$. Next $S_2 = 1 + 2 = 3$ and $2t_3 = S_1t_2 + S_2t_1 = 4$, so $t_3 = 2$: a path, and a root with two leaves. Next $S_3 = 1 + 3 \cdot 2 = 7$ and $3t_4 = S_1t_3 + S_2t_2 + S_3t_1 = 2 + 3 + 7 = 12$, so $t_4 = 4$.
+\end{example}
+
+\cppfile{generating-functions/unlabelled_trees.hpp}{Rooted trees without labels, $O(n^2)$}
+
+Applying the logarithmic derivative to a complicated product, as here, is a good general way to find a recurrence.
+
+\section{Labelled objects}
+
+Now the $n$ parts of an object carry the labels $1, \dots, n$, each once: vertices of a graph, elements of a permutation, people in a room. Take a pair of labelled objects, one of size $i$ and one of size $j$, with $n = i + j$. The labels must be shared out: we choose which $i$ of the $n$ labels go to the first object, and the relative order inside each group tells us how to relabel. So the number of pairs is
+\[ c_n = \sum_{i+j=n} \binom{n}{i} a_i b_j . \]
+Write $\binom ni = \frac{n!}{i!\,j!}$ and divide by $n!$:
+\[ \frac{c_n}{n!} = \sum_{i+j=n} \frac{a_i}{i!} \cdot \frac{b_j}{j!} . \]
+That is a plain convolution of the numbers $a_i/i!$ and $b_j/j!$. So for labelled objects we use the \emph{exponential generating function}, or EGF:
+\[ \hat A(x) = \sum_{n\ge0} a_n \frac{x^n}{n!} . \]
+Both rules hold again: either-or is a sum, and a pair with the labels shared out is a product. At the end, multiply the coefficient of $x^n$ by $n!$.
+
+\begin{center}\small\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}lll@{}}\toprule
+Class & Number for size $n$ & EGF\\\midrule
+a set of $n$ labels & $1$ & $e^x$\\
+a nonempty set & $1$ for $n \ge 1$, else $0$ & $e^x - 1$\\
+an ordering of the labels & $n!$ & $\frac1{1-x}$\\
+a cyclic ordering & $(n-1)!$ for $n \ge 1$ & $\ln\frac1{1-x}$\\\bottomrule
+\end{tabular}
+\end{center}
+The last row uses $(n-1)!/n! = 1/n$.
+
+For example, colour $n$ people red or blue so that at least one is red. The red set is nonempty and the blue set is arbitrary: $(e^x - 1)e^x = e^{2x} - e^x$. The coefficient times $n!$ is $2^n - 1$.
+
+\subsection{Sets of structures: the exponential formula}
+
+Let $\mathcal A$ be a class of labelled structures with $a_0 = 0$. We share out $n$ labels among some number of structures, in no particular order. A list of $k$ structures has EGF $\hat A^k$. Every unordered collection of $k$ structures comes from exactly $k!$ lists, because the structures have different labels and so no two of them are equal. The EGF of collections of $k$ is $\hat A^k/k!$. Summing over $k$ gives
+\[ 1 + \hat A + \frac{\hat A^2}{2!} + \frac{\hat A^3}{3!} + \cdots = e^{\hat A} . \]
+
+\begin{idea}[The exponential formula]
+If $\hat A(x)$ is the EGF of the connected pieces, then $e^{\hat A(x)}$ is the EGF of all objects made of such pieces. Read backwards: the logarithm of the EGF of everything is the EGF of the connected ones.
+\end{idea}
+
+A first test: a permutation is a set of cycles, and indeed $e^{\ln\frac{1}{1-x}} = \frac1{1-x}$. From there small changes are easy:
+\begin{itemize}
+\item \textbf{Set partitions.} Pieces are nonempty sets, so the EGF is $e^{e^x - 1}$. The numbers $1, 1, 2, 5, 15, \dots$ are the Bell numbers.
+\item \textbf{Pairings with singles allowed.} Pieces have $1$ or $2$ elements: $e^{x + x^2/2}$. The numbers are $1, 1, 2, 4, 10, \dots$
+\item \textbf{Permutations without fixed points.} Remove the cycles of length $1$: $e^{\ln\frac1{1-x} - x} = \frac{e^{-x}}{1-x}$.
+\item \textbf{Connected graphs.} There are $2^{n(n-1)/2}$ graphs on $n$ labelled vertices, one choice for each pair. Let $\hat G$ be their EGF. The EGF of the connected ones is $\ln \hat G$.
+\end{itemize}
+
+\begin{example}
+Count connected labelled graphs up to $3$ vertices. The numbers of all graphs are $1, 1, 2, 8$, so $\hat G = 1 + x + x^2 + \frac43x^3 + \cdots$. With $z = \hat G - 1$ and $\ln(1 + z) = z - \frac{z^2}{2} + \frac{z^3}3 - \cdots$,
+\begin{align*}
+z^2 &= x^2 + 2x^3 + \cdots, \qquad z^3 = x^3 + \cdots,\\
+\ln \hat G &= x + \bigl(1 - \tfrac12\bigr)x^2 + \bigl(\tfrac43 - 1 + \tfrac13\bigr)x^3 + \cdots = x + \tfrac12x^2 + \tfrac23x^3 + \cdots .
+\end{align*}
+Multiplying by $n!$ gives $1, 1, 4$. With three vertices these are the triangle and the three paths. The other $4$ of the $8$ graphs are the empty graph and the three with a single edge.
+\end{example}
+
+\cppfile{generating-functions/labelled.hpp}{Two uses of the exponential formula}
+
+\subsection{Labelled trees}
+
+A rooted labelled tree is a root with a set of rooted labelled trees below it. So its EGF satisfies $\hat T = x\,e^{\hat T}$. This has the shape for Lagrange inversion with $\varphi(u) = e^u$:
+\[ [x^n]\,\hat T = \frac1n[u^{n-1}]\,e^{nu} = \frac1n \cdot \frac{n^{n-1}}{(n-1)!} = \frac{n^{n-1}}{n!} . \]
+Multiplying by $n!$, there are $n^{n-1}$ rooted labelled trees. Each unrooted tree can be rooted at any of its $n$ vertices, so there are $n^{n-2}$ labelled trees. This is Cayley's formula, proved in a different way in \chref{matrix-tree}. If $\hat U = \sum_{n \ge 1} n^{n-2}x^n/n!$ is the EGF of unrooted trees, then forests have the EGF $e^{\hat U}$.
+
+\section{Working with them in a contest}
+
+First decide between the two kinds. If the parts of an object are identical (coins, tile lengths, unlabelled vertices), use an OGF. If they carry distinct names, or if you catch yourself multiplying by $\binom ni$ to share something out, use an EGF. In a problem with both, such as labelled vertices and a cost, use one variable of each kind.
+
+Then describe how one object is built, translate it with the rules, and simplify. Before writing any code, expand the first three or four coefficients by hand and compare them with a brute force. A mistake in the translation shows up at once.
+
+Finally, choose the cheapest way to get the coefficients. A closed form with binomials needs only factorials. A quotient of small polynomials is a linear recurrence. An equation with a derivative often gives an $O(n)$ or $O(n^2)$ recurrence. The full tools of \chref{polynomial-operations} are the last resort, though a reliable one.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Forgetting $n!$ at the end.} An EGF coefficient is $a_n/n!$, not $a_n$.
+\item \textbf{Using $e^{A}$ for unlabelled objects.} Two equal unlabelled trees can both hang below one root, and then dividing by $k!$ is wrong. Unlabelled multisets need the product $\prod (1 - x^s)^{-c_s}$.
+\item \textbf{Pieces of size zero.} $1/(1 - A)$ and $e^A$ need $a_0 = 0$. A nonzero constant term means infinitely many objects of the same size.
+\item \textbf{Dividing by $x$ or by a series with constant term $0$.} Cancel the common powers of $x$ first, and compute as many extra coefficients as you will lose.
+\item \textbf{Division by $n!$ modulo a small prime.} EGFs need $n$ to be smaller than the modulus.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Devu and Flowers}{https://codeforces.com/problemset/problem/451/E}{2300}
+\prob{Codeforces}{The Three Little Pigs}{https://codeforces.com/problemset/problem/1548/C}{2500}
+\prob{Codeforces}{Timber}{https://codeforces.com/problemset/problem/1821/F}{2600}
+\prob{Library Checker}{Stirling Number of the First Kind}{https://judge.yosupo.jp/problem/stirling_number_of_the_first_kind}{Hard}
+\prob{Library Checker}{Stirling Number of the Second Kind}{https://judge.yosupo.jp/problem/stirling_number_of_the_second_kind}{Hard}
+\prob{AtCoder}{Card Deck Score}{https://atcoder.jp/contests/abc241/tasks/abc241_h}{Hard}
+\prob{Codeforces}{Lust}{https://codeforces.com/problemset/problem/891/E}{3000}
+\prob{AtCoder}{Colorfulness}{https://atcoder.jp/contests/abc260/tasks/abc260_h}{Very hard}
+\prob{AtCoder}{Beautiful Binary Tree}{https://atcoder.jp/contests/abc222/tasks/abc222_h}{Very hard}
+\prob{AtCoder}{Bullion}{https://atcoder.jp/contests/abc230/tasks/abc230_h}{Very hard}
+\end{problems}
