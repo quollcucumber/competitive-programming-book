@@ -1,0 +1,296 @@
+\chapter{Sweep Line Algorithms in Geometry}\label{ch:sweep-line-geometry}
+\chapterinfo{4}{\chref{geometry-primitives}, \chref{coordinate-compression}, \chref{segment-tree}, \chref{bst-order-statistics}}{$O(n\log n)$ for everything in this chapter}
+
+Imagine a vertical line that moves over the plane from left to right. At each moment we only care about the objects it touches now, or has just passed. A question about $n$ objects in two dimensions becomes a question about a one-dimensional set that changes over time. The line is called the \emph{sweep line}, and the set is its \emph{status}.
+
+In a program the line does not move smoothly. The status changes only at certain $x$-coordinates, for instance where a segment starts or ends. These are the \emph{events}. We sort them and jump from one to the next. \chref{coordinate-compression} does this for intervals on a line. In this chapter the status is a balanced search tree or a segment tree, and the main work is to show that looking at a few neighbours in the status is enough.
+
+Coordinates are integers of absolute value at most $10^9$ unless stated otherwise. \code{P}, \code{cross} and \code{segmentsMeet} come from \chref{geometry-primitives}.
+
+\section{The closest pair of points}
+
+Given $n \ge 2$ points, find the smallest distance between two of them. All pairs take $O(n^2)$, which is $2\cdot10^{10}$ pairs for $n = 200\,000$.
+
+Go through the points from left to right. Let $d$ be the smallest distance found among the points we have passed. A new point $p$ is only interesting if some earlier point is closer to it than $d$. Such a point has an $x$-coordinate larger than $p_x - d$. So we keep only the earlier points with $p_x - x < d$. They form a vertical \emph{strip} of width $d$ to the left of $p$.
+
+This is not enough yet. If all points have the same $x$, the strip contains all of them. But the interesting points also have a $y$-coordinate between $p_y - d$ and $p_y + d$. If the strip is stored in a \code{set} sorted by $y$, we find the first one in $O(\log n)$ and walk upwards from there.
+
+\begin{idea}
+The part of the strip with $y$ between $p_y - d$ and $p_y + d$ is a box of width $d$ and height $2d$. It can only contain a few points, because any two earlier points are at least $d$ apart. If the box were crowded, we would have found a smaller $d$ already.
+\end{idea}
+
+How many is a few? Cut the box into $8$ squares with side $\frac d2$. Two points in the same small square have distance at most its diagonal, $\frac{d}{\sqrt2} < d$. So each square contains at most one point, and the box contains at most $8$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.95]
+\fill[soft!60] (0,-2.6) rectangle (2,2.6);
+\fill[mint] (0,-2) rectangle (2,2);
+\draw[leaf,thick] (0,-2) rectangle (2,2);\draw[leaf!60] (1,-2)--(1,2) (0,-1)--(2,-1) (0,0)--(2,0) (0,1)--(2,1);
+\draw[accent,thick] (2,-2.6)--(2,2.6);
+\fill[accent] (2,0) circle (2.5pt) node[right]{$p$};
+\foreach \x/\y in {0.2/1.7,0.35/-0.4,1.7/-1.7,-0.7/1.1,-1.6/-0.8,-1.1/2.2,1.2/2.4} \fill[ink] (\x,\y) circle (2pt);
+\draw[<->] (0,-2.8)--(2,-2.8) node[midway,below,font=\small]{$d$};
+\draw[<->] (2.6,0.1)--(2.6,2) node[midway,right,font=\small]{$d$};
+\draw[<->] (2.6,-2)--(2.6,-0.1) node[midway,right,font=\small]{$d$};
+\node[font=\small,anchor=west,text width=6.2cm] at (4,0.3){The strip is blue, the box green. Only points in the box are compared with $p$. The point above the box is in the strip, but too high.};
+\end{tikzpicture}
+\end{center}
+
+\begin{example}[Worked example: six points]
+The points are $(0,0),(1,5),(3,2),(4,6),(5,3),(7,1)$. We work with squared distances. The start value is that of the first two points, $1 + 25 = 26$.
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+$p$ & removed from the strip & squared distances & $d^2$ afterwards\\\midrule
+$(3,2)$ & nothing & $13$ to $(0,0)$, $13$ to $(1,5)$ & 13\\
+$(4,6)$ & $(0,0)$, since $4^2 \ge 13$ & $10$ to $(1,5)$; $(3,2)$ is too low & 10\\
+$(5,3)$ & $(1,5)$, since $4^2 \ge 10$ & $5$ to $(3,2)$, $10$ to $(4,6)$ & 5\\
+$(7,1)$ & $(3,2)$ and $(4,6)$, since $3^2 \ge 5$ & $8$ to $(5,3)$ & 5\\\bottomrule
+\end{tabular}
+\end{center}
+The closest pair is $(3,2)$ and $(5,3)$, at distance $\sqrt5$.
+\end{example}
+
+The points leave the strip in the order in which they entered it, so one index \code{oldest} is enough to find the next one to remove. Each point enters and leaves once and is compared with at most a constant number of others. The total is $O(n\log n)$.
+
+\cppfile{sweep-line-geometry/closest_pair.hpp}{Closest pair of points}
+
+The code keeps the squared distance \code{best} exact. For the search in $y$ it needs $d$ itself and rounds up, to the next integer or slightly beyond. The box becomes a little higher, but the points in it are still at least $d \ge 1$ apart, so their number is still bounded by a constant. If two points are equal, \code{best} becomes $0$, and from then on everything with a smaller position in the sorted order is removed. \chref{divide-and-conquer} has a different solution of the same problem.
+
+\section{Do any two segments meet?}
+
+Given $n$ segments, we want to know if any two of them share a point. Again there are about $n^2/2$ pairs to test. The status is now the set of segments that touch the sweep line, sorted from bottom to top. A segment enters at its left end and leaves at its right end.
+
+Suppose no two segments meet. Then the order in the status never changes, except that segments enter and leave: to swap places, two segments would have to cross. In the other direction, if two segments do meet, then just before the meeting point they are next to each other in the status, or something else already met there.
+
+\begin{idea}
+Only test pairs that become neighbours in the status:
+\begin{itemize}
+\item when a segment enters, test it against the one directly above and the one directly below;
+\item when a segment leaves, test the two segments that were on either side of it.
+\end{itemize}
+Stop as soon as a test succeeds.
+\end{idea}
+
+At most two tests at each start and one at each end makes at most $3n$ tests, instead of $n^2/2$.
+
+\begin{example}[Worked example: four segments]
+\begin{center}
+\begin{tikzpicture}[scale=0.72]
+\draw[black!10] (0,0) grid (10,8);
+\draw[dashed,accent] (4,0)--(4,8.3) node[above,font=\small]{$x = 4$};
+\draw[very thick,ink] (0,1)--(10,6);\node[ink,right,font=\small] at (10,6){$A$};
+\draw[very thick,leaf] (1,3)--(4,4);\node[leaf,left,font=\small] at (1,3){$B$};
+\draw[very thick,accent] (2,6)--(10,3);\node[accent,right,font=\small] at (10,3){$C$};
+\draw[very thick,black!60] (3,8)--(8,7);\node[right,font=\small,black!60] at (8,7){$D$};
+\foreach \x/\y in {0/1,10/6,1/3,4/4,2/6,10/3,3/8,8/7} \fill (\x,\y) circle (2.2pt);
+\end{tikzpicture}
+
+\medskip\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+$x$ & Event & Status, bottom to top & Tests\\\midrule
+0 & $A$ enters & $A$ & none\\
+1 & $B$ enters & $A, B$ & $A$ with $B$: no\\
+2 & $C$ enters & $A, B, C$ & $B$ with $C$: no\\
+3 & $D$ enters & $A, B, C, D$ & $C$ with $D$: no\\
+4 & $B$ leaves & $A, C, D$ & $A$ with $C$: \textbf{yes}\\\bottomrule
+\end{tabular}
+\end{center}
+$A$ and $C$ meet at $x \approx 6.57$. They were found at $x = 4$, when the segment between them went away. The sweep never got to the meeting point.
+\end{example}
+
+\subsection{Comparing two segments}
+
+The status is a \code{set} with our own comparison \code{Below}. Computing the heights at the current $x$ would need fractions. There is a way with cross products only. Suppose segments $a$ and $b$ both touch the sweep line, and $a$ starts further left. Then the left end of $b$ lies in the $x$-range of $a$. If it is to the left of the line of $a$, seen in the direction of increasing $x$, then $b$ is above $a$. If it is to the right, $b$ is below. If both start at the same $x$, the lower starting point is below.
+
+If the result is ``neither is below the other'', then the left end of one segment lies on the other. So they meet, and the \code{set} reports this by refusing to insert the new segment.
+
+The comparison does not use the current $x$ at all. As long as no two segments meet, the answer for a pair stays the same while both are in the status.
+
+\subsection{Why it finds a meeting pair}
+
+Vertical segments are allowed, and several segments may meet in one point. The proof has to cope with both. At equal $x$, the program handles all starts before all ends.
+
+\begin{claim}
+If at least two segments share a point, the algorithm reports a pair that does.
+\end{claim}
+\begin{proof}
+Every reported pair has been tested, or is a tie in the comparison, so it really meets. We must show that some pair is reported. Let $X$ be the smallest $x$-coordinate of a point shared by two segments. Suppose that nothing was reported before the events at $X$. Until then no two segments have met, so the order in the status was correct.
+
+\emph{Case 1: two segments that started before $X$ share a point $(X, y)$.} Consider all segments through this point that started before $X$. Just to the left of $X$, take two of them, $a$ and $b$, with no other such segment between them. If any segment $c$ were between $a$ and $b$ there, it would be squeezed: it either ends before $X$ or passes through $(X, y)$ too. The second is excluded by the choice of $a$ and $b$. In the first case it has left the status before $X$. So after the last event before $X$, $a$ and $b$ are neighbours in the status. They became neighbours at some event, by one of them entering or by a segment between them leaving. At that event they were tested, and the test succeeded. This contradicts the assumption that nothing was reported.
+
+\emph{Case 2: there are no such two segments.} Then all segments that started before $X$ and are still in the status meet the line $x = X$ in different points, and their order is still correct. Now the segments that start at $X$ enter one after another. On the line $x = X$ each of them is a point, or an interval if it is vertical. By the choice of $X$, two segments meet on this line, and at least one of them starts at $X$. So there is a first segment $s$ that meets one already in the status when it enters. The others in the status are disjoint points and intervals on the line, sorted by height. If $s$ starts on one of them, then either the comparison is a tie, or that one is an interval whose lower end is below, and it is the neighbour directly below $s$. If $s$ is vertical and reaches one above it, it also reaches the nearest one above. In each case the pair is found when $s$ enters.
+\end{proof}
+
+Each event costs $O(\log n)$ for the \code{set}, so the total is $O(n\log n)$. The code stores the iterator of each segment. Removing by iterator needs no comparisons.
+
+\cppfile{sweep-line-geometry/any_intersection.hpp}{Finding two segments that share a point}
+
+This algorithm is due to Shamos and Hoey (1976). It finds one pair, not all of them. If you need all $k$ meeting points, you must continue after a crossing: the crossing becomes an event of its own, where the two segments swap places. This is the Bentley--Ottmann algorithm, with $O((n+k)\log n)$ time. Its events have fractional coordinates, and it is much more delicate to write.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Ends before starts.} If a segment ends at the same $x$ where another starts, they may touch. Handle the starts first, or this pair is lost.
+\item \textbf{Segments that are allowed to touch.} Neighbouring edges of a polygon share a corner. To test if a polygon is simple, you must ignore exactly these contacts, and then the comparison must also order two segments with a common left end.
+\item \textbf{Slopes in \code{double}.} Computing heights with fractions can order two close segments differently at two moments. A \code{set} with such a comparison is broken: it may lose elements or loop.
+\end{itemize}
+\end{pitfall}
+
+\section{Area of a union of rectangles}
+
+Given $n$ rectangles with sides parallel to the axes, find the area that is covered by at least one of them. Rectangles may overlap in complicated ways, so adding and subtracting areas gets out of hand quickly.
+
+Sweep from left to right. Let $L$ be the total length of the parts of the sweep line that are inside at least one rectangle. $L$ changes only where a rectangle begins or ends. Between two neighbouring events at $x$ and $x'$ it is constant, so this piece contributes $L\cdot(x' - x)$ to the area.
+
+A rectangle from $(x_1, y_1)$ to $(x_2, y_2)$ gives two events: at $x_1$ the interval $[y_1, y_2]$ is added to the line, and at $x_2$ it is removed. We need a structure for a multiset of intervals that can tell the length of their union.
+
+\begin{example}[Worked example: three rectangles]
+\begin{center}
+\begin{minipage}{0.42\linewidth}\centering
+\begin{tikzpicture}[scale=0.62]
+\draw[black!12] (0,0) grid (8,7);
+\fill[soft] (1,1) rectangle (5,4) (3,2) rectangle (7,6) (4,0) rectangle (6,3);
+\draw[thick,ink] (1,1) rectangle (5,4);\draw[thick,leaf] (3,2) rectangle (7,6);\draw[thick,accent] (4,0) rectangle (6,3);
+\foreach \x in {1,3,4,5,6,7} \draw[dashed,black!45] (\x,-0.2)--(\x,6.6);
+\foreach \x in {1,3,4,5,6,7} \node[below,font=\scriptsize] at (\x,-0.2){\x};
+\foreach \y in {0,1,2,3,4,6} \node[left,font=\scriptsize] at (0,\y){\y};
+\end{tikzpicture}
+\end{minipage}\begin{minipage}{0.56\linewidth}\small
+\begin{tabular}{@{}cllc@{}}
+\toprule
+$x$ & Event & Covered $y$ after it & $L$\\\midrule
+1 & add $[1,4]$ & $[1,4]$ & 3\\
+3 & add $[2,6]$ & $[1,6]$ & 5\\
+4 & add $[0,3]$ & $[0,6]$ & 6\\
+5 & remove $[1,4]$ & $[0,6]$ & 6\\
+6 & remove $[0,3]$ & $[2,6]$ & 4\\
+7 & remove $[2,6]$ & nothing & 0\\\bottomrule
+\end{tabular}
+
+\medskip
+The area is $3\cdot2 + 5\cdot1 + 6\cdot1 + 6\cdot1 + 4\cdot1 = 27$.
+\end{minipage}
+\end{center}
+\end{example}
+
+\subsection{A segment tree that only remembers full nodes}
+
+Collect all different $y$-coordinates of the rectangles in sorted order as $y_0 < y_1 < \dots < y_k$. Leaf $i$ of a segment tree stands for the interval $[y_i, y_{i+1}]$, so there are $k \le 2n - 1$ leaves. All added intervals consist of whole leaves.
+
+We need range additions of $+1$ and $-1$, and then the total length of the leaves with a count above $0$. A general lazy segment tree can do it, by keeping the smallest count in each node and the length on which it occurs. But two special features make something simpler possible: we only ever ask about the whole line, and we only remove intervals that were added before.
+
+\begin{idea}
+As in any segment tree, an interval splits into $O(\log n)$ nodes. Store in each of these nodes a number \code{full}: how many intervals have been placed exactly there. Never pass it down to the children. When an interval is removed, it splits into the same nodes again, so subtracting $1$ in each of them undoes the addition exactly.
+\end{idea}
+
+Let \code{covered} of a node be the covered length inside its interval, counting only what is stored in the node itself and in the nodes below it. There are three cases:
+\begin{itemize}
+\item if \code{full} is positive, the whole interval is covered;
+\item otherwise, if the node is a leaf, the value is $0$;
+\item otherwise it is the sum of the values of the two children.
+\end{itemize}
+At the root nothing is left out, so \code{covered} of the root is $L$.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,nd/.style={draw=ink!60,rounded corners=2pt,align=center,minimum height=0.9cm,inner xsep=5pt,fill=white},ful/.style={nd,fill=mint,draw=leaf,thick}]
+\node[nd] (r) at (0,0){$[0,6]$\\ covered 5};
+\node[nd] (a) at (-3.4,-1.6){$[0,2]$\\ covered 1};
+\node[ful] (b) at (3.4,-1.6){$[2,6]$\\ full 1, covered 4};
+\node[nd] (c) at (-5,-3.2){$[0,1]$\\ covered 0};
+\node[ful] (d) at (-2,-3.2){$[1,2]$\\ full 1, covered 1};
+\node[ful] (e) at (1.6,-3.2){$[2,3]$\\ full 1, covered 1};
+\node[nd] (f) at (5.4,-3.2){$[3,6]$\\ covered 1};
+\node[ful] (g) at (3.7,-4.8){$[3,4]$\\ full 1, covered 1};
+\node[nd] (h) at (7,-4.8){$[4,6]$\\ covered 0};
+\draw[ink!60] (r)--(a) (r)--(b) (a)--(c) (a)--(d) (b)--(e) (b)--(f) (f)--(g) (f)--(h);
+\end{tikzpicture}
+\end{center}
+
+This is the tree of the example between $x = 3$ and $x = 4$. The interval $[1,4]$ is stored in the nodes $[1,2]$, $[2,3]$ and $[3,4]$, and $[2,6]$ is stored in one node. The node $[3,6]$ reports only $1$, although its whole interval is covered. That is fine, because its parent $[2,6]$ is full and does not ask its children. When $[2,6]$ is removed later, the values below are still correct and are used at once.
+
+On the way back from a recursive update, each visited node computes \code{covered} again. That is $O(\log n)$ nodes per event and $O(n\log n)$ in total.
+
+\cppfile{sweep-line-geometry/union_area.hpp}{Area of a union of rectangles}
+
+Events with the same $x$ may come in any order, because the piece between them has width $0$. The \code{covered} array needs one entry per node, so memory is $O(n)$. If the bounding box of all rectangles has an area above $9\cdot10^{18}$, the result may not fit in \code{long long}.
+
+\begin{pitfall}[Watch out: leaves are gaps]
+With $k + 1$ coordinates there are $k$ leaves, and a node covers leaves $l$ to $r - 1$, which is the interval from $y_l$ to $y_r$. If you use one leaf per coordinate instead, the gap between the last leaf of one child and the first leaf of the other belongs to neither, and its length is lost.
+\end{pitfall}
+
+\section{Turning instead of moving: angular sweeps}
+
+Sometimes the natural sweep line does not move sideways. It is a ray that starts at a fixed point $o$, called the \emph{pivot}, and turns counterclockwise. The events are the other points, sorted by the angle at which the ray hits them.
+
+\subsection{Sorting by angle without angles}
+
+The function \code{atan2(y, x)} gives an angle in \code{double}. Two different directions can round to the same value, for example $(10^9, 10^9 - 1)$ and $(10^9 - 1, 10^9 - 2)$. Their angles differ by about $5\cdot10^{-19}$. The cross product compares them exactly.
+
+The cross product $a\times b$ is positive if $b$ is less than $180^\circ$ counterclockwise from $a$. On its own this is not an order: go around a circle in steps of $120^\circ$, and each direction comes ``before'' the next. So we first split the circle into two halves, angles in $[0^\circ, 180^\circ)$ and angles in $[180^\circ, 360^\circ)$. Different halves are easy to compare. Within one half, all differences are below $180^\circ$ and the cross product is right.
+
+\cppfile{sweep-line-geometry/angular_sort.hpp}{Exact comparison by angle}
+
+Vectors of the same direction but different length count as equal. If their order matters, compare the lengths as well. The zero vector has no direction and must be taken out before sorting.
+
+\subsection{Example: the best half-plane}
+
+There are $n$ points and a pivot $o$. We may choose any straight line through $o$. How many of the points can be on one side of it, if points on the line count too?
+
+There are infinitely many lines, but we can turn a line without losing anything. Describe a half-plane by the ray from $o$ where it starts, so that it contains all directions from the start angle up to $180^\circ$ further. Suppose no point lies on the start ray. Turn the half-plane counterclockwise until one does. During this turn no point left, because points can only leave through the start ray. Others may have entered at the far end. So it is enough to try start rays that go through a point.
+
+Let $v_0, \dots, v_{n-1}$ be the vectors from $o$ to the points, sorted by angle. For each $i$ we count the vectors from $v_i$ up to $180^\circ$ further. They are consecutive in the circular order: $v_i, v_{i+1}, \dots, v_{j-1}$ for some $j$, with indices taken modulo $n$. If $i$ increases, $j$ does not decrease. So this is a sliding window on a circle, with $j$ going up to at most $2n$.
+
+\begin{example}[Worked example: five points around the pivot]
+\begin{center}
+\begin{minipage}{0.4\linewidth}\centering
+\begin{tikzpicture}[scale=0.62,>=Stealth]
+\fill[mint] (0,0) -- ++(18.43:3.6) arc (18.43:198.43:3.6) -- cycle;
+\draw[thick,leaf] (198.43:3.8)--(18.43:3.8);
+\foreach \x/\y/\n/\p in {3/1/v_0/below right,1/2/v_1/above right,-2/2/v_2/above left,-3/-1/v_3/below left,1/-3/v_4/right}{
+\draw[->,ink,thick] (0,0)--(\x,\y);\node[\p,font=\small] at (\x,\y){$\n$};}
+\fill (0,0) circle (3pt);\node[below left,font=\small] at (0.1,-0.1){$o$};
+\end{tikzpicture}
+\end{minipage}\begin{minipage}{0.57\linewidth}\small
+The vectors are $v_0 = (3,1)$, $v_1 = (1,2)$, $v_2 = (-2,2)$, $v_3 = (-3,-1)$, $v_4 = (1,-3)$.
+
+\medskip
+\begin{tabular}{@{}cll@{}}
+\toprule
+$i$ & $v_i \times v_{i+1},\ v_i\times v_{i+2},\ \dots$ & window\\\midrule
+0 & $5,\ 8,\ 0,\ -10$ & $v_0,v_1,v_2,v_3$\\
+1 & $6,\ 5,\ -5$ & $v_1,v_2,v_3$\\
+2 & $8,\ 4,\ -8$ & $v_2,v_3,v_4$\\
+3 & $10,\ 0,\ -5$ & $v_3,v_4,v_0$\\
+4 & $10,\ 5,\ -4$ & $v_4,v_0,v_1$\\\bottomrule
+\end{tabular}
+
+\medskip
+The best half-plane contains 4 points. A cross product of $0$ in the first row means that $v_3$ is exactly opposite to $v_0$, on the line.
+\end{minipage}
+\end{center}
+\end{example}
+
+\cppfile{sweep-line-geometry/half_plane_count.hpp}{Most points on one side of a line through $o$}
+
+If several vectors have the same direction as $v_i$, the window for the first of them contains all of them, and the windows of the others are smaller. The maximum is not affected. If you need the exact window for \emph{every} $i$, treat equal directions as a group.
+
+The sort takes $O(n\log n)$ and the window $O(n)$. If the question is about lines through two of the points, use every point as the pivot once. That is $O(n^2\log n)$ in total, which is fine up to a few thousand points.
+
+The other sweeps of this chapter can be turned as well. To find out which segments are visible from $o$, let the ray turn, and keep the segments it hits in a \code{set}, ordered by distance from $o$. As long as the segments do not cross, this order does not change, for the same reason as before.
+
+\begin{problems}
+\prob{Library Checker}{Sort Points by Argument}{https://judge.yosupo.jp/problem/sort_points_by_argument}{Easy}
+\prob{CSES}{Minimum Euclidean Distance}{https://cses.fi/problemset/task/2194}{Medium}
+\prob{AtCoder}{7}{https://atcoder.jp/contests/abc225/tasks/abc225_e}{Medium}
+\prob{USACO}{Cow Steeplechase II}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=943}{Medium}
+\prob{CSES}{Intersection Points}{https://cses.fi/problemset/task/1740}{Medium}
+\prob{CSES}{Area of Rectangles}{https://cses.fi/problemset/task/1741}{Medium}
+\prob{Kattis}{Closest Pair}{https://open.kattis.com/problems/closestpair2}{Medium}
+\prob{Codeforces}{Nearest vectors}{https://codeforces.com/problemset/problem/598/C}{2300}
+\prob{Codeforces}{Vika and Segments}{https://codeforces.com/problemset/problem/610/D}{2300}
+\prob{Codeforces}{Divide Square}{https://codeforces.com/problemset/problem/1401/E}{2400}
+\prob{Codeforces}{New Year and Castle Construction}{https://codeforces.com/problemset/problem/1284/E}{2500}
+\prob{Codeforces}{Large Triangle}{https://codeforces.com/problemset/problem/1019/D}{2700}
+\end{problems}

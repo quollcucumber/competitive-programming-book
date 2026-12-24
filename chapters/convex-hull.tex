@@ -1,0 +1,254 @@
+\chapter{Convex Hulls}\label{ch:convex-hull}
+\chapterinfo{3}{\chref{geometry-primitives}, \chref{sorting}, \chref{binary-search}}{$O(n\log n)$ to build; $O(\log n)$ for a tangent or an extreme vertex; $O(\log n)$ amortised per inserted point}
+
+Hammer $n$ nails into a board and stretch a rubber band around all of them. When you let go, the band snaps tight and forms a polygon whose corners are some of the nails. The region inside the band, with its boundary, is the \emph{convex hull} of the nails.
+
+A set in the plane is \emph{convex} if, for any two of its points, the whole segment between them is in the set. The convex hull of a set of points is the smallest convex set that contains them all. Many questions about a cloud of points depend only on its hull: which two points are furthest apart, which point is furthest in a given direction, whether a line misses the whole cloud. The hull often has far fewer points, and they come in an order that allows fast searching.
+
+The type \code{P} and the function \code{cross} come from \chref{geometry-primitives}. Recall that \code{cross(a, b, c)} is positive if the walk $a \to b \to c$ turns left, negative if it turns right, and $0$ if the three points are on one line.
+
+\section{What a hull edge looks like}
+
+We list the corners of the hull counterclockwise. Then the inside is on the left of every edge. So for two different points $a$ and $b$ of the input, the segment from $a$ to $b$ lies along the hull, in counterclockwise direction, exactly when no input point is strictly to the right of the line from $a$ to $b$.
+
+This gives a first algorithm: try all pairs $(a,b)$ and test all other points. It takes $O(n^3)$ time. We can do better by finding the edges in order, so that each edge tells us where to look for the next.
+
+\section{The monotone chain algorithm}
+
+Sort the points by $x$, and points with the same $x$ by $y$. The first point $s$ and the last point $e$ in this order are corners of the hull. They split the boundary into two chains: the \emph{lower chain} from $s$ to $e$ along the bottom, and the \emph{upper chain} from $e$ back to $s$ along the top. Both are traversed counterclockwise. On each of them $x$ moves in only one direction, which is where the name of the algorithm comes from. It was published by Andrew in 1979.
+
+We build the lower chain for the first point only, then for the first two points, and so on. Suppose we have the lower chain of the points so far and a new point $p$ arrives at the right. The point $p$ is the last one in the order, so it must be on the new chain. The question is which old corners have to go.
+
+\begin{idea}
+Let $m$ be the last corner of the chain and $l$ the corner before it. If the walk $l \to m \to p$ does not turn left, then $m$ lies on or above the segment $lp$. The straight step from $l$ to $p$ passes below $m$, so $m$ is not a corner of the lower chain. Remove it and test again with the new last corner. If the walk does turn left, stop and append $p$.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.57,pt/.style={circle,fill=ink,inner sep=1.5pt}]
+\foreach \dx/\cap in {0/{$p$ arrives. The turn at $m$ is to the right.},9.3/{$m$ is gone. The turn at $l$ is to the left: stop.}}{
+\begin{scope}[xshift=\dx cm]
+\coordinate (a) at (0,3);\coordinate (l) at (1.7,0.8);\coordinate (m) at (4.2,1.5);\coordinate (p) at (6.6,0.7);
+\foreach \q in {(0.9,3.3),(2.3,2.6),(3.4,3.6),(4.1,2.9)} \fill[black!35] \q circle (2pt);
+\node[anchor=north,font=\small,align=center,text width=5cm] at (3.3,-0.3) {\cap};
+\end{scope}}
+\draw[thick,ink] (0,3)--(1.7,0.8)--(4.2,1.5);\draw[thick,dashed,accent] (4.2,1.5)--(6.6,0.7);
+\foreach \x/\y in {0/3,1.7/0.8,4.2/1.5} \node[pt] at (\x,\y){};
+\node[pt,fill=accent] at (6.6,0.7){};
+\node[below left,font=\small] at (1.7,0.8){$l$};\node[below,font=\small] at (4.2,1.4){$m$};\node[right,font=\small] at (6.7,0.7){$p$};
+\begin{scope}[xshift=9.3cm]
+\draw[thick,ink] (0,3)--(1.7,0.8)--(6.6,0.7);
+\foreach \x/\y in {0/3,1.7/0.8} \node[pt] at (\x,\y){};
+\node[circle,draw=black!50,inner sep=1.5pt] at (4.2,1.5){};
+\node[pt,fill=accent] at (6.6,0.7){};
+\node[below left,font=\small] at (1.7,0.8){$l$};\node[above right,font=\small,black!55] at (4.2,1.5){$m$};\node[right,font=\small] at (6.7,0.7){$p$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The chain is used like a stack: we only add and remove at its end.
+
+\begin{example}[Worked example: the lower chain]
+Take the seven points $(0,1),(1,3),(2,0),(3,2),(4,4),(5,1),(6,3)$, already sorted. ``Turn'' is the value of \code{cross} for the last two corners of the chain and the new point.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+New point & Turns tested & Chain afterwards\\\midrule
+$(0,1)$ & none & $(0,1)$\\
+$(1,3)$ & none & $(0,1),(1,3)$\\
+$(2,0)$ & at $(1,3)$: $-5$, remove & $(0,1),(2,0)$\\
+$(3,2)$ & at $(2,0)$: $5$, keep & $(0,1),(2,0),(3,2)$\\
+$(4,4)$ & at $(3,2)$: $0$, remove; at $(2,0)$: $10$, keep & $(0,1),(2,0),(4,4)$\\
+$(5,1)$ & at $(4,4)$: $-10$, remove; at $(2,0)$: $5$, keep & $(0,1),(2,0),(5,1)$\\
+$(6,3)$ & at $(5,1)$: $5$, keep & $(0,1),(2,0),(5,1),(6,3)$\\\bottomrule
+\end{tabular}
+
+\medskip
+\begin{tikzpicture}[scale=0.6]
+\draw[black!12] (0,0) grid (6,4);
+\fill[soft,opacity=0.6] (0,1)--(2,0)--(5,1)--(6,3)--(4,4)--(1,3)--cycle;
+\draw[very thick,ink] (0,1)--(2,0)--(5,1)--(6,3);
+\draw[very thick,accent] (6,3)--(4,4)--(1,3)--(0,1);
+\foreach \x/\y in {0/1,1/3,2/0,3/2,4/4,5/1,6/3} \fill (\x,\y) circle (3pt);
+\node[ink,font=\small,anchor=west] at (6.5,1.2){lower chain, left to right};
+\node[accent,font=\small,anchor=west] at (6.5,3.6){upper chain, right to left};
+\end{tikzpicture}
+\end{center}
+
+The same loop over the reversed list gives the upper chain $(6,3),(4,4),(1,3),(0,1)$.
+\end{example}
+
+There is no separate rule for the upper chain. If we turn the board by $180^\circ$, the upper chain becomes a lower chain and the sorted order is reversed. Turning does not change left turns into right turns. So we run the same loop over the reversed list.
+
+\subsection{Why it is correct}
+
+\begin{claim}
+After the points $p_1, \dots, p_k$ (in sorted order) have been processed, the chain starts at $p_1$, ends at $p_k$, turns left at every corner in between, and none of the $k$ points is below it.
+\end{claim}
+\begin{proof}
+First assume that all $x$-coordinates are different. For $k = 1$ there is nothing to show. Suppose the statement holds for $k-1$, and $p = p_k$ arrives. Appending $p$ to the old chain gives a chain with no point below it, because there are no points with $x$ between $p_{k-1}$ and $p$. What may be wrong is the turn at the last old corner.
+
+Removing $m$ replaces the two steps $l \to m \to p$ by one step $l \to p$. Since the turn at $m$ was not to the left, $m$ is on or above the segment $lp$, and so are the two old steps. The chain moves down or stays in place, so still no point is below it. When the loop stops, the turn at the last corner before $p$ is to the left, or only one corner is left. The turns further back have not changed.
+
+If some $x$-coordinates are equal, imagine turning the board clockwise by a tiny angle. Among points with equal $x$, the higher ones move a little further to the right. That is exactly our sorted order. If the angle is small enough, no strict left or right turn changes. Points on one line stay on one line. So the algorithm makes the same decisions as on a board where all $x$-coordinates are different.
+\end{proof}
+
+A chain that only turns left has increasing slopes. So the line through any one of its edges has the whole chain on or above it, and therefore all the points too. By the description of hull edges above, every edge of the lower chain is a hull edge. The same holds for the upper chain. Together they lead once around the hull.
+
+Sorting takes $O(n\log n)$. In each phase every point is appended once and removed at most once, so the two loops take $O(n)$ together. With coordinates up to $10^9$ in absolute value, all cross products fit in \code{long long}.
+
+\subsection{Points in the middle of an edge}
+
+In the example the turn at $(3,2)$ was $0$, and we removed the point. Most of the time this is what you want: a \emph{strictly convex} polygon, with corners only. The algorithms in the rest of this chapter and in \chref{rotating-calipers} need that.
+
+Some problems ask for all input points on the boundary. Then a turn of $0$ must not remove anything, so we remove only at right turns. One special case appears. If \emph{all} points are on one line, the lower chain contains all of them, and so does the upper chain on the way back. Each middle point would be listed twice. The code checks for this first.
+
+\cppfile{convex-hull/monotone_chain.hpp}{Convex hull in $O(n\log n)$}
+
+The result for $n = 0$ is an empty list, and for one or two different points it is just those points. If all points are on one line, the default version returns the two end points. The phase loop handles this by itself. The \code{pop\_back} at the end of each phase removes the point where the other chain begins, so that $s$ and $e$ are listed once each.
+
+\begin{pitfall}[Watch out for almost straight turns]
+With \code{double} coordinates, the sign of a tiny cross product may be wrong. The hull may then keep a point that is slightly inside, or drop one that is slightly outside. An error of $10^{-9}$ in the area does no harm. A search that relies on strict convexity can fail completely. Keep the input as integers whenever you can. If you cannot, remove $m$ also when the cross product is at most a small tolerance.
+\end{pitfall}
+
+\section{Searching on a hull}
+
+Let $h_0, \dots, h_{n-1}$ be a strictly convex hull in counterclockwise order, where $n$ now counts its corners.
+
+\subsection{The furthest corner in a direction}
+
+Given a direction $d$, which corner is furthest that way? ``How far'' is measured by the dot product $h_i \cdot d$. Checking all corners takes $O(n)$ per question. But the values are far from random. As we walk around the hull, they rise to the largest value and then fall to the smallest, and that is all.
+
+To see why, take a line perpendicular to $d$. All its points have the same dot product with $d$. A line crosses the boundary of a convex polygon in at most two places, unless it contains an edge. If the values rose, fell, and rose again before returning to the start, some line would cross the boundary at least four times. The only equal neighbours can be the two ends of an edge perpendicular to $d$. There are at most two such edges, one at the top of the values and one at the bottom.
+
+On an ordinary array that rises and then falls, we could binary search for the last position where the next value is larger. Here the array is a circle, and position $0$ can be anywhere on it: on the rise or on the fall. So looking at the next value is not enough. We also compare with the start of the current range.
+
+\begin{idea}
+Let $v_i$ be the value at position $i$. Keep a range $(lo, hi]$ that contains a best position, and look at the middle position $m$.
+\begin{itemize}
+\item \textbf{The values go up at $lo$.} The best is still ahead of $lo$. It is at or before $m$ if the values do not go up at $m$, or if $v_m < v_{lo}$. In the second case we have been over the top, down past the height of $lo$, and possibly up again. Otherwise $m$ is on the same rise as $lo$, and the best is after $m$.
+\item \textbf{The values do not go up at $lo$.} We first go down and then climb. The best is at or before $m$ only if the values do not go up at $m$ and $v_m > v_{lo}$: then we have climbed higher than $lo$ and are at the top or past it. Otherwise it is after $m$.
+\end{itemize}
+\end{idea}
+
+``Go up at $i$'' means $v_{i+1} > v_i$, where position $n$ is position $0$ again. Before the search we check whether position $0$ is itself the best: the values do not go up at $0$, and they do go up at $n-1$. After that check, a best position is in $(0, n-1]$ and the search can start.
+
+\begin{example}[Worked example: two directions]
+Take the hull $(0,0),(4,-1),(7,1),(8,4),(5,7),(1,5)$, so $n = 6$.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+position $i$ & 0 & 1 & 2 & 3 & 4 & 5\\\midrule
+$h_i\cdot(1,2)$ & 0 & 2 & 9 & 16 & \textbf{19} & 11\\
+$h_i\cdot(-2,1)$ & 0 & $-9$ & $-13$ & $-12$ & $-3$ & \textbf{3}\\\bottomrule
+\end{tabular}
+\end{center}
+
+\emph{Direction $(1,2)$.} The range starts as $(0,5]$ and the values go up at $0$. At $m = 2$ they go up and $9 \ge 0$, so the best is later: $(2,5]$. At $m = 3$ they go up and $16 \ge 9$: $(3,5]$. At $m = 4$ they go down, so the range becomes $(3,4]$. The answer is position 4.
+
+\emph{Direction $(-2,1)$.} The values go down at $0$. At $m = 2$ they go up, so the best is later: $(2,5]$, and now the values go up at $lo = 2$. At $m = 3$ and $m = 4$ they still go up, which leaves $(4,5]$. The answer is position 5.
+\end{example}
+
+Do equal neighbours break the search? If two neighbours share the best value, then ``goes up'' is false at the first of them, and the first rule keeps it in the range. The second rule needs $v_m > v_{lo}$, which holds at either of them because $lo$ was lower. If two neighbours share the smallest value, ``goes up'' is false at the first and true at the second, so the first one counts as part of the way down.
+
+\subsection{Tangents from a point}
+
+Let $q$ be a point strictly outside the hull. A \emph{tangent} from $q$ is a line through $q$ that touches the hull and has the whole hull on one side. There are two of them. Looking from $q$, one touches the hull at its right end and the other at its left end.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.6]
+\coordinate (q) at (-5,1);
+\coordinate (a) at (0,0);\coordinate (b) at (4,-1);\coordinate (c) at (7,1);\coordinate (d) at (8,4);\coordinate (e) at (5,7);\coordinate (f) at (1,5);
+\fill[soft!70] (a)--(b)--(c)--(d)--(e)--(f)--cycle;
+\draw[ink,thick] (b)--(c)--(d)--(e)--(f);
+\draw[leaf,very thick] (f)--(a)--(b);
+\draw[accent] (q)--($(q)!1.35!(b)$) (q)--($(q)!1.5!(f)$);
+\draw[dashed,black!45] (q)--(8.7,3.6);
+\foreach \v in {a,c,d,e} \fill[ink] (\v) circle (3pt);
+\foreach \v in {b,f} \fill[accent] (\v) circle (4pt);
+\fill (q) circle (3pt) node[left]{$q$};
+\node[font=\small] at (4,-2.3){right tangent point};
+\node[above left,font=\small] at (f){left tangent point};
+\node[leaf,font=\small] at (2.1,1.1){near side};
+\node[ink,font=\small,anchor=west] at (8.2,1.6){far side};
+\end{tikzpicture}
+\end{center}
+
+Compare two corners $h_i$ and $h_j$ by the direction in which $q$ sees them. If $\text{cross}(q, h_i, h_j) > 0$, then $h_j$ is to the left of the ray from $q$ through $h_i$, so $h_i$ is further to the right. The hull is convex and does not contain $q$, so some line through $q$ misses it. All corners are therefore seen within an angle of less than $180^\circ$, and this comparison really puts them in order.
+
+The same argument as before shows that the directions rise once and fall once along the boundary: a line through $q$ meets the boundary in at most two places, unless it contains an edge. In the picture we see the directions turn one way along the far side and back along the near side. So the same search finds both tangent points. Only the comparison changes.
+
+\cppfile{convex-hull/hull_search.hpp}{Extreme vertex and tangent points, $O(\log n)$ each}
+
+If a tangent contains a whole edge, either end of that edge may be returned. If the problem wants the nearer one, compare the result with its two neighbours. For $q$ on the boundary or inside, the comparison is not an order and the result means nothing. Test this first with the $O(\log n)$ point location from \chref{polygons}.
+
+A tangent query answers further questions. The part of the boundary that is visible from $q$ is the near side between the two tangent points. The hull of $h$ and $q$ together consists of the far side and $q$.
+
+\begin{pitfall}[Watch out: searches that ignore flat spots]
+It is tempting to write the search with only the neighbour comparison. It passes tests in which corner $0$ happens to be the lowest one, and fails after a rotation. Test such code on tiny hulls, with every rotation of the list and every small direction. The case $n = 2$, which the code above allows for \code{extremeVertex}, also belongs in the tests.
+\end{pitfall}
+
+\section{Adding points one at a time}
+
+Suppose points arrive one by one, and in between we are asked whether a point is inside the current hull. Building the hull again after every point takes far too long. But one new point changes the hull only locally.
+
+Split the hull into an upper and a lower part again, both from the leftmost to the rightmost point. For the upper part, store the corners in a \code{map} from $x$ to $y$. A map keeps its keys sorted, and it finds the neighbours of any $x$ in $O(\log n)$. The lower part needs no code of its own: reflect all points in the $x$-axis, $(x,y) \to (x,-y)$, and keep an upper hull of the reflected points.
+
+To test whether a point $q$ is \emph{covered}, meaning on or below the upper hull, find the first corner $r$ with $x$-coordinate at least $q_x$. If $r$ has exactly this $x$-coordinate, compare the heights. Otherwise let $l$ be the corner before $r$. The point is covered if it is not to the left of the line from $l$ to $r$. If $r$ or $l$ does not exist, $q$ is outside the range of $x$ and is not covered. A point is in the hull if it is covered in both structures.
+
+To insert $q$:
+\begin{enumerate}
+\item If $q$ is covered, nothing changes.
+\item Otherwise $q$ becomes a corner. If there was a corner with the same $x$, it was lower, and $q$ replaces it.
+\item Look at the two corners just left of $q$. If the nearer one is no longer above the segment between its neighbours, erase it and repeat. Do the same on the right.
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62,pt/.style={circle,fill=ink,inner sep=1.5pt},gone/.style={circle,draw=black!55,fill=white,inner sep=1.5pt}]
+\draw[thick,ink] (0,0)--(1.5,2)--(3.5,3)--(5.5,3.2)--(7.5,2.4)--(9.5,0);
+\draw[dashed,black!50] (4.4,3.09)--(4.4,4.6);
+\foreach \x/\y in {0/0,1.5/2,3.5/3,5.5/3.2,7.5/2.4,9.5/0} \node[pt] at (\x,\y){};
+\node[pt,fill=accent] at (4.4,4.6){};\node[above,font=\small] at (4.4,4.65){$q$};
+\node[font=\small] at (4.75,-0.8){$q$ is not covered};
+\begin{scope}[xshift=12cm]
+\draw[black!30] (1.5,2)--(3.5,3)--(5.5,3.2)--(7.5,2.4);
+\draw[thick,ink] (0,0)--(1.5,2)--(4.4,4.6)--(7.5,2.4)--(9.5,0);
+\foreach \x/\y in {0/0,1.5/2,7.5/2.4,9.5/0} \node[pt] at (\x,\y){};
+\foreach \x/\y in {3.5/3,5.5/3.2} \node[gone] at (\x,\y){};
+\node[pt,fill=accent] at (4.4,4.6){};\node[above,font=\small] at (4.4,4.65){$q$};
+\node[font=\small] at (4.75,-0.8){one corner erased on each side};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{example}[Worked example: one insertion]
+The upper hull has the corners $(0,0),(2,3),(5,4),(8,0)$ and $q = (4,6)$ arrives. The first corner with $x \ge 4$ is $r = (5,4)$, so $l = (2,3)$. We get $\text{cross}(l, r, q) = 3\cdot3 - 1\cdot2 = 7 > 0$: $q$ is above the edge and becomes a corner.
+
+On the left, $\text{cross}((0,0),(2,3),(4,6)) = 2\cdot6 - 3\cdot4 = 0$. The three points are on one line, so $(2,3)$ is erased. Only $(0,0)$ is left on that side. On the right, $\text{cross}((4,6),(5,4),(8,0)) = 1\cdot(-6) - (-2)\cdot4 = 2 > 0$. The walk turns left at $(5,4)$, so this corner is erased too. The new upper hull is $(0,0),(4,6),(8,0)$.
+\end{example}
+
+Why may we stop at the first corner that survives? The slopes of an upper hull decrease from left to right. Take the corners on the left of $q$. If the walk turns right at the nearest one, call it $c$, then slopes decrease at $c$, and at every corner before $c$ nothing has changed. The whole chain turns right everywhere, so it is an upper hull. An erased corner is on or below the segment between two remaining corners, so no covered point is lost.
+
+A single insertion can erase many corners, but each point is inserted at most once and erased at most once. So $n$ insertions take $O(n\log n)$ in total, and a query takes $O(\log n)$.
+
+\cppfile{convex-hull/dynamic_hull.hpp}{A hull that accepts new points}
+
+Deleting points is much harder. When a corner disappears, points that were hidden inside can become corners, and this structure has thrown them away. If you know all queries in advance, try to process them in an order without deletions. Read backwards in time, a deletion is an insertion. If insertions and deletions are mixed, divide the time as in \chref{offline-dynamic-connectivity}. There are fully dynamic structures with $O(\log^2 n)$ per update. They are long, and I do not cover them here.
+
+Also check whether you need the hull of points at all. If the queries ask for the largest value of $ax + b$ over a set of lines, you need the upper hull of \emph{lines}, and \chref{convex-hull-trick} is the shorter way.
+
+\begin{problems}
+\prob{CSES}{Convex Hull}{https://cses.fi/problemset/task/2195}{Easy}
+\prob{Kattis}{Robot Protection}{https://open.kattis.com/problems/robotprotection}{Easy}
+\prob{Library Checker}{Static Convex Hull}{https://judge.yosupo.jp/problem/static_convex_hull}{Easy}
+\prob{Kattis}{Board Wrapping}{https://open.kattis.com/problems/wrapping}{Medium}
+\prob{USACO}{Cow Curling}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=382}{Medium}
+\prob{AtCoder}{Holes}{https://atcoder.jp/contests/agc021/tasks/agc021_b}{Medium}
+\prob{Kattis}{Convex Hull}{https://open.kattis.com/problems/convexhull2}{Medium}
+\prob{Codeforces}{Freelancer's Dreams}{https://codeforces.com/problemset/problem/605/C}{2400}
+\prob{Codeforces}{Tavas and Pashmaks}{https://codeforces.com/problemset/problem/535/E}{2600}
+\prob{AtCoder}{Linear Maximization}{https://atcoder.jp/contests/abc244/tasks/abc244_h}{Hard}
+\prob{Codeforces}{Professor's task}{https://codeforces.com/problemset/problem/70/D}{2700}
+\prob{Library Checker}{Convex Layers}{https://judge.yosupo.jp/problem/convex_layers}{Very hard}
+\end{problems}
