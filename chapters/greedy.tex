@@ -1,0 +1,318 @@
+\chapter{Greedy Algorithms and Exchange Arguments}\label{ch:greedy}
+\chapterinfo{2}{\chref{complexity}, \chref{sorting}; the later sections use a priority queue from \chref{cpp-toolkit}}{Usually $O(n \log n)$, for sorting or for a heap}
+
+A greedy algorithm builds its answer one decision at a time, takes whatever looks best at that moment, and does not go back. The code is often five lines long. The hard part is knowing whether it is right, because a greedy rule that sounds sensible and passes the samples can still be wrong.
+
+Here is one that is wrong. You have coins of value 1, 3 and 4, as many of each as you like, and must pay exactly 6 with as few coins as possible. Taking the largest coin that fits gives $4 + 1 + 1$, three coins. But $3 + 3$ uses two. The first decision, taking the 4, already ruined the answer, and nothing in the algorithm could notice.
+
+So this chapter is mostly about proofs. Two styles of proof cover most greedy problems, and each one also tells you how to \emph{find} the rule. After that we look at greedy algorithms that are allowed to change their minds.
+
+\section{Choosing the most intervals}
+
+There are $n$ activities. Activity $i$ occupies the time from $s_i$ (its start) up to $f_i$ (its finish), where $s_i < f_i$. You can only do one thing at a time, but you may start an activity at the exact moment another one finishes. What is the largest number of activities you can do completely?
+
+Trying every subset costs $2^n$. A greedy algorithm would look at the activities in some order and take each one that does not overlap those already taken. The question is which order. Two natural ones fail:
+
+\begin{center}
+\begin{tikzpicture}[x=0.55cm,y=0.5cm,bar/.style={line width=5pt},lab/.style={font=\small}]
+\draw[bar,accent] (0,0)--(10,0);
+\draw[bar,ink!60] (1,-1)--(3,-1) (4,-1)--(6,-1) (7,-1)--(9,-1);
+\node[lab,align=center] at (5,-2.3){Earliest start first takes the long one:\\1 activity instead of 3};
+\begin{scope}[xshift=7.4cm]
+\draw[bar,ink!60] (0,0)--(4.8,0) (5.2,0)--(10,0);
+\draw[bar,accent] (4,-1)--(6,-1);
+\node[lab,align=center] at (5,-2.3){Shortest first takes the middle one:\\1 activity instead of 2};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Think about what an activity costs you. If you decide which activity to do \emph{first}, the only effect on the rest of the day is the time at which you become free again. An activity that finishes earlier leaves at least as much time for everything else.
+
+\begin{idea}
+Sort by finishing time. Go through the activities in that order and take each one that starts no earlier than the finish of the last one taken.
+\end{idea}
+
+\begin{example}
+Seven activities, listed by finishing time. The ones taken are drawn dark.
+
+\begin{center}
+\begin{tikzpicture}[x=0.72cm,y=0.5cm,bar/.style={line width=6pt},font=\small]
+\foreach \t in {0,...,10}{\draw[ink!15] (\t,0.6)--(\t,-6.5);\node[font=\scriptsize,text=ink!70] at (\t,1){\t};}
+\foreach \n/\s/\f/\r/\c/\y in {A/1/3/taken/leaf/0,B/2/5/{starts at 2, but we are busy until 3}/black!25/-1,C/0/6/{starts at 0, busy until 3}/black!25/-2,D/4/7/taken/leaf/-3,E/6/8/{starts at 6, busy until 7}/black!25/-4,F/8/9/taken/leaf/-5,G/7/10/{starts at 7, busy until 9}/black!25/-6}{
+ \draw[bar,\c] (\s,\y)--(\f,\y);\node at (-0.7,\y){\n};\node[anchor=west] at (10.5,\y){\r};}
+\end{tikzpicture}
+\end{center}
+The answer is 3. All the bookkeeping is a single number, the time when we are next free.
+\end{example}
+
+\cppfile{greedy/intervals.hpp}{Largest set of disjoint intervals}
+
+\subsection{Proof 1: the greedy stays ahead}
+
+This style compares the greedy answer with an optimal one, step by step, and shows that the greedy is never behind in the quantity that matters. Here that quantity is ``how early am I free after $k$ activities?''
+
+\begin{claim}
+Let the greedy take activities $g_1, g_2, \dots, g_p$ in this order, and let $o_1, \dots, o_q$ be an optimal choice, also in time order. Then for every $k \le p$, activity $g_k$ finishes no later than $o_k$, and $p = q$.
+\end{claim}
+\begin{proof}
+For $k = 1$: $g_1$ has the smallest finishing time of all. Suppose the statement holds for $k - 1$. Activity $o_k$ starts no earlier than $o_{k-1}$ finishes, and that is no earlier than $g_{k-1}$ finishes. So after taking $g_{k-1}$, the greedy could still take $o_k$. It took the earliest finisher among the activities it could take, so $g_k$ finishes no later than $o_k$.
+
+Now suppose $q > p$. By the same reasoning, $o_{p+1}$ starts after $g_p$ finishes, so it comes after $g_p$ in the sorted order and is compatible with everything the greedy took. The greedy would have taken it instead of stopping at $p$. So $q \le p$, and since the $o$'s are optimal, $q = p$.
+\end{proof}
+
+\subsection{Proof 2: exchange}
+
+The second style takes an optimal answer and edits it until it equals the greedy one, without making it worse at any point.
+
+Take any optimal answer $o_1, \dots, o_q$. Replace $o_1$ by $g_1$. The new list is still valid, because $g_1$ finishes no later than $o_1$ did and so cannot touch $o_2$. It has the same size. So \emph{some optimal answer begins with $g_1$}. What remains is the same problem on the activities that start after $g_1$ finishes, and we repeat the argument there.
+
+The exchange proof has a pattern you can reuse:
+\begin{enumerate}
+\item Take an optimal answer that disagrees with the greedy choice.
+\item Change it a little so that it agrees.
+\item Show that the result is still valid and no worse.
+\item What is left is a smaller problem of the same kind.
+\end{enumerate}
+Step 2 is where the ideas come from. If you do not know the right greedy rule, ask which small changes to an answer never hurt. The rule falls out.
+
+\section{Finding the order by swapping neighbours}
+
+Many problems ask for the best \emph{order} of $n$ things. There are $n!$ orders. A neat method often finds the right one: pretend you have some order, look at two neighbours in it, and work out when swapping them helps.
+
+Suppose task $i$ takes time $t_i$ and has importance $w_i$ (both positive). We do the tasks one after another starting at time $0$. If $C_i$ is the moment task $i$ finishes, we want to make $\sum_i w_i C_i$ as small as possible. Short tasks should go early, since everyone after them waits. Important tasks should also go early. What about a long important one against a short unimportant one?
+
+Look at two neighbours $x$ and $y$, and let $s$ be the time when the first of them starts. Swapping them changes nothing for the tasks before or after them, because the pair takes $t_x + t_y$ in total either way. The pair itself contributes
+\begin{align*}
+x \text{ first:}\quad & w_x (s + t_x) + w_y (s + t_x + t_y),\\
+y \text{ first:}\quad & w_y (s + t_y) + w_x (s + t_y + t_x).
+\end{align*}
+Subtract the second line from the first. Everything cancels except $w_y t_x - w_x t_y$. So putting $x$ first is at least as good exactly when
+\[ t_x w_y \le t_y w_x, \qquad\text{which is the same as}\qquad \frac{t_x}{w_x} \le \frac{t_y}{w_y}. \]
+The start time $s$ has disappeared. That is what makes the method work: the comparison depends only on the two tasks. The rule is to sort by time divided by importance.
+
+\begin{claim}
+Sorting by $t_i / w_i$ in increasing order gives the smallest $\sum_i w_i C_i$.
+\end{claim}
+\begin{proof}
+Take an optimal order. If it is not sorted by this ratio, then somewhere two neighbours $x, y$ stand in the wrong order, meaning $x$ is directly before $y$ and $t_x/w_x > t_y/w_y$. (If every neighbouring pair were in order, the whole list would be.) Swapping them makes the sum strictly smaller, which is impossible for an optimal order. So every optimal order is sorted. Two sorted orders differ only in how they arrange tasks of equal ratio, and swapping equal neighbours changes the sum by $0$, so all sorted orders have the same sum.
+\end{proof}
+
+\begin{example}
+Three tasks: $A$ with $t = 4, w = 2$ (ratio 2), $B$ with $t = 1, w = 3$ (ratio $1/3$), and $C$ with $t = 3, w = 3$ (ratio 1). The sorted order is $B, C, A$.
+\begin{center}\small
+\begin{tabular}{@{}lccccc@{}}\toprule
+order & \multicolumn{3}{c}{finishing times} & sum of $w \cdot C$ & \\\midrule
+$B, C, A$ & $B$: 1 & $C$: 4 & $A$: 8 & $3\cdot 1 + 3 \cdot 4 + 2 \cdot 8$ & $= 31$\\
+$A, C, B$ & $A$: 4 & $C$: 7 & $B$: 8 & $2 \cdot 4 + 3 \cdot 7 + 3 \cdot 8$ & $= 53$\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\cppfile{greedy/weighted_order.hpp}{Minimising the weighted sum of finishing times}
+
+The comparator multiplies instead of dividing. That avoids rounding, and it is exact as long as the products fit.
+
+\subsection{The same method for deadlines}
+
+Now task $i$ takes time $t_i$ and should be done by a deadline $d_i$. If it finishes at time $C_i$, it is late by $\max(0, C_i - d_i)$. We must do every task and want the \emph{largest} lateness to be as small as possible.
+
+Again consider neighbours, $x$ directly before $y$, and suppose the deadlines are the wrong way round: $d_x > d_y$. Let $F$ be the time when the second of them finishes. At present $y$ is late by $\max(0, F - d_y)$. Swap them. Then $y$ finishes earlier than before, so it is no later than it was. Task $x$ now finishes at time $F$ and is late by $\max(0, F - d_x)$, which is at most $\max(0, F - d_y)$ because $d_x > d_y$. Both new values are at most a value that was already there, so the maximum has not grown.
+
+Starting from any optimal order, keep swapping such pairs. Each swap removes one pair that is out of order, so this ends, and it ends with the tasks sorted by deadline. The rule is called \emph{earliest deadline first}. In particular, if it is possible at all to finish everything on time, this order does it.
+
+\cppfile{greedy/lateness.hpp}{Smallest possible maximum lateness}
+
+Notice that the durations do not matter for the order. People often guess otherwise, and the swap calculation settles it in three lines.
+
+\begin{pitfall}[When neighbour swaps are not enough]
+The method needs the pairwise rule to give one consistent order. With a ratio or a deadline this is automatic, since every task gets a number and we sort by it. Some rules compare pairs in a way that no single number explains.
+
+For instance, let each task have two numbers $(a, b)$ and put $x$ before $y$ when $\min(a_x, b_y) < \min(a_y, b_x)$. This rule says $(2,3)$ goes before $(3,2)$, since $2 < 3$. But $(1,1)$ ties with both of them. The rule \code{sort} relies on, that things which tie with the same element also tie with each other, is broken, and the resulting order can be wrong. Before you give a comparator to \code{sort}, check that both ``before'' and ``ties with'' are transitive.
+\end{pitfall}
+
+\section{Huffman's merging}
+
+You have $n$ piles of stones with sizes $p_1, \dots, p_n$. In one move you merge any two piles into one, paying the size of the new pile. You stop when there is one pile. What is the smallest total cost?
+
+Draw the merges as a binary tree. The original piles are the leaves, and every merge creates a node whose two children are the piles it joined.
+
+\begin{example}
+Piles 1, 2, 3, 4, 8. Always merge the two smallest:
+
+\begin{minipage}{0.52\linewidth}\small
+\begin{tabular}{@{}lcl@{}}\toprule
+piles & merge & cost\\\midrule
+1, 2, 3, 4, 8 & $1 + 2$ & 3\\
+3, 3, 4, 8 & $3 + 3$ & 6\\
+4, 6, 8 & $4 + 6$ & 10\\
+8, 10 & $8 + 10$ & 18\\\midrule
+18 & & total 37\\\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}{0.44\linewidth}\centering
+\begin{tikzpicture}[level distance=0.85cm,sibling distance=1.7cm,font=\small,
+ every node/.style={circle,draw=ink!60,fill=white,minimum size=0.6cm,inner sep=0pt},leaf/.style={fill=mint}]
+\node{18}child{node[leaf]{8}}child{node{10}child{node[leaf]{4}}child{node{6}child{node[leaf]{3}}child{node{3}child{node[leaf]{1}}child{node[leaf]{2}}}}};
+\end{tikzpicture}
+\end{minipage}
+
+\medskip
+There is another way to count the cost. A stone is paid for once in every merge above its pile, so pile $i$ costs $p_i$ times its \emph{depth}, the number of steps from the top of the tree down to it. Here that is $8\cdot1 + 4\cdot2 + 3\cdot3 + 1\cdot4 + 2\cdot4 = 37$, as it should be.
+\end{example}
+
+So the cost of a tree is $\sum_i p_i \cdot \text{depth}_i$. We want big piles near the top and small piles deep down.
+
+\begin{claim}
+Merging the two smallest piles first is optimal.
+\end{claim}
+\begin{proof}
+We use induction on $n$, the number of piles. For $n = 2$ there is only one thing to do. Let $n \ge 3$, let $x \le y$ be the two smallest piles, and take an optimal tree.
+
+Look at a deepest merge in that tree. Both of its children are leaves, since otherwise there would be a deeper merge. Call those piles $a \le b$, both at the greatest depth $D$. We exchange $x$ with $a$: if $x$ was at depth $e \le D$, the cost changes by
+\[ (x D + a e) - (x e + a D) = (x - a)(D - e) \le 0, \]
+because $x \le a$ and $e \le D$. In the same way we exchange $y$ with $b$. The tree has not become more expensive, and now $x$ and $y$ are merged with each other. So some optimal tree merges $x$ and $y$, and we may as well do that merge first.
+
+After it we pay $x + y$, and what remains is the same problem with $n - 1$ piles, where $x + y$ is one of them. By induction, repeating the rule there is optimal.
+\end{proof}
+
+A priority queue hands us the two smallest piles in $O(\log n)$. There are $n - 1$ merges, so the total is $O(n \log n)$.
+
+\cppfile{greedy/huffman.hpp}{Cheapest way to merge all piles}
+
+This is due to Huffman, who used it to compress text. Give every letter a string of bits so that no letter's string is the beginning of another's. Such a code is a binary tree with the letters at the leaves, where left means 0 and right means 1. The length of a letter's string is its depth. If $p_i$ is how often letter $i$ occurs, then $\sum_i p_i \cdot \text{depth}_i$ is the length of the compressed text.
+
+\section{Greedy with regret}
+
+So far a decision was final. The next kind of greedy takes everything it can and keeps a record, so that when a problem appears later it can throw out its worst decision.
+
+There are $n$ jobs. Each takes one day, and you do at most one per day, starting on day 1. Job $i$ earns profit $p_i \ge 0$ if it is done on day $d_i$ or earlier, and nothing otherwise. What is the most you can earn?
+
+First we need to know when a set of jobs is \emph{feasible}, that is, when all of it can be done on time. By the previous section it is enough to try them in deadline order. The $k$-th job in that order is done on day $k$, so all is well when its deadline is at least $k$. An equivalent way to say this:
+\begin{equation*}
+\text{for every day } t:\quad \text{at most } t \text{ of the chosen jobs have deadline} \le t. \tag{$*$}
+\end{equation*}
+
+\begin{idea}
+Go through the jobs by increasing deadline, and accept each one. If we now hold more jobs than the current deadline allows, drop the least profitable job we hold.
+\end{idea}
+
+\needspace{14\baselineskip}
+\begin{example}
+Five jobs in deadline order. The column ``held'' shows the profits we keep.
+\begin{center}\small
+\begin{tabular}{@{}cclll@{}}\toprule
+deadline & profit & after accepting & too many? & held\\\midrule
+1 & 4 & 4 & no & 4\\
+2 & 6 & 4, 6 & no & 4, 6\\
+2 & 5 & 4, 5, 6 & 3 jobs, 2 days: drop 4 & 5, 6\\
+3 & 1 & 1, 5, 6 & no & 1, 5, 6\\
+3 & 7 & 1, 5, 6, 7 & 4 jobs, 3 days: drop 1 & 5, 6, 7\\\bottomrule
+\end{tabular}
+\end{center}
+The answer is 18. The job worth 4 was a good choice when we took it, and we gave it up only when something better needed the space.
+\end{example}
+
+\cppfile{greedy/deadlines.hpp}{Unit jobs with deadlines and profits}
+
+\subsection{Why dropping the cheapest is right}
+
+Let $H$ be the set of jobs held after processing the first $k$ jobs, and write $p(H)$ for its total profit. We show by induction on $k$ that $H$ is feasible and has the largest profit of all feasible subsets of the first $k$ jobs. The proof is longer than the earlier ones, so we do one ingredient separately.
+
+\begin{lemma}
+If $A$ and $H$ are feasible sets and $A$ has fewer jobs than $H$, then some job of $H$ that is not in $A$ can be added to $A$, leaving it feasible.
+\end{lemma}
+\begin{proof}
+Write $A_t$ and $H_t$ for the number of jobs with deadline at most $t$ in each set. Let $t^*$ be the largest day with $A_{t^*} \ge H_{t^*}$. Such a day exists, since $A_0 = H_0 = 0$. On all later days $A_t < H_t$, and at the end $A$ is the smaller set, so $H$ has more jobs with deadline after $t^*$ than $A$ has. Pick one of them, $j$, that is not in $A$. Adding $j$ raises $A_t$ by one only for days $t \ge d_j > t^*$. On those days $A_t + 1 \le H_t \le t$, so ($*$) still holds.
+\end{proof}
+
+Now the induction step. Let $j$ be the new job with deadline $d$, and $H$ the best set before it. All deadlines in $H$ are at most $d$, so $H$ has at most $d$ jobs.
+
+\textbf{There is room} (fewer than $d$ jobs in $H$). Adding $j$ keeps ($*$) true: earlier days are not affected, and from day $d$ on we hold at most $d$ jobs. No feasible set can do better than the best without $j$ plus the profit of $j$, and we have exactly that.
+
+\textbf{There is no room} ($H$ has exactly $d$ jobs). We form $H + j$ and drop the cheapest member $m$. The result has $d$ jobs. It satisfies ($*$): on days before $d$ it counts no more jobs than $H$ did, because $j$ is not counted yet, and from day $d$ on it counts $d$. To see that it is best, take any feasible set $O$ of the first $k$ jobs.
+\begin{itemize}
+\item If $O$ does not contain $j$, then $p(O) \le p(H)$, and our set is worth at least $p(H)$, since we could have dropped $j$ and we dropped something no more valuable.
+\item If $O$ contains $j$, let $A$ be $O$ without $j$. Since $O$ is feasible and all deadlines are at most $d$, it has at most $d$ jobs, so $A$ has fewer jobs than $H$. By the lemma we can add some job $h$ of $H$ to $A$ and stay feasible. That larger set uses only old jobs, so $p(A) + p_h \le p(H)$. Hence $p(O) = p(A) + p_j \le p(H) + p_j - p_h$. This is what we get by dropping $h$, and we dropped the cheapest, so we have at least as much. \qed
+\end{itemize}
+
+The property in the lemma is the reason so many greedy algorithms work at all. Families of sets with that property are called matroids, and \chref{matroids} studies them.
+
+\section{Regret with an undo button}
+
+Sometimes throwing something out is not enough, and we want to replace a past choice by a different one. A good trick is to put the \emph{replacement itself} into the priority queue as if it were a new item.
+
+Here is a clean example. We are given a list $a_1, \dots, a_n$ and a number $k$. Choose exactly $k$ elements, no two next to each other, with the largest possible sum. A plain greedy takes the largest element, crosses out its neighbours, and repeats. On $8, 9, 8, 1$ with $k = 2$ it takes $9$, then can only take $1$, for a total of 10. The best is $8 + 8 = 16$.
+
+The mistake was the $9$, and the repair is to trade it for \emph{both} of its neighbours. The next claim says that no other repair is ever needed.
+
+\begin{claim}
+Let $a_i$ be the largest element, with neighbours $a_l$ and $a_r$. If $k \ge 1$ elements can be chosen at all, there is an optimal choice that contains either $a_i$, or both $a_l$ and $a_r$.
+\end{claim}
+\begin{proof}
+Take an optimal choice that does not contain $a_i$. If it contains exactly one of the two neighbours, replace that neighbour by $a_i$. This is allowed because the other neighbour is not chosen, and it is no worse because $a_i$ is the largest. If it contains neither neighbour, replace any chosen element by $a_i$; again nothing next to $a_i$ is chosen, and again it is no worse.
+\end{proof}
+
+So we take $a_i$, and then replace the three elements $a_l, a_i, a_r$ by a single new element with value
+\[ a_l + a_r - a_i. \]
+Choosing the new element means ``undo $a_i$ and take $a_l$ and $a_r$ instead''. Check that this is a faithful copy of the problem. The new element's neighbours are the elements outside $a_l$ and $a_r$. They must stay unchosen exactly when $a_l$ and $a_r$ are chosen, which is what being next to the new element says. If the new element is not chosen, then $a_i$ is, and the outer elements are free. In both cases the sums agree, and there are $k - 1$ choices left to make. So we have a smaller problem of the same kind, and we repeat.
+
+If $a_i$ is at an end of the list, it has only one neighbour, and the option of taking both does not exist. Then we take $a_i$ and remove it and its neighbour for good.
+
+\begin{example}
+Take $3, 8, 10, 8, 2, 5$ with $k = 3$. Shaded elements are made of three merged ones.
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum height=0.62cm,minimum width=0.75cm,font=\small,fill=white},m/.style={c,fill=soft},x=0.85cm,y=1.15cm]
+\foreach \v [count=\i] in {3,8,10,8,2,5}\node[c] at (\i,0){\v};
+\draw[accent,very thick] (2.56,-0.27) rectangle (3.44,0.27);
+\node[anchor=west,font=\small] at (7,0){take 10, total 10. New value $8 + 8 - 10 = 6$};
+\node[c] at (1,-1){3};\node[m,minimum width=2.45cm] at (3,-1){6};\node[c] at (5,-1){2};\node[c] at (6,-1){5};
+\draw[accent,very thick] (1.56,-1.27) rectangle (4.44,-0.73);
+\node[anchor=west,font=\small] at (7,-1){take 6, total 16. New value $3 + 2 - 6 = -1$};
+\node[m,minimum width=4.15cm] at (3,-2){$-1$};\node[c] at (6,-2){5};
+\draw[accent,very thick] (5.56,-2.27) rectangle (6.44,-1.73);
+\node[anchor=west,font=\small] at (7,-2){take 5, total 21};
+\end{tikzpicture}
+\end{center}
+After the first step the choice is $\{10\}$. The second step undoes it and leaves $\{8, 8\}$. The third adds 5, so the answer is $8 + 8 + 5 = 21$. The remaining $-1$ says that undoing $\{8, 8\}$ in favour of $\{3, 10, 2\}$ would lose 1, and indeed $3 + 10 + 2 = 15$.
+\end{example}
+
+The elements live in a doubly linked list, so merging three neighbours takes constant time. Old entries stay in the heap and are skipped when they come out. Each of the $k$ rounds pushes one new entry, so at most $n + k$ entries are ever popped, and the total time is $O(n \log n)$. A wall with a hugely negative value stands at each end of the list, which saves us special cases.
+
+\cppfile{greedy/non_adjacent.hpp}{Best $k$ elements with no two adjacent, with undo}
+
+As a bonus, the running total after $j$ rounds is the best answer for exactly $j$ elements, so one run solves every $k$ at once.
+
+The general recipe: after a greedy step, ask what the optimal answer might want to do instead, and give that alternative a price that already contains the refund. If the alternatives after every step can be written as single items, the greedy with undo works. When they cannot, minimum cost flow is often the right tool (\chref{min-cost-flow}), since it gives every edge a reverse edge for undoing.
+
+\section{Testing a greedy idea quickly}
+
+In a contest you will often have a rule before you have a proof. Three habits keep the losses small.
+
+\textbf{Attack it with small cases.} Try $n = 2$ and $n = 3$ with values that nearly tie. Most false rules die there. If you have a computer, compare with a brute force (\chref{stress-testing}); a wrong greedy on random inputs of size 5 to 8 usually fails within a second.
+
+\textbf{Try to prove the exchange.} Take an answer that disagrees with your rule and change it. If the change can make things worse, that situation \emph{is} your counterexample.
+
+\textbf{Look for what the rule ignores.} A choice affects the future through some leftover state: the time you are free, the money you have left. If one choice is better now but leaves a worse state, no simple rule compares them, and you probably need dynamic programming (\chref{dp-introduction}) that keeps both options alive. In the coin example, the 4 pays more now but leaves the awkward remainder 2.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Ties.} Decide what happens when two items compare equal, and check that the proof covers it. In the interval problem, also check whether touching intervals count as overlapping.
+\item \textbf{Comparators with \code{<=}.} \code{sort} needs a strict comparison: comparing an element with itself must give false. Using \code{<=} can crash the program.
+\item \textbf{Overflow when cross-multiplying.} Two factors of $10^{10}$ do not fit in 64 bits after multiplication. Use \code{\_\_int128}.
+\item \textbf{A proof of the wrong thing.} ``This choice is best for the next step'' proves nothing. You must show that some optimal \emph{complete} answer contains the choice.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Air Conditioned Minions}{https://open.kattis.com/problems/airconditioned}{Easy}
+\prob{AtCoder}{Summer Vacation}{https://atcoder.jp/contests/abc137/tasks/abc137_d}{Easy}
+\prob{Codeforces}{Potions (Hard Version)}{https://codeforces.com/problemset/problem/1526/C2}{1600}
+\prob{AtCoder}{Various Sushi}{https://atcoder.jp/contests/abc116/tasks/abc116_d}{Medium}
+\prob{CSES}{Movie Festival II}{https://cses.fi/problemset/task/1632}{Medium}
+\prob{oj.uz (JOI 2019)}{Coin Collecting}{https://oj.uz/problem/view/JOI19_ho_t4}{Medium}
+\prob{Codeforces}{Guard Duty (medium)}{https://codeforces.com/problemset/problem/958/E2}{2200}
+\prob{Codeforces}{Carrots for Rabbits}{https://codeforces.com/problemset/problem/1428/E}{2200}
+\prob{Codeforces}{Boxes And Balls}{https://codeforces.com/problemset/problem/884/D}{2300}
+\prob{Codeforces}{Buy Low Sell High}{https://codeforces.com/problemset/problem/865/D}{2400}
+\end{problems}
