@@ -176,7 +176,6 @@ This version uses $O(n)$ memory and also accepts queries \emph{between} edge add
 
 The signs are a threshold on edges or vertices, questions about ``everything reachable from $v$ under the threshold'', and a different threshold for each question. If all thresholds are known and nothing is updated, sorting the questions together with a plain DSU is simpler. If only sums along paths are needed after the bottleneck is fixed, look at the minimum spanning tree with \chref{heavy-light-decomposition}. If edges are deleted or weights change, the KRT has to be rebuilt, and \chref{offline-dynamic-connectivity} or \chref{link-cut-tree} is the place to look.
 
-\section{Problems}
 \begin{problems}
 \prob{CSES}{New Roads Queries}{https://cses.fi/problemset/task/2101}{Medium}
 \prob{Codeforces}{Qpwoeirut and Vertices}{https://codeforces.com/problemset/problem/1706/E}{2300}

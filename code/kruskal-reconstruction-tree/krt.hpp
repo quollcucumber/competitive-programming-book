@@ -49,7 +49,7 @@ struct ReconstructionTree {
         }
     }
 
-  // The node whose leaves are the vertices reachable from v by edges of weight <= w.
+    // The node whose leaves are the vertices reachable from v by edges of weight <= w.
     int component(int v, long long w) const {
         for (int k = up.size() - 1; k >= 0; k--) if (weight[up[k][v]] <= w) v = up[k][v];
         return v;
