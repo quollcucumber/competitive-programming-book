@@ -1,0 +1,234 @@
+\chapter{The Number Theoretic Transform}\label{ch:ntt}
+\chapterinfo{4}{\chref{fft}, \chref{modular-arithmetic}}{$O(n \log n)$ per product, $O(n \log^2 n)$ for online convolution}
+
+\chref{fft} multiplies polynomials by evaluating them at $N$ points of the unit circle. Most counting problems ask for the answer modulo a prime such as $998244353$, and there the detour through floating point is awkward: the numbers are too big for a \code{double} unless we split them, and we have to worry about rounding.
+
+This chapter does the same transform with whole numbers modulo a prime. Every step is exact. Later sections handle moduli that do not cooperate, and recurrences in which the polynomials are still being computed while we multiply them.
+
+As before, the \emph{convolution} of two lists $a$ and $b$ is the list with entries $c_k = \sum_{i+j=k} a_i b_j$. It holds the coefficients of the product of the polynomials with coefficients $a$ and $b$.
+
+\section{What the FFT really needs}
+
+Look again at where the FFT used complex numbers. Let $N$ be the transform length, a power of two, and $w$ the special number whose powers $w^0, \dots, w^{N-1}$ are the evaluation points. The algorithm and its proof used only these facts:
+\begin{enumerate}
+\item We can add, subtract and multiply, and we can divide by $N$ and by $w^s - 1$ whenever $w^s \ne 1$.
+\item $w^{N/2} = -1$, so the points come in opposite pairs $w^k$ and $w^{k+N/2} = -w^k$.
+\item $w^N = 1$, while $w^s \ne 1$ for $0 < s < N$. The proof that the inverse works needs this to make the geometric sums vanish.
+\end{enumerate}
+Nothing here mentions circles. Arithmetic modulo a prime $p$ satisfies the first fact, since every number except $0$ has an inverse modulo $p$. So we look for a number $w$ with the other two.
+
+\begin{definition}
+Let $p$ be a prime and let $w$ not be divisible by $p$. The \emph{order} of $w$ is the smallest $s \ge 1$ with $w^s \equiv 1 \pmod p$.
+\end{definition}
+
+Fact 3 says that the order of $w$ is exactly $N$. Fact 2 then comes for free. The number $z = w^{N/2}$ satisfies $z^2 \equiv 1$, so $p$ divides $(z-1)(z+1)$, and since $p$ is prime it divides one of the factors. That gives $z \equiv 1$ or $z \equiv -1$. The first is ruled out because the order is $N$, not $N/2$.
+
+\subsection{Finding such a number}
+
+Every prime $p$ has a \emph{primitive root}: a number $g$ of order $p - 1$, the largest order possible. \chref{discrete-log-roots} proves this and shows how to find one. Suppose $N$ divides $p - 1$ and take
+\[ w = g^{(p-1)/N}. \]
+Then $w^s = g^{s(p-1)/N}$. For $0 < s < N$ the exponent is strictly between $0$ and $p-1$, so the power is not $1$. For $s = N$ it is $g^{p-1} \equiv 1$. The order is $N$, as required.
+
+So the prime decides how long our transforms can be: $N$ must be a power of two dividing $p - 1$. That explains the odd-looking modulus found in so many problems:
+\[ 998244353 = 119 \cdot 2^{23} + 1 . \]
+It allows every length up to $2^{23} \approx 8.4$ million, and $g = 3$ is a primitive root. For comparison, $10^9 + 7$ is a prime with $10^9 + 6 = 2 \cdot 500\,000\,003$, so only $N = 1$ and $N = 2$ are possible. It is useless for this purpose.
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+Prime $p$ & $p - 1$ & Largest $N$ & Primitive root\\\midrule
+$998244353$ & $119 \cdot 2^{23}$ & $2^{23}$ & 3\\
+$167772161$ & $5 \cdot 2^{25}$ & $2^{25}$ & 3\\
+$469762049$ & $7 \cdot 2^{26}$ & $2^{26}$ & 3\\\bottomrule
+\end{tabular}
+\end{center}
+
+The FFT with such a $w$ is called the \emph{number theoretic transform}, or NTT. Every element $a_j$ is still replaced by the value $\sum_j a_j w^{jk}$ at position $k$; only the meaning of the arithmetic has changed.
+
+\begin{example}[Worked example: a product modulo 17]
+Take $p = 17$. Then $p - 1 = 16$, and $3$ is a primitive root of $17$. For $N = 4$ we get $w = 3^{16/4} = 81 \equiv 13$. Its powers are
+\[ w^0 = 1,\quad w^1 = 13,\quad w^2 = 169 \equiv 16 \equiv -1,\quad w^3 \equiv -13 \equiv 4,\quad w^4 \equiv 52 \equiv 1. \]
+We multiply $A = 1 + 2x + 3x^2$ by $B = 4 + 5x$. Everything in the table is modulo $17$.
+\begin{center}\small
+\begin{tabular}{@{}ccccc@{}}\toprule
+$k$ & point $w^k$ & $A(w^k)$ & $B(w^k)$ & product\\\midrule
+0 & 1 & 6 & 9 & $54 \equiv 3$\\
+1 & 13 & $1 + 26 + 507 = 534 \equiv 7$ & $69 \equiv 1$ & 7\\
+2 & 16 & $1 - 2 + 3 = 2$ & $4 - 5 \equiv 16$ & $32 \equiv 15$\\
+3 & 4 & $1 + 8 + 48 = 57 \equiv 6$ & $24 \equiv 7$ & $42 \equiv 8$\\\bottomrule
+\end{tabular}
+\end{center}
+To go back we use $w^{-1} = 4$ (check: $13 \cdot 4 = 52 \equiv 1$) and divide by $4$, which means multiplying by $13$:
+\begin{align*}
+c_0 &\equiv 13\,(3 + 7 + 15 + 8) = 13 \cdot 33 \equiv 4,\\
+c_1 &\equiv 13\,(3 + 7\cdot 4 + 15 \cdot 16 + 8 \cdot 13) = 13 \cdot 375 \equiv 13,\\
+c_2 &\equiv 13\,(3 + 7\cdot 16 + 15 \cdot 1 + 8 \cdot 16) = 13 \cdot 258 \equiv 5,\\
+c_3 &\equiv 13\,(3 + 7\cdot 13 + 15 \cdot 16 + 8 \cdot 4) = 13 \cdot 366 \equiv 15.
+\end{align*}
+The true product is $4 + 13x + 22x^2 + 15x^3$. The third coefficient came back as $5$, because $22 \equiv 5 \pmod{17}$. The transform is exact, but it only knows the answer modulo $p$.
+\end{example}
+
+\section{The code}
+
+The structure is the one from \chref{fft}: put the coefficients in bit-reversed order, then join blocks of size \code{half} in pairs, replacing $(u, v)$ by $(u + w^k v,\ u - w^k v)$. When joining blocks into size $2 \cdot \code{half}$, the root must have order $2 \cdot \code{half}$. There is no rounding, so computing the powers of the root by repeated multiplication is fine here.
+
+The inverse uses the points $w^{-k} = w^{N-k}$. Those values are already in the forward result, in reverse order, so one \code{reverse} and a multiplication by $1/N$ finish the job.
+
+\cppfile{ntt/ntt.hpp}{NTT and multiplication modulo 998244353}
+
+The modulus is a template parameter. The compiler then knows it and turns \code{\% M} into a multiplication and a shift, which is several times faster than a real division. Multiplying two lists of length $2^{19}$ takes about $0.13$ seconds on an ordinary computer.
+
+\subsection{Using it for exact integers}
+
+If you know that every true coefficient is between $0$ and $p - 1$, the answer modulo $p$ \emph{is} the answer. This is often the simplest way to count things: no doubles and no error analysis. If the coefficients may be larger, compute them modulo two of the primes in the table and combine, which is the next topic.
+
+\section{Any modulus, with three primes}\label{ntt:three}
+
+Now the answer is wanted modulo some other number $m$, say $10^9 + 7$. Treat the inputs as ordinary integers in $[0, m)$. The true coefficients of the product are then ordinary integers too, and each is at most
+\[ L (m-1)^2, \]
+where $L$ is the length of the shorter list, because each $c_k$ is a sum of at most $L$ products. For $L = 5 \cdot 10^5$ and $m \approx 10^9$ this is about $5 \cdot 10^{23}$.
+
+Let $p_1 = 998244353$, $p_2 = 167772161$, $p_3 = 469762049$. We compute the product modulo each of them. By the Chinese remainder theorem (\chref{crt}) the three remainders determine the true value, provided it is below $p_1 p_2 p_3 \approx 7.8 \cdot 10^{25}$. It is. Only then do we reduce modulo $m$.
+
+The product of the primes does not fit in 64 bits, so we build the value in stages. This is Garner's method. Let $X$ be the true value and $r_1, r_2, r_3$ its remainders. Write
+\[ X = r_1 + p_1 s + p_1 p_2 t, \qquad 0 \le s < p_2,\quad 0 \le t < p_3. \]
+Every $X$ in $[0, p_1p_2p_3)$ has exactly one such form: $r_1$ is the remainder on division by $p_1$, and $s$ and $t$ come from dividing the quotient by $p_2$. We find $s$ and $t$ from the remainders.
+
+Modulo $p_2$ the last term vanishes, so $r_1 + p_1 s \equiv r_2$, which gives
+\[ s \equiv (r_2 - r_1) \cdot p_1^{-1} \pmod{p_2}. \]
+Now $K = r_1 + p_1 s$ is a known number below $p_1 p_2 < 2^{58}$. Modulo $p_3$ we get $K + p_1p_2 t \equiv r_3$, so
+\[ t \equiv (r_3 - K) \cdot (p_1p_2)^{-1} \pmod{p_3}. \]
+
+\begin{example}[Worked example: Garner with small primes]
+Let the primes be $5, 7, 11$ and the remainders $r_1 = 3$, $r_2 = 2$, $r_3 = 7$.
+
+First $5 s \equiv 2 - 3 \equiv 6 \pmod 7$. The inverse of $5$ modulo $7$ is $3$, so $s \equiv 18 \equiv 4$ and $K = 3 + 5 \cdot 4 = 23$.
+
+Then $23 + 35 t \equiv 7 \pmod{11}$. Since $23 \equiv 1$ and $35 \equiv 2$, this says $2t \equiv 6$, so $t = 3$ and $X = 23 + 105 = 128$.
+
+Check: $128 = 25 \cdot 5 + 3 = 18 \cdot 7 + 2 = 11 \cdot 11 + 7$.
+\end{example}
+
+\cppfile{ntt/three_mods.hpp}{Convolution modulo any $m \le 2^{31}$}
+
+This runs nine transforms, against five floating-point ones in the splitting method of \chref{fft}. It is slower, but it is exact and works for larger inputs.
+
+\section{Products of many polynomials}
+
+Suppose we want the product of polynomials $P_1, \dots, P_r$ whose degrees add up to $n$. Multiplying them in one at a time can cost $r$ transforms of length $n$. Instead, split the list of polynomials in the middle, compute both halves recursively, and multiply the two results.
+
+At each level of the recursion the degrees of all the pieces add up to $n$, so the transforms of one level cost $O(n \log n)$ together. There are $O(\log r)$ levels, for a total of $O(n \log n \log r)$. The order of the factors does not matter for this bound: even if one polynomial is much longer than the rest, it takes part in only one product per level.
+
+\cppfile{ntt/product.hpp}{Divide and conquer product}
+
+\section{Online convolution}
+
+Now a harder situation. Let $c$ and $g$ be known lists, and define $f$ by the recurrence
+\begin{equation}\label{ntt:rec}
+f_i = c_i + \sum_{j=1}^{i} g_j f_{i-j} \qquad (i = 0, 1, 2, \dots, n-1).
+\end{equation}
+Recurrences like this come from dynamic programming: to reach state $i$, the last step had length $j$ and could be made in $g_j$ ways. The sum is a convolution of $f$ and $g$, but we cannot hand $f$ to a transform, because $f$ is what we are computing. This is called an \emph{online} convolution.
+
+\begin{idea}
+Divide and conquer over the positions. To fill in $f$ on the range $[l, r)$, first fill in the left half $[l, m)$. Now those values are final, so their whole effect on the right half $[m, r)$ is a normal convolution and can be added in one go. Then fill in the right half.
+\end{idea}
+
+For $j$ in $[l, m)$ and $i$ in $[m, r)$, the value $f_j$ contributes $f_j\, g_{i-j}$ to $f_i$. The distance $i - j$ is less than $r - l$, so we multiply the list $f_l, \dots, f_{m-1}$ by $g_0, \dots, g_{r-l-1}$ and add the results that land in $[m, r)$.
+
+\begin{claim}
+When the recursion reaches the single position $i$, the cell $f_i$ holds its final value.
+\end{claim}
+\begin{proof}
+Take any $j < i$. Follow the recursion down from the full range. At first $j$ and $i$ are in the same range, and at the end they are in different ones, so there is exactly one range $[l, r)$ where they are separated, with $j$ in the left half and $i$ in the right. At that range, and nowhere else, $f_j\,g_{i-j}$ is added to $f_i$. This happens after the left half is finished and before the right half begins. So by induction on $i$, the value $f_j$ was already final when it was used, and all $j < i$ have been added to $f_i$ when we reach it.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.72cm]
+\foreach \x in {0,...,7}{\node[font=\small] at (\x+0.5,0.45) {$f_{\x}$};}
+\foreach \y/\l/\m/\r/\n in {0/0/1/2/1,0/2/3/4/3,0/4/5/6/5,0/6/7/8/7,1/0/2/4/2,1/4/6/8/6,2/0/4/8/4}{
+ \draw[fill=mint,draw=ink!50] (\l+0.04,-\y-0.05) rectangle (\m-0.02,-\y-0.75);
+ \draw[fill=warm,draw=ink!50] (\m+0.02,-\y-0.05) rectangle (\r-0.04,-\y-0.75);
+ \draw[->,thick,accent] (\m-0.35,-\y-0.4)--(\m+0.42,-\y-0.4);
+ \node[font=\scriptsize\bfseries,anchor=east] at (\m-0.33,-\y-0.4) {\n};}
+\end{tikzpicture}
+\end{center}
+Green parts send their effect to orange parts, in the order given by the numbers. By the time a part is used as a source, everything it depends on has arrived.
+
+\begin{example}
+Let $c = [1, 0, 0, 0]$, $g_1 = 1$, $g_2 = 2$, $g_3 = 0$. So $f_0 = 1$ and $f_i = f_{i-1} + 2 f_{i-2}$, with $f_{-1}$ read as $0$. We start with $f = [1, 0, 0, 0]$.
+\begin{enumerate}
+\item Range $[0, 2)$: position $0$ is final. It sends $f_0 g_1 = 1$ to position $1$. Now $f = [1, 1, 0, 0]$.
+\item Range $[0, 4)$: the left half $[1, 1]$ is final. Multiplied by $[0, 1, 2, 0]$ it gives $[0, 1, 3, 2, 0]$. The entries at positions $2$ and $3$ are added: $f = [1, 1, 3, 2]$.
+\item Range $[2, 4)$: position $2$ is final. It sends $f_2 g_1 = 3$ to position $3$, and $f = [1, 1, 3, 5]$.
+\end{enumerate}
+Directly: $f_2 = 1 + 2 = 3$ and $f_3 = 3 + 2 \cdot 1 = 5$.
+\end{example}
+
+\cppfile{ntt/online.hpp}{Online convolution with one known factor}
+
+A range of length $s$ costs $O(s \log s)$ and there are $\log_2 n$ levels, so the total is $O(n \log^2 n)$. For $n = 2^{18}$ it takes $0.6$ seconds.
+
+When $g$ is fully known, as here, \chref{polynomial-operations} solves (\ref{ntt:rec}) in $O(n \log n)$ by dividing power series. The method above is still worth knowing. It keeps working when $f_i$ needs some extra processing after its sum is complete, for example if it is multiplied by a factor that depends on $i$ or on other sequences.
+
+\subsection{When neither factor is known}
+
+The Catalan numbers satisfy $C_0 = 1$ and $C_i = \sum_{j+k=i-1} C_j C_k$. Here both factors are the unknown list. More generally, let
+\[ h_i = \sum_{j+k = i-1} f_j g_k, \]
+and suppose $f_i$ and $g_i$ can both be computed once $h_i$ is known. In the step for the range $[l, r)$ we would like to multiply $f_l, \dots, f_{m-1}$ by $g_0, \dots, g_{r-l-1}$ as before. Is that part of $g$ known?
+
+Let $n$ be a power of two, so that every range the recursion visits has a length $s$ that is a power of two and starts at a multiple of $s$. Then either $l = 0$ or $l \ge s = r - l$. This gives two cases.
+
+\textbf{If $l > 0$}, then $r - l \le l$, and $g_0, \dots, g_{r-l-1}$ are all known because everything before $l$ is finished. We add the products of $f_l, \dots, f_{m-1}$ with $g_0, \dots, g_{r-l-1}$. We also add the mirrored products of $g_l, \dots, g_{m-1}$ with $f_0, \dots, f_{r-l-1}$.
+
+\textbf{If $l = 0$}, we know both lists on $[0, m)$ and nothing beyond, so we add the products of $f_0, \dots, f_{m-1}$ with $g_0, \dots, g_{m-1}$, once.
+
+In each case only the results that land in $[m, r)$ are kept. The picture shows for $n = 8$ at which step $m$ the product $f_j g_k$ is added. Blue cells come from ranges with $l = 0$, green cells from $f$ in the left half, and orange cells from $g$ in the left half.
+
+\begin{center}
+\begin{tikzpicture}[x=0.66cm,y=0.66cm]
+\foreach \j/\k/\m/\t in {0/0/1/soft,0/1/2/soft,0/2/3/warm,0/3/4/soft,0/4/5/warm,0/5/6/warm,0/6/7/warm,1/0/2/soft,1/1/2/soft,1/2/4/soft,1/3/4/soft,1/4/6/warm,1/5/6/warm,2/0/3/mint,2/1/4/soft,2/2/4/soft,2/3/4/soft,2/4/6/warm,3/0/4/soft,3/1/4/soft,3/2/4/soft,3/3/4/soft,4/0/5/mint,4/1/6/mint,4/2/6/mint,5/0/6/mint,5/1/6/mint,6/0/7/mint}{\node[draw=ink!50,fill=\t,minimum size=0.66cm,inner sep=0pt,font=\small] at (\j,\k) {\m};}
+\foreach \j in {0,...,6}{\node[font=\small] at (\j,-0.85) {$f_{\j}$};\node[font=\small] at (-0.9,\j) {$g_{\j}$};}
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}
+Every pair $(j, k)$ with $j + k + 1 = i < n$ is added to $h_i$ exactly once, before position $i$ is reached.
+\end{claim}
+\begin{proof}
+For each of the two indices, consider the range where it is separated from $i$, as in the last proof. Call an index \emph{late} if its range has $l > 0$.
+
+Suppose $j$ is late. Then $j \ge l \ge r - l$. Also $k = i - 1 - j \le (r - 1) - 1 - l < r - l \le l \le j$, so $k < j$. This shows that $g_k$ is in the known part, so the pair is added there by the first product. It also shows that $j$ and $k$ cannot both be late, since each would have to be smaller than the other. So if one of them is late, the pair is added once in the ``$l > 0$'' case. Could the ``$l = 0$'' case add it too? That needs a range $[0, r)$ with $j, k < m \le i$. This range would separate $j$ from $i$, but the range that separates $j$ from $i$ is unique and has $l > 0$. So no.
+
+If neither is late, both are separated from $i$ by ranges that start at $0$ and have $i$ in the right half. Only one range starting at $0$ has $i$ in its right half: two such ranges $[0, r) \subset [0, r')$ would need $i \ge m' \ge r > i$. So both indices are in $[0, m)$ of the same range, and the pair is added there once.
+\end{proof}
+
+\cppfile{ntt/relaxed.hpp}{Online convolution with both factors unknown}
+
+For the Catalan numbers, \code{f} and \code{g} are the same vector and the function sets $C_i$ from $h_i$:
+\begin{lstlisting}
+vector<ll> C(1 << 18);
+solveRelaxed(C, C, [&](int i, ll h) { C[i] = i == 0 ? 1 : h; });
+\end{lstlisting}
+That takes about one second. The cost is again $O(n \log^2 n)$, with up to twice the work per range.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Negative inputs.} Entries must be in $[0, p)$ before the transform. Add $p$ to negative ones.
+\item \textbf{Wrong prime.} With modulus $10^9 + 7$ the code compiles and returns nonsense, since no root of the required order exists. Check that $p - 1$ is divisible by $N$.
+\item \textbf{Reducing before combining.} In the three-prime method the inputs of all three products must be the same integers. The code reduces them modulo each prime from the original values.
+\item \textbf{Forgetting that results are modulo $p$.} A coefficient that is a multiple of $p$ appears as $0$. Do not use a single NTT to test whether a count is nonzero unless the count is below $p$.
+\item \textbf{Off-by-one in online convolution.} Write down which $f_j$ are needed for $f_i$. If $f_i$ appears on both sides of its own equation, with a coefficient $g_0 f_i$, move that term over and divide first.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Convolution}{https://judge.yosupo.jp/problem/convolution_mod}{Easy}
+\prob{AtCoder}{Convolution}{https://atcoder.jp/contests/practice2/tasks/practice2_f}{Easy}
+\prob{Library Checker}{Convolution (Mod 1,000,000,007)}{https://judge.yosupo.jp/problem/convolution_mod_1000000007}{Medium}
+\prob{Codeforces}{Lucky Tickets}{https://codeforces.com/problemset/problem/1096/G}{2400}
+\prob{Codeforces}{Red-White Fence}{https://codeforces.com/problemset/problem/1251/F}{2500}
+\prob{Codeforces}{Tree Coloring}{https://codeforces.com/problemset/problem/1613/F}{2600}
+\prob{AtCoder}{Stroll}{https://atcoder.jp/contests/abc213/tasks/abc213_h}{Hard}
+\prob{AtCoder}{Typical Convolution Problem}{https://atcoder.jp/contests/abc315/tasks/abc315_h}{Hard}
+\prob{Codeforces}{Bandit Blues}{https://codeforces.com/problemset/problem/960/G}{2900}
+\prob{Codeforces}{Kyoya and Train}{https://codeforces.com/problemset/problem/553/E}{3200}
+\end{problems}
