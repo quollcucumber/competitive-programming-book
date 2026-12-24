@@ -1,0 +1,300 @@
+\chapter{DP on Automata and DP of DP}\label{ch:dp-automata-matrix}
+\chapterinfo{4}{\chref{digit-dp}, \chref{counting-dp}, \chref{prefix-function}, \chref{matrix-exponentiation}}
+{Usually $O(n\cdot\text{states}\cdot\text{letters})$, or $O(\text{states}^3\log n)$ for huge $n$}
+
+Many counting problems have this form: how many sequences of length $n$ have a certain property? If we had one given sequence, we could test the property by reading it from left to right with a little memory. The method of this chapter turns such a test into a counting algorithm. The memory of the test becomes the state of the DP.
+
+First we do this with tests that fit in one small number. Then the memory will itself be a DP table, which gives the technique its name, DP of DP.
+
+\section{Counting with a reader}
+
+Words are sequences of \emph{letters} from $\{0,\dots,k-1\}$. We want the number of words of length $n$ that do not contain the block $0,1,0$, for $k=2$. There are $2^n$ words, so testing each one is hopeless beyond $n\approx25$.
+
+Think about how we would test one word. While reading, we only need to remember how much of $010$ we have just seen:
+\begin{itemize}
+\item state 0: the word is empty or ends with $1$, but not with $01$, and $010$ has not appeared;
+\item state 1: it ends with $0$, and $010$ has not appeared;
+\item state 2: it ends with $01$, and $010$ has not appeared;
+\item state 3: the block $010$ has already appeared.
+\end{itemize}
+The next state depends only on the current state and the next letter. For example, in state 2 the letter $0$ completes the block. The letter $1$ gives $\dots011$, and no beginning of $010$ ends there, so we return to state 0.
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,x=2.7cm,every node/.style={font=\small},v/.style={circle,draw=ink,fill=soft,minimum size=8mm,inner sep=0pt}]
+\foreach \i in {0,1,2}\node[v] (s\i) at (\i,0) {\i};
+\node[v,fill=warm,draw=accent] (s3) at (3,0) {3};
+\draw[->,ink,thick] (-0.5,0)--(s0);
+\draw[->,ink,thick] (s0)--node[above]{0}(s1);
+\draw[->,ink,thick] (s1)--node[above]{1}(s2);
+\draw[->,ink,thick] (s2)--node[above]{0}(s3);
+\draw[->,ink,thick] (s0) to[out=120,in=60,looseness=6] node[above]{1} (s0);
+\draw[->,ink,thick] (s1) to[out=120,in=60,looseness=6] node[above]{0} (s1);
+\draw[->,ink,thick] (s2) to[bend left=35] node[below]{1} (s0);
+\draw[->,accent,thick] (s3) to[out=120,in=60,looseness=6] node[above]{0, 1} (s3);
+\end{tikzpicture}
+\end{center}
+
+\begin{definition}
+A \emph{deterministic finite automaton} has a finite set of states, a start state, a next state $\delta(s,c)$ for every state $s$ and letter $c$, and a set of \emph{accepting} states. To run it on a word, begin in the start state and apply $\delta$ for each letter in turn. It accepts the word if the final state is accepting.
+\end{definition}
+
+Here state 0 is the start, and states 0, 1, 2 are accepting. Now let $f_i[s]$ be the number of words of length $i$ whose run ends in state $s$. Initially $f_0[0]=1$ and all other entries are 0. Adding a letter gives
+\[ f_{i+1}[t]=\sum_{s,c:\ \delta(s,c)=t} f_i[s]. \]
+The answer is the sum of $f_n[s]$ over accepting $s$.
+
+\begin{claim}
+Every accepted word is counted exactly once.
+\end{claim}
+\begin{proof}
+For each word there is exactly one run, since $\delta$ gives exactly one next state. By induction on $i$, a word of length $i$ contributes 1 to $f_i$ at the end of its run and 0 elsewhere: a word $wc$ made of $w$ and a last letter $c$ is counted from the state of $w$ only, by the term for letter $c$.
+\end{proof}
+
+\begin{example}
+For the automaton above:
+\begin{center}\small
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+$i$ & $f_i[0]$ & $f_i[1]$ & $f_i[2]$ & good words $f_i[0]+f_i[1]+f_i[2]$\\\midrule
+0&1&0&0&1\\
+1&1&1&0&2\\
+2&1&2&1&4\\
+3&2&3&2&7\\
+4&4&5&3&12\\\bottomrule
+\end{tabular}
+\end{center}
+For instance, $f_4[0]=f_3[0]+f_3[2]=2+2$, $f_4[1]=f_3[0]+f_3[1]=2+3$ and $f_4[2]=f_3[1]=3$. Length 3 has $8-1=7$ good words, as it should. In length 4 the bad words are $0100$, $0101$, $0010$ and $1010$.
+\end{example}
+
+\cppfile{dp-automata-matrix/automaton.hpp}{Counting accepted words}
+
+This takes $O(nmk)$ time for $m$ states. The scheme allows many changes. If position $i$ permits only some letters, use only those. If letters have probabilities, multiply by them. If they have costs, replace the sum by a minimum. To demand two properties at once, use pairs of states, one from each automaton. The tight flag of \chref{digit-dp} is a two-state automaton combined in this way.
+
+\subsection*{Building the automaton for a block}
+
+Let the forbidden block be $p$ with length $L$. State $s<L$ means that the longest prefix of $p$ that is also a suffix of the word so far has length $s$. State $L$ means that $p$ has appeared.
+
+In state $s$, if the next letter is $p_s$ we move to $s+1$. Suppose it is another letter $c$. A border of a string is a proper prefix that is also a suffix. Let $b$ be the length of the longest border of $p_0\dots p_{s-1}$.
+
+\begin{claim}
+If $0<s<L$ and $c\ne p_s$, then $\delta(s,c)=\delta(b,c)$.
+\end{claim}
+\begin{proof}
+A new match of length $\ell+1$ consists of a prefix of $p$ of length $\ell$ that is a suffix of the old word, followed by $c=p_\ell$. We know that $\ell\le s$, because $s$ was the longest, and $\ell\neq s$ because $c\ne p_s$. A prefix of length $\ell<s$ that is a suffix of the old word is a border of $p_0\dots p_{s-1}$, so $\ell\le b$. Thus the new state depends only on the last $b$ letters, and those are the same as in state $b$.
+\end{proof}
+
+So row $s$ is a copy of row $b$ with one entry changed. The border for $s+1$ is the state reached from $b$ by the letter $p_s$: as in \chref{prefix-function}, we are running $p$ without its first letter through its own automaton. For several forbidden blocks, the states are the vertices of a trie, see \chref{aho-corasick}.
+
+\cppfile{dp-automata-matrix/avoid_pattern.hpp}{The automaton that rejects words containing a block}
+
+\section{Matrix form}
+
+The step from $f_i$ to $f_{i+1}$ is the same linear rule every time. Let $M$ be the $m\times m$ matrix in which $M_{s,t}$ is the number of letters $c$ with $\delta(s,c)=t$. Regard $f_i$ as a row vector. Then the recurrence says $f_{i+1}=f_iM$, hence
+\[ f_n=f_0M^n. \]
+For the example,
+\[ M=\begin{pmatrix}1&1&0&0\\0&1&1&0\\1&0&0&1\\0&0&0&2\end{pmatrix}. \]
+Rows and columns are numbered from 0. Row 2 says that from state 2 one letter leads to 0 and one to 3. The entry $(M^n)_{s,t}$ is the number of words of length $n$ that lead from $s$ to $t$.
+
+Powers of two of $M$ are found by squaring, so $n=10^{18}$ needs about 60 squarings. This is worthwhile when $m$ is at most about 100. If $n$ is small and $m$ is large, the plain loop is better, because each state has only $k$ outgoing arrows and the matrix is mostly zeros. We multiply the vector by the powers needed, which costs $O(m^2)$ each, and only the squarings cost $O(m^3)$.
+
+\cppfile{dp-automata-matrix/long_words.hpp}{Counting very long words}
+
+If the total over all lengths $0,\dots,n$ is wanted, add one more state that collects: it receives $f_i[s]$ from every accepting $s$ at each step and also keeps its own value. When different positions have different rules, but the rules repeat with period $q$, multiply the $q$ matrices once and take powers of the product.
+
+\subsection*{Matrices with maximum, and changes to the input}
+
+Matrix multiplication combines paths: $(AB)_{x,y}=\sum_zA_{x,z}B_{z,y}$ considers every middle state $z$. For a DP that maximises, use
+\[ (A\otimes B)_{x,y}=\max_z(A_{x,z}+B_{z,y}). \]
+This product is also associative. Both $(A\otimes B)\otimes C$ and $A\otimes(B\otimes C)$ give the maximum of $A_{x,z}+B_{z,w}+C_{w,y}$ over all $z,w$, because addition distributes over the maximum.
+
+Associativity permits a segment tree. Consider an array $a$ of $n$ integers, where we want the largest sum of elements with no two neighbours chosen, and $a$ changes between questions. The state after each element is $x=1$ if it was taken and $x=0$ if not. The matrix for element $a_i$ has rows for the state before it and columns for the state after:
+\[ A_i=\begin{pmatrix}0&a_i\\0&-\infty\end{pmatrix}. \]
+The $-\infty$ forbids taking two neighbours. The product of all matrices contains the answer in row 0, and changing $a_i$ changes only the $O(\log n)$ products above one leaf. Each join costs $2^3=8$ additions.
+
+\begin{example}
+Let $a=(3,5,4,1)$. We show the four entries of each product, and then change $a_1$ from 5 to 9.
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small},b/.style={draw=ink,fill=soft,inner sep=2pt,minimum height=9mm},c/.style={b,fill=warm,draw=accent}]
+\newcommand{\mm}[4]{$\left(\begin{smallmatrix}#1&#2\\#3&#4\end{smallmatrix}\right)$}
+\foreach \o/\st/\l/\n/\r in {0/b/5/{\mm3505}/{\mm7656},7/c/9/{\mm3909}/{\mm{9}{10}{9}{10}}}{
+\begin{scope}[xshift=\o cm]
+\node[\st] (r) at (2.55,2.6) {\r};\node[\st] (n) at (0.85,1.3) {\n};\node[b] (m) at (4.25,1.3) {\mm4101};
+\node[b] (a) at (0,0) {\mm030{\cdot}};\node[\st] (bb) at (1.7,0) {\mm0{\l}0{\cdot}};
+\node[b] (cc) at (3.4,0) {\mm040{\cdot}};\node[b] (d) at (5.1,0) {\mm010{\cdot}};
+\draw[ink] (r)--(n)--(a) (n)--(bb) (r)--(m)--(cc) (m)--(d);
+\end{scope}}
+\end{tikzpicture}
+
+{\small A dot is $-\infty$. Orange nodes are recomputed.}
+\end{center}
+At first row 0 of the root is $(7,6)$: the best is $3+4=7$. Afterwards the upper right entry is $\max(3+1,\,9+1)=10$, and the answer is $\max(9,10)=10$, from the elements 9 and 1.
+\end{example}
+
+\cppfile{dp-automata-matrix/spaced_sum.hpp}{A DP over an array that changes}
+
+The same tree, without changes, answers questions about any interval of the input: multiply the matrices of that interval in order. Matrix products are not commutative, so the left part must stay on the left.
+
+\section{When the memory is a DP table}
+
+Now take a harder property. Each letter $c$ stands for a positive number $v_c$. How many sequences of length $n$ contain some elements, not necessarily neighbours, with sum exactly $T$?
+
+There are two choices here, and they must not be mixed up. We choose the sequence, and then somebody chooses elements from it. The obvious DP adds letters one at a time, chooses for each whether it is part of the sum, and counts ways to end with sum $T$. That counts pairs (sequence, chosen elements). With values 1 and 2 and $T=3$, the sequence $(1,2,1)$ is counted twice, since $1+2=2+1=3$.
+
+To count each sequence once, we need a test that has one run per sequence. For a fixed sequence, the test is a familiar knapsack: keep the set $R$ of sums that can be formed, starting with $R=\{0\}$. A new number $v$ changes it to
+\[ R\cup\{r+v: r\in R,\ r+v\le T\}. \]
+The sequence is good if $T\in R$ at the end. Notice that the new set depends only on the old set and $v$, not on how the old set arose. So the sets $R$ can serve as the states of an automaton.
+
+\begin{idea}[DP of DP]
+Write a DP that tests one given sequence, the \emph{inner} DP. Suppose that after each letter its whole table is a function of the previous table and that letter. Then use the possible tables as states, and let the \emph{outer} DP count how many sequences produce each table.
+\end{idea}
+
+The inner DP may decide, maximise or count, as long as it answers the question about a single sequence. The outer DP never chooses anything on behalf of the inner one. It only chooses letters.
+
+\begin{example}
+Let the values be 1 and 3, and $T=4$. Starting from $\{0\}$ and trying both numbers from every new table, we find only seven tables. Letter ``$+1$'' is drawn in blue and ``$+3$'' in dashed orange.
+\begin{center}
+\begin{tikzpicture}[>=Stealth,every node/.style={font=\small},v/.style={draw=ink,fill=soft,rounded corners=2pt,inner sep=4pt},g/.style={v,fill=mint,draw=leaf},
+o/.style={->,ink,thick},t/.style={->,accent,thick,dashed}]
+\node[v] (A) at (0,0) {$\{0\}$};
+\node[v] (B) at (2.3,1.2) {$\{0,1\}$};\node[v] (C) at (2.3,-1.2) {$\{0,3\}$};
+\node[v] (D) at (5.2,1.2) {$\{0,1,2\}$};\node[g] (E) at (5.2,-1.2) {$\{0,1,3,4\}$};
+\node[v] (F) at (8.6,1.2) {$\{0,1,2,3\}$};\node[g] (G) at (8.6,-1.2) {$\{0,1,2,3,4\}$};
+\draw[o] (A)--(B);\draw[t] (A)--(C);\draw[o] (B)--(D);\draw[t] (B)--(E);
+\draw[o] (C)--(E);\draw[t] (C) to[min distance=8mm,out=-110,in=-70] (C);
+\draw[o] (D)--(F);\draw[t] (D)--(G);\draw[o] (E)--(G);
+\draw[t] (E) to[min distance=8mm,out=-110,in=-70] (E);
+\draw[o] (F) to[bend right=15] (G);\draw[t] (F) to[bend left=15] (G);
+\draw[o] ([xshift=-5mm]G.south) to[min distance=8mm,out=-115,in=-65] ([xshift=-1.5mm]G.south);\draw[t] ([xshift=1.5mm]G.south) to[min distance=8mm,out=-115,in=-65] ([xshift=5mm]G.south);
+\end{tikzpicture}
+\end{center}
+The tables with 4 in them (green) are accepting. For $n=2$, the outer DP has one sequence at $\{0,1,2\}$, one at $\{0,3\}$, and two at $\{0,1,3,4\}$. For $n=3$, the only sequences that are not good are $(1,1,1)$ at $\{0,1,2,3\}$ and $(3,3,3)$ at $\{0,3\}$, so the answer is $8-2=6$. The sequence $(1,3,1)$ can form 4 in two ways but is counted once.
+\end{example}
+
+\begin{claim}
+The outer DP counts every good sequence exactly once.
+\end{claim}
+\begin{proof}
+The table of the inner DP is determined by the sequence, so each sequence has one run. By induction on its length, the run ends in exactly the table that the inner DP would compute. Good tables are therefore reached exactly by good sequences, and the first claim of the chapter applies.
+\end{proof}
+
+\subsection*{Finding the tables by search}
+
+There may be $2^T$ subsets of $\{1,\dots,T\}$, but often only a small part can be reached. We need not describe that part ourselves. Begin with the starting table, apply every letter to every table found, and use a \code{map} to give each new table a number. This is a breadth-first search, and it stops when no new table appears.
+
+\cppfile{dp-automata-matrix/explore.hpp}{Turning an inner DP into an automaton}
+
+With values 1 to 6 and $T=20$, this finds 362 tables, compared with $2^{20}$ possible sets. There is no general formula for such counts. Run the search on the largest input before you build a solution on it.
+
+The function needs a finite number of tables. This often requires a \emph{cap}: values beyond which the exact number no longer matters are all stored as one value. Take the sequences in which every block of consecutive elements has sum at most $K$. The inner DP keeps one number $e$, the largest sum of a block ending at the last element, or 0 for an empty block. A number $v$ changes it to $\max(0,e+v)$. If $e$ ever exceeds $K$ the sequence is bad for good, so all such cases become the single value $K+1$, which never changes again. There are $K+2$ tables. With values $+1$ and $-1$ and $K=2$, the numbers of good sequences of lengths 0 to 5 are $1,2,4,7,13,23$.
+
+\cppfile{dp-automata-matrix/inner_tables.hpp}{Two inner DPs}
+
+In \code{canReach} the set $R$ is a bit mask, and the shift performs the knapsack step. Sums above $T$ are cut off, which is another cap: values are positive, so a sum above $T$ can never come back to $T$.
+
+\section{Merging tables that behave alike}
+
+Different tables may lead to the same answers whatever follows. In the last picture, both green tables stay green forever, so they could be one state. Fewer states mean a faster outer DP, and in matrix form the saving is cubed.
+
+Call two states \emph{equivalent} if for every continuation $w$, including the empty one, either both accept after reading $w$ or both reject. Equivalent states may be merged: the letter $c$ takes equivalent states to equivalent states, since a continuation $w$ after $c$ is the continuation $cw$ before it.
+
+To find all equivalent pairs, begin with two groups, accepting and rejecting. In each round, split the groups: two states stay together only if they were together and, for each letter $c$, their next states were together too. Stop when a round splits nothing.
+
+\begin{claim}
+After $r$ rounds, two states are in the same group exactly when no continuation of length at most $r$ separates them, that is, is accepted from one and rejected from the other.
+\end{claim}
+\begin{proof}
+For $r=0$ this is the starting division. Suppose it holds for $r$. A continuation of length at most $r+1$ is either empty, or a letter $c$ and then at most $r$ letters. The first kind is covered by being together before. The second kind fails to separate the states exactly when their next states under every $c$ were together after $r$ rounds. This is the splitting rule.
+\end{proof}
+
+If a round changes nothing, no later round will, so the groups are correct for continuations of every length. Each earlier round adds at least one group, so for $m$ states there are at most $m$ rounds.
+
+\begin{example}
+In the $T=4$ automaton, abbreviate the tables in the order found by the search as $0{:}\{0\}$, $1{:}\{0,1\}$, $2{:}\{0,3\}$, $3{:}\{0,1,2\}$, $4{:}\{0,1,3,4\}$, $5{:}\{0,1,2,3\}$, $6{:}\{0,1,2,3,4\}$.
+\begin{itemize}
+\item Start: $\{4,6\}$ and $\{0,1,2,3,5\}$.
+\item Round 1: from 0, both letters stay in the rejecting group. From 1 and from 3, only ``$+3$'' reaches the accepting group. From 2, only ``$+1$'' does. From 5, both do. The groups are $\{4,6\},\{0\},\{1,3\},\{2\},\{5\}$.
+\item Round 2: ``$+1$'' takes 1 to 3 and takes 3 to 5, which are in different groups, so 1 and 3 separate.
+\item Round 3: nothing changes. Six states remain, with 4 and 6 merged.
+\end{itemize}
+\end{example}
+
+\cppfile{dp-automata-matrix/merge_states.hpp}{Merging equivalent states}
+
+With values 1, 2, 3 and $T=12$, the search finds 38 tables and merging leaves 23. The classical name of this procedure is Moore's algorithm. No deterministic automaton with fewer states does the same job, provided every state can be reached from the start: two words that lead to inequivalent states must lead to different states in any other automaton as well, because some continuation has different results after them.
+
+In a contest, use merging in two ways. You can put it in the program. Or you can run it on your own machine for small parameters, look at which tables are merged, and find a smaller description of the state by hand.
+
+\section{Tables with small differences}
+
+Sometimes the inner table is an array of numbers, but neighbouring entries are closely related. Then we store the differences.
+
+The \emph{longest common subsequence} (LCS) of two words is the longest word obtainable from each of them by deleting letters. Let $t$ be a fixed word of length $m\le15$ or so. For each length $l$, how many words $w$ of length $n$ have an LCS with $t$ of length exactly $l$?
+
+The inner DP is the one from \chref{sequence-dp}. For the part of $w$ read so far, let $L_j$ be its LCS with the first $j$ letters of $t$, where $0\le j\le m$. When a letter $c$ is added to $w$, the new values $L'_j$ are $L'_0=0$ and
+\[ L'_{j+1}=\max\bigl(L_{j+1},\ L'_j,\ L_j+1\text{ if }t_j=c\bigr). \]
+Either the last letters are not both used, or they are matched with each other. A table seems to have $(m+1)^{m+1}$ possibilities, but the following fact removes nearly all of them.
+
+\begin{claim}
+For $0\le j<m$, the difference $L_{j+1}-L_j$ is 0 or 1.
+\end{claim}
+\begin{proof}
+It is not negative, because a longer prefix of $t$ allows every old common subsequence. It is at most 1, because deleting the use of the letter $t_j$ from a common subsequence shortens it by at most one and leaves one that uses only the first $j$ letters.
+\end{proof}
+
+Since $L_0=0$, the $m$ differences determine the table. We store them as bits: bit $j$ is $L_{j+1}-L_j$. So there are at most $2^m$ states, and the LCS with the whole of $t$, which is $L_m$, is the number of one bits.
+
+\begin{example}
+Let $t=\mathtt{aba}$ and read $w=\mathtt{aba}$.
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+read so far & $L_0,L_1,L_2,L_3$ & differences & LCS\\\midrule
+nothing & 0, 0, 0, 0 & 0, 0, 0 & 0\\
+\code{a} & 0, 1, 1, 1 & 1, 0, 0 & 1\\
+\code{ab} & 0, 1, 2, 2 & 1, 1, 0 & 2\\
+\code{aba} & 0, 1, 2, 3 & 1, 1, 1 & 3\\\bottomrule
+\end{tabular}
+\end{center}
+After reading \code{a}, $L_3=1$ and not 2, although \code{a} occurs twice in $t$, because the word read has only one letter. Over all 8 words of length 3 on the letters \code{a} and \code{b}, the counts for LCS 0, 1, 2, 3 are $0,1,6,1$. The single word with LCS 1 is \code{bbb}.
+\end{example}
+
+\cppfile{dp-automata-matrix/lcs_counts.hpp}{Counting words by their LCS with a fixed word}
+
+All transitions are computed once, in $O(2^mkm)$ time. The outer DP then takes $O(2^mkn)$. Computing transitions inside the outer loop would multiply its cost by $m$.
+
+\section{Designing the state}
+
+Start with the test for one sequence, and ask what it must remember. The following questions usually lead to a usable state.
+
+\begin{itemize}
+\item \textbf{Is it deterministic?} If the test makes guesses, replace the state by the set of states that some guess could be in, as we did with $R$. An automaton with $q$ states and guesses becomes one with at most $2^q$ sets of states.
+\item \textbf{Which values are too large to matter?} Cap them. For ``at least three'', the counts 3 and above are one state.
+\item \textbf{Does the order of reading matter?} If only the number of copies of each kind of item counts, let one letter be ``$q$ copies of kind $i$'' and read the kinds in order. For multisets, multiply by the number of ways to choose copies.
+\item \textbf{Which entries can still affect the answer?} Drop the others, or set them to a fixed value.
+\item \textbf{Do neighbouring entries have small differences?} Store the differences.
+\end{itemize}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Counting runs in place of words.} If two arrows with the same letter leave one state, one word may have many runs. Counting then gives the wrong result, though the test for a single word still works.
+\item \textbf{Storing only the answer so far.} The state must contain everything the inner DP needs in order to continue. Its best value alone is rarely enough.
+\item \textbf{Capping too early.} A cap is allowed only if all capped values have the same future. With negative numbers, a sum above the target may come back.
+\item \textbf{Products in the wrong order.} With row vectors, the first letter's matrix is on the left. In a segment tree, always join left with right.
+\item \textbf{Empty words.} Check whether the start state should accept.
+\end{itemize}
+\end{pitfall}
+
+\needspace{20\baselineskip}
+\begin{problems}
+\prob{Codeforces}{Easy Problem}{https://codeforces.com/problemset/problem/1096/D}{1800}
+\prob{Codeforces}{Wet Shark and Blocks}{https://codeforces.com/problemset/problem/621/E}{2000}
+\prob{Codeforces}{Lucky Common Subsequence}{https://codeforces.com/problemset/problem/346/B}{2000}
+\prob{Codeforces}{Anthem of Berland}{https://codeforces.com/problemset/problem/808/G}{2300}
+\prob{AtCoder}{Banned Substrings}{https://atcoder.jp/contests/abc305/tasks/abc305_g}{Hard}
+\prob{Codeforces}{William The Oblivious}{https://codeforces.com/problemset/problem/1609/E}{2400}
+\prob{AtCoder}{01? Queries}{https://atcoder.jp/contests/abc246/tasks/abc246_h}{Hard}
+\prob{Codeforces}{New Year and Old Subsequence}{https://codeforces.com/problemset/problem/750/E}{2600}
+\prob{Codeforces}{LCS Again}{https://codeforces.com/problemset/problem/578/D}{2700}
+\prob{Codeforces}{Foreigner}{https://codeforces.com/problemset/problem/1142/D}{2800}
+\prob{AtCoder}{Median Replace}{https://atcoder.jp/contests/agc022/tasks/agc022_e}{Very hard}
+\prob{Codeforces}{Minimal Subset Difference}{https://codeforces.com/problemset/problem/924/F}{3200}
+\end{problems}
