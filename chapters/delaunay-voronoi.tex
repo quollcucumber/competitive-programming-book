@@ -1,0 +1,307 @@
+\chapter{Delaunay Triangulation and Voronoi Diagrams}\label{ch:delaunay-voronoi}
+\chapterinfo{5}{\chref{convex-hull}, \chref{half-plane-intersection}, \chref{divide-and-conquer}, \chref{mst}}{$O(n\log n)$ to build, $O(n)$ edges}
+
+Given $n$ different points in the plane, which pairs of them are ``neighbours''? There are $n(n-1)/2$ pairs, about $2\cdot10^{10}$ when $n=200\,000$, and most of them are irrelevant: two points on opposite sides of the map will not be each other's nearest point and will not be joined in a cheapest network. This chapter builds a list of at most $3n$ pairs that is enough for questions of this kind.
+
+There are two pictures of the same information. The \emph{Voronoi diagram} divides the plane into regions, one for each point. The \emph{Delaunay triangulation} joins the points whose regions touch.
+
+\section{Two pictures of one structure}
+
+Call the given points \emph{sites}. The \emph{Voronoi cell} of a site $p$ is the set of all places in the plane that are at least as close to $p$ as to every other site. The places closer to $p$ than to $q$ form a half-plane, bounded by the line that crosses the middle of the segment $pq$ at a right angle. So a cell is an intersection of $n-1$ half-planes. It is convex, and it may be infinite. Its sides are called Voronoi edges and its corners Voronoi vertices.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62,vor/.style={thick,accent}]
+\begin{scope}\coordinate (A) at (0,1);\coordinate (B) at (0,6);\coordinate (C) at (2,0);\coordinate (D) at (2,3);\coordinate (E) at (3,6);\coordinate (F) at (5,0);\coordinate (G) at (6,5);\coordinate (H) at (8,3);
+\begin{scope}\clip (-1.6,-1.2) rectangle (9.4,7.2);\fill[warm!60] (4,4)--(4.667,2.667)--(3.5,1.5)--(1.5,1.5)--(-.5,3.5)--(1.5,4.833)--cycle;
+\draw[vor] (-0.500,3.500)--(1.500,1.500);
+\draw[vor] (-0.500,3.500)--(-9.500,3.500);
+\draw[vor] (1.500,1.500)--(-2.525,-6.550);
+\draw[vor] (1.500,1.500)--(3.500,1.500);
+\draw[vor] (3.500,1.500)--(3.500,-7.500);
+\draw[vor] (4.667,2.667)--(3.500,1.500);
+\draw[vor] (4.667,2.667)--(5.500,2.500);
+\draw[vor] (5.500,2.500)--(11.864,-3.864);
+\draw[vor] (5.500,2.500)--(11.864,8.864);
+\draw[vor] (4.000,4.000)--(4.667,2.667);
+\draw[vor] (4.000,4.000)--(6.846,12.538);
+\draw[vor] (1.500,4.833)--(-0.500,3.500);
+\draw[vor] (1.500,4.833)--(4.000,4.000);
+\draw[vor] (1.500,4.833)--(1.500,13.833);\end{scope}\fill[black] (A) circle(3pt) node[left,font=\small,black]{$A$};\fill[black] (B) circle(3pt) node[left,font=\small,black]{$B$};\fill[black] (C) circle(3pt) node[below,font=\small,black]{$C$};\fill[black] (D) circle(3pt) node[left,font=\small,black]{$D$};\fill[black] (E) circle(3pt) node[above,font=\small,black]{$E$};\fill[black] (F) circle(3pt) node[below,font=\small,black]{$F$};\fill[black] (G) circle(3pt) node[above right,font=\small,black]{$G$};\fill[black] (H) circle(3pt) node[right,font=\small,black]{$H$};\node[font=\small] at (4,-1.9){Voronoi diagram, cell of $D$ shaded};\end{scope}
+\begin{scope}[xshift=13cm]\coordinate (A) at (0,1);\coordinate (B) at (0,6);\coordinate (C) at (2,0);\coordinate (D) at (2,3);\coordinate (E) at (3,6);\coordinate (F) at (5,0);\coordinate (G) at (6,5);\coordinate (H) at (8,3);\begin{scope}\clip (-1.6,-1.2) rectangle (9.4,7.2);\begin{scope}[vor/.style={accent!45,dashed}]\draw[vor] (-0.500,3.500)--(1.500,1.500);
+\draw[vor] (-0.500,3.500)--(-9.500,3.500);
+\draw[vor] (1.500,1.500)--(-2.525,-6.550);
+\draw[vor] (1.500,1.500)--(3.500,1.500);
+\draw[vor] (3.500,1.500)--(3.500,-7.500);
+\draw[vor] (4.667,2.667)--(3.500,1.500);
+\draw[vor] (4.667,2.667)--(5.500,2.500);
+\draw[vor] (5.500,2.500)--(11.864,-3.864);
+\draw[vor] (5.500,2.500)--(11.864,8.864);
+\draw[vor] (4.000,4.000)--(4.667,2.667);
+\draw[vor] (4.000,4.000)--(6.846,12.538);
+\draw[vor] (1.500,4.833)--(-0.500,3.500);
+\draw[vor] (1.500,4.833)--(4.000,4.000);
+\draw[vor] (1.500,4.833)--(1.500,13.833);\end{scope}\end{scope}\draw[thick,ink] (A)--(B);\draw[thick,ink] (A)--(C);\draw[thick,ink] (C)--(F);\draw[thick,ink] (F)--(H);\draw[thick,ink] (H)--(G);\draw[thick,ink] (G)--(E);\draw[thick,ink] (E)--(B);\draw[thick,ink] (A)--(D);\draw[thick,ink] (C)--(D);\draw[thick,ink] (B)--(D);\draw[thick,ink] (D)--(F);\draw[thick,ink] (D)--(G);\draw[thick,ink] (D)--(E);\draw[thick,ink] (F)--(G);\fill[black] (A) circle(3pt) node[left,font=\small,black]{$A$};\fill[black] (B) circle(3pt) node[left,font=\small,black]{$B$};\fill[black] (C) circle(3pt) node[below,font=\small,black]{$C$};\fill[black] (D) circle(3pt) node[left,font=\small,black]{$D$};\fill[black] (E) circle(3pt) node[above,font=\small,black]{$E$};\fill[black] (F) circle(3pt) node[below,font=\small,black]{$F$};\fill[black] (G) circle(3pt) node[above right,font=\small,black]{$G$};\fill[black] (H) circle(3pt) node[right,font=\small,black]{$H$};\node[font=\small] at (4,-1.9){Delaunay triangulation};\end{scope}
+\end{tikzpicture}
+\end{center}
+
+A place on the border between two cells has two nearest sites. A corner has three: it is equally far from three sites and no site is closer. In other words, a Voronoi vertex is the centre of a circle that passes through three sites and has no site inside. We call a circle \emph{empty} when no site lies strictly inside it. Sites on the circle itself are allowed.
+
+\begin{definition}
+A triangle with corners at three sites is a \emph{Delaunay triangle} if the circle through its corners, the \emph{circumcircle}, is empty.
+\end{definition}
+
+For now assume that no four sites lie on one circle and that the sites are not all on one line. Then the two pictures correspond exactly, which is called \emph{duality}:
+\begin{itemize}
+\item Each Voronoi vertex is the centre of the circumcircle of one Delaunay triangle, and the other way round.
+\item Two cells share an edge exactly when their sites are joined by a Delaunay edge. Any point on the shared edge is the centre of an empty circle through both sites and no others.
+\item The Voronoi edge is perpendicular to the Delaunay edge, though the two segments need not cross. In the figure, $AB$ is on the left border and its Voronoi edge starts at $(-0.5,3.5)$, further left.
+\end{itemize}
+
+The second point gives a useful test, which we will use in every proof:
+
+\begin{idea}[Edge test]
+Two sites $u$ and $v$ are joined in the Delaunay triangulation if some circle through $u$ and $v$ has all other sites strictly outside.
+\end{idea}
+
+\subsection{How many edges?}
+
+Suppose the triangles fill the convex hull of the sites, which Section~\ref{delaunay-voronoi:lifting} proves. Let $h$ be the number of sites on the border of the hull, $t$ the number of triangles and $m$ the number of edges. Count the sides of all triangles: each of the $h$ hull edges is a side of one triangle and every other edge of two, so $3t+h=2m$. Euler's formula for a connected drawing without crossings says $n-m+f=2$, where $f$ counts the regions including the outside, so $f=t+1$. Eliminating $t$ gives
+\[ m=3n-3-h . \]
+As $h\ge3$, there are at most $3n-6$ edges. In the figure, $n=8$ and $h=7$, so $m=14$. The average number of neighbours of a site is $2m/n<6$, although one site can have as many as $n-1$.
+
+\section{Is a point inside the circle?}\label{delaunay-voronoi:incircle}
+
+Everything rests on one test: given a triangle $a,b,c$ in anticlockwise order and a fourth point $d$, is $d$ strictly inside the circumcircle? Computing the centre needs divisions. A formula with integers only is better.
+
+Move the picture so that $d$ is at the origin: replace $a,b,c$ by $a-d$, $b-d$, $c-d$. Write $\times$ for the cross product and $|a|^2$ for the squared length of $a$. Define
+\[ I=(b\times c)\,|a|^2+(c\times a)\,|b|^2+(a\times b)\,|c|^2 . \]
+
+\begin{claim}
+Let $S>0$ be twice the area of triangle $abc$, let $r$ be the circumradius and $\delta$ the distance from $d$ to the centre. Then $I=S\,(r^2-\delta^2)$. So $d$ is strictly inside the circle exactly when $I>0$, and on it when $I=0$.
+\end{claim}
+\begin{proof}
+Let $o$ be the centre, so $\delta=|o|$ because $d$ is the origin. Since $|a-o|^2=r^2$, we have $|a|^2=2\,a\cdot o+(r^2-\delta^2)$, and the same for $b$ and $c$. Put these into $I$ and separate the two parts:
+\[ I=2\,o\cdot\big[(b\times c)\,a+(c\times a)\,b+(a\times b)\,c\big]+(r^2-\delta^2)\big[b\times c+c\times a+a\times b\big]. \]
+The second bracket is the shoelace formula for $S$. The first bracket is the zero vector: multiplying out its $x$-coordinate gives $b_xc_ya_x-b_yc_xa_x+c_xa_yb_x-c_ya_xb_x+a_xb_yc_x-a_yb_xc_x$, where all terms cancel in pairs, and $y$ is the same with the roles swapped.
+\end{proof}
+
+\begin{example}
+Take $a=(2,3)$, $b=(6,5)$, $c=(3,6)$ and $d=(5,3)$. The shifted points are $(-3,0)$, $(1,2)$ and $(-2,3)$, with squared lengths $9$, $5$ and $13$. The cross products are $b\times c=3+4=7$, $c\times a=0+9=9$ and $a\times b=-6-0=-6$. So $I=7\cdot9+9\cdot5-6\cdot13=30>0$: the point is inside.
+
+Check with the claim. The centre is $(4,4)$ and $r^2=5$. The distance from $d$ satisfies $\delta^2=1+1=2$, and $S=7+9-6=10$. Indeed $10\cdot(5-2)=30$.
+\end{example}
+
+With coordinates up to $10^9$ in size, differences are at most $2\cdot10^9$, squared lengths at most $8\cdot10^{18}$, and so are the cross products. Each of the three products is at most $6.4\cdot10^{37}$. Any two of them add up to less than $1.3\cdot10^{38}$, which \code{\_\_int128} can hold (its limit is about $1.7\cdot10^{38}$). The full sum is smaller still. It is a determinant equal to 6 times the volume of a tetrahedron whose corners are inside a box of size $2\cdot10^9\times2\cdot10^9\times2\cdot10^{18}$ (the next section shows where the third coordinate comes from), so it is at most $4.8\cdot10^{37}$.
+
+\cppfile{delaunay-voronoi/incircle.hpp}{The exact circle test}
+
+\section{Lifting to a bowl}\label{delaunay-voronoi:lifting}
+
+Why do the empty triangles fit together without gaps or overlaps? There is a beautiful way to see it. Move every point $(x,y)$ straight up to height $z=x^2+y^2$. All sites now lie on a bowl-shaped surface.
+
+Take a circle with centre $(o_x,o_y)$ and radius $r$. A point is on it when $(x-o_x)^2+(y-o_y)^2=r^2$. Expanding and replacing $x^2+y^2$ by $z$ turns this into
+\[ z=2o_x\,x+2o_y\,y+(r^2-o_x^2-o_y^2), \]
+which is a plane in space. Points strictly inside the circle have ``$<$'' in place of ``$=$'', so their lifted copies are strictly \emph{below} the plane.
+
+\begin{center}
+\begin{tikzpicture}[xscale=1.15,yscale=0.42]
+\draw[thick,ink,domain=-2.6:3.4,samples=60] plot(\x,{\x*\x});
+\draw[-{Stealth}] (-3,-1.6)--(4,-1.6) node[right]{$x$};
+\draw[thick,accent] (-1.8,-.6)--(3.2,9.4);
+\foreach \x in {-1,3}{\draw[dashed,gray] (\x,-1.6)--(\x,\x*\x);\fill[accent] (\x,\x*\x) ellipse(2.2pt and 6pt);\fill[accent] (\x,-1.6) ellipse(2.2pt and 6pt);}
+\foreach \x/\c in {1.4/leaf,-2.2/black}{\draw[dashed,gray] (\x,-1.6)--(\x,\x*\x);\fill[\c] (\x,\x*\x) ellipse(2.2pt and 6pt);\fill[\c] (\x,-1.6) ellipse(2.2pt and 6pt);}
+\draw[ultra thick,accent] (-1,-1.6)--(3,-1.6);
+\node[font=\small,leaf!80!black,right] at (1.55,1.5){inside: below the line};
+\node[font=\small,left] at (-2.3,5){outside: above};
+\end{tikzpicture}
+
+\small The same picture with one dimension less. A line through two lifted points cuts the bowl. The points between them, inside the ``circle'', are exactly those below the line.
+\end{center}
+
+So a triangle has an empty circumcircle exactly when no lifted site is below the plane through its three lifted corners. That is the definition of a face on the \emph{underside} of the convex hull of the lifted sites, the part you see when looking straight up from below. The convex hull in space is the smallest convex solid containing the points (see \chref{geometry-3d-transforms}).
+
+\begin{theorem}
+Seen from below, the underside of the hull of the lifted sites is the Delaunay triangulation. Therefore the Delaunay triangles cover the convex hull of the sites exactly once, and if no four sites are on a common circle, the triangulation is unique.
+\end{theorem}
+\begin{proof}
+A vertical line through any point of the flat hull enters the solid hull exactly once, through its underside. So the faces of the underside, pressed flat, cover the hull once without overlap. If no four sites are on a circle, no four lifted sites are on a non-vertical plane, so every face there is a triangle. Its circumcircle is empty by the argument above. In the other direction, each empty triangle is such a face. A solid has only one underside, hence uniqueness.
+\end{proof}
+
+This also tells us what happens when four or more sites share an empty circle, as in a square grid. The face has more than three corners, and we may cut it into triangles in any way. All results are called Delaunay triangulations. The Voronoi diagram stays unique, with a corner where more than three cells meet.
+
+\subsection{A first algorithm: flipping edges}
+
+Start with any triangulation of the sites. Look at an edge $ab$ with triangles $abc$ and $bad$ on its two sides. If $d$ is strictly inside the circumcircle of $abc$, replace the edge $ab$ by $cd$. This is called a \emph{flip}.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62]
+\foreach \s/\u/\v/\w/\z in {0/a/b/c/d,9/c/d/a/b}{\begin{scope}[xshift=\s cm]
+\coordinate (a) at (0,0);\coordinate (b) at (4,0);\coordinate (c) at (2,2.6);\coordinate (d) at (2.6,-1);
+\fill[soft] (a)--(d)--(b)--(c)--cycle;\draw[thick,ink] (a)--(d)--(b)--(c)--cycle;\draw[very thick,accent] (\u)--(\v);
+\foreach \p/\q in {a/left,b/right,c/above,d/below right}\fill (\p) circle(2.8pt) node[\q]{$\p$};
+\end{scope}}
+\draw[leaf,dashed] (2,.5308) circle(2.0692);
+\draw[-{Stealth},thick] (5.7,.8)--(7.8,.8) node[midway,above,font=\small]{flip};
+\node[font=\small] at (2,-2.3){$d$ is inside the circle of $abc$};
+\draw[leaf,dashed] (1.7658+9,.7112) circle(1.9036);
+\node[font=\small] at (11,-2.3){$b$ is outside the circle of $adc$};
+\end{tikzpicture}
+\end{center}
+
+The flip is always possible. The lines $ca$ and $cb$ leave the circle at $a$ and $b$, so the part of the circle beyond $ab$ is inside the angle at $c$. Hence $cd$ crosses $ab$. In the lifted picture, the four lifted points form a tetrahedron, and the flip replaces its upper two faces by its lower two. The surface moves down at some places and up at none, so no triangulation can appear twice and the process stops. When it stops, the surface bends upwards at every edge. A surface that is convex at every edge is convex as a whole, so it is the underside of the hull.
+
+Flipping is easy to understand, but a poor start can need about $n^2$ flips. The next method takes $O(n\log n)$ always.
+
+\section{Divide and conquer}
+
+Sort the sites by $x$, and by $y$ among equal $x$. Split the list in the middle into a left set $L$ and a right set $R$. Triangulate each recursively until only two or three points remain, where the answer is a segment, a triangle or two segments on a line. The work is in \emph{merging} two finished triangulations.
+
+One fact limits what a merge can do. If an edge between two sites of $L$ is Delaunay for all sites, it has an empty circle, and that circle is still empty when we look at $L$ alone. So the edge was already there. \textbf{A merge deletes some old edges and adds edges between $L$ and $R$, never a new edge inside one half.}
+
+The added edges all cross the gap between the halves, one above the other. We find them from bottom to top. Suppose $u\in L$ and $v\in R$ are joined by the newest such edge, called the \emph{base}. Imagine an elastic circle that always passes through $u$ and $v$ and grows upwards from the base. The first site $w$ above the base that it touches gives the triangle on top of the base. If $w\in R$, the new base is $uw$, and if $w\in L$, it is $wv$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.8]
+\clip (-2.6,-1.3) rectangle (9.4,4.7);
+\coordinate (u) at (1,0);\coordinate (v) at (4,0);
+\draw[gray] (2.5,0) circle(1.5);
+\draw[gray] (2.5,.7) circle(1.6553);
+\draw[thick,leaf] (2.5,1.5) circle(2.1213);
+\draw[very thick,ink] (u)--(v);
+\coordinate (w) at (4.4,2.443);
+\draw[thick,accent,dashed] (u)--(w)--(v);
+\fill (u) circle(2.5pt) node[below left]{$u$};\fill (v) circle(2.5pt) node[below right]{$v$};\fill[accent] (w) circle(3pt) node[right,black]{$w$ is touched first};
+\fill (.1,3.4) circle(2.5pt);\fill (5.4,3.6) circle(2.5pt);\fill (-.9,1.3) circle(2.5pt);
+\node[font=\small] at (2.5,-.35){base};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Finding the first site quickly}
+
+Look for the first site touched in $L$ and the first in $R$ separately, then compare the two with one circle test. Consider $L$; the other side is a mirror image. A site is \emph{above} the base if it is strictly on the left of the direction from $u$ to $v$.
+
+Every site keeps its edges in a ring sorted by direction. In the ring of $u$, start at the base and turn anticlockwise. Let the old neighbours of $u$ met on the way be $c_1,c_2,\dots$ in this order. Only those above the base are candidates.
+
+\begin{idea}[Deleting candidates]
+If $c_2$ is above the base and strictly inside the circle through $u$, $v$, $c_1$, delete the edge $uc_1$ and continue with $c_2$ in the place of $c_1$. Otherwise $c_1$ is the first site of $L$ that the growing circle touches.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.8]
+\coordinate (u) at (0,0);\coordinate (v) at (3.4,0);\coordinate (c1) at (1,3.0);\coordinate (c2) at (-.6,1.6);
+\draw[leaf,dashed] (1.7,1.1) circle(2.0248);
+\draw[very thick,ink] (u)--(v);\draw[thick,accent,dashed] (u)--(c1);\draw[thick,ink] (u)--(c2)--(c1);
+\foreach \p/\n/\d in {u/u/below left,v/v/below right,c1/c_1/above,c2/c_2/left}\fill (\p) circle(2.6pt) node[\d]{$\n$};
+\node[font=\small] at (1.7,-1.5){$c_2$ outside: keep $uc_1$};
+\begin{scope}[xshift=8cm]
+\coordinate (u) at (0,0);\coordinate (v) at (3.4,0);\coordinate (c1) at (1,3.0);\coordinate (c2) at (.2,1.9);
+\draw[leaf,dashed] (1.7,1.1) circle(2.0248);
+\draw[very thick,ink] (u)--(v);\draw[thick,accent,dashed] (u)--(c1);\draw[thick,ink] (u)--(c2)--(c1);
+\foreach \p/\n/\d in {u/u/below left,v/v/below right,c1/c_1/above,c2/c_2/left}\fill (\p) circle(2.6pt) node[\d]{$\n$};
+\node[font=\small] at (1.7,-1.5){$c_2$ inside: delete $uc_1$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{proof}[Why this is right]
+Assume again that no four sites share a circle. Let $w$ be the first site of $L$ touched.
+
+\emph{$w$ is an old neighbour of $u$.} The circle through $u,v,w$ has no site of $L$ inside it above the base, because $w$ was first. Below the base it has none either: the base itself has an empty circle, and as the circle grows upwards its part below the base only shrinks. So this circle shows that $uw$ passes the edge test for $L$ alone. Therefore $w$ is among $c_1,c_2,\dots$
+
+\emph{Deleting is justified.} Suppose $c_2$ is inside the circle $C$ through $u,v,c_1$. The points $c_2$ and $v$ are on opposite sides of the line $uc_1$. Every other circle through $u$ and $c_1$ sticks out of $C$ on one side of this line and lies within $C$ on the other. If it lies within $C$ on the side of $c_2$, it sticks out on the side of $v$ and has $v$ inside. If it sticks out on the side of $c_2$, it has $c_2$ inside. So no circle through $u$ and $c_1$ is empty, and the edge must go.
+
+\emph{Stopping is justified.} Suppose $c_1$ is not $w$. Then $w=c_i$ for some later $i$, and $w$ is inside $C$, since it is touched before $c_1$. Because $c_1$ and $c_2$ follow each other in the ring of $u$ and there are sites of $L$ to the left of $uc_1$, the triangle $u,c_1,c_2$ is a Delaunay triangle of $L$. Its circle $C'$ has no site of $L$ inside, in particular not $w$. On the side of $c_2$, then, $C'$ does not contain all of $C$, so it lies within $C$ there. So $c_2$, which is on $C'$, is inside $C$, and the test would not have stopped. (If $i=2$ this holds at once.)
+
+Edges deleted earlier in the same merge do not disturb this. The final triangles below the base have already covered them, so they are no longer part of the region above it.
+\end{proof}
+
+If neither side has a candidate above the base, the base is the upper edge of the common hull and the merge is finished. The very first base is the lower edge of the common hull. We find it like this: start with the rightmost site of $L$ and the leftmost of $R$. While the previous site on the hull of $L$, or the next one on the hull of $R$, is below the current connection, move there.
+
+\begin{example}
+Eight sites: $A(0,1)$, $B(0,6)$, $C(2,0)$, $D(2,3)$ on the left and $E(3,6)$, $F(5,0)$, $G(6,5)$, $H(8,3)$ on the right.
+\begin{center}
+\begin{tikzpicture}[scale=0.55]
+\begin{scope}[xshift=0cm,yshift=0cm]\coordinate (A) at (0,1);\coordinate (B) at (0,6);\coordinate (C) at (2,0);\coordinate (D) at (2,3);\coordinate (E) at (3,6);\coordinate (F) at (5,0);\coordinate (G) at (6,5);\coordinate (H) at (8,3);\draw[thick,ink] (A)--(B);\draw[thick,ink] (C)--(D);\draw[thick,ink] (A)--(C);\draw[thick,ink] (A)--(D);\draw[thick,ink] (B)--(D);\draw[thick,accent] (G)--(H);\draw[thick,accent] (F)--(H);\draw[thick,accent] (F)--(G);\draw[thick,accent] (E)--(G);\draw[thick,accent] (E)--(F);\draw[very thick,leaf] (C)--(F);\fill[ink] (A) circle(3pt) node[left,font=\small,black]{$A$};\fill[ink] (B) circle(3pt) node[left,font=\small,black]{$B$};\fill[ink] (C) circle(3pt) node[below,font=\small,black]{$C$};\fill[ink] (D) circle(3pt) node[left,font=\small,black]{$D$};\fill[accent] (E) circle(3pt) node[above,font=\small,black]{$E$};\fill[accent] (F) circle(3pt) node[below,font=\small,black]{$F$};\fill[accent] (G) circle(3pt) node[above right,font=\small,black]{$G$};\fill[accent] (H) circle(3pt) node[right,font=\small,black]{$H$};\node[font=\small] at (4,-1.7){1. lowest connection $CF$};\end{scope}
+\begin{scope}[xshift=12.5cm,yshift=0cm]\coordinate (A) at (0,1);\coordinate (B) at (0,6);\coordinate (C) at (2,0);\coordinate (D) at (2,3);\coordinate (E) at (3,6);\coordinate (F) at (5,0);\coordinate (G) at (6,5);\coordinate (H) at (8,3);\draw[thick,ink] (A)--(B);\draw[thick,ink] (C)--(D);\draw[thick,ink] (A)--(C);\draw[thick,ink] (A)--(D);\draw[thick,ink] (B)--(D);\draw[thick,accent] (G)--(H);\draw[thick,accent] (F)--(H);\draw[thick,accent] (F)--(G);\draw[thick,accent] (E)--(G);\draw[thick,accent] (E)--(F);\draw[very thick,leaf] (C)--(F);\draw[very thick,leaf] (D)--(F);\fill[ink] (A) circle(3pt) node[left,font=\small,black]{$A$};\fill[ink] (B) circle(3pt) node[left,font=\small,black]{$B$};\fill[ink] (C) circle(3pt) node[below,font=\small,black]{$C$};\fill[ink] (D) circle(3pt) node[left,font=\small,black]{$D$};\fill[accent] (E) circle(3pt) node[above,font=\small,black]{$E$};\fill[accent] (F) circle(3pt) node[below,font=\small,black]{$F$};\fill[accent] (G) circle(3pt) node[above right,font=\small,black]{$G$};\fill[accent] (H) circle(3pt) node[right,font=\small,black]{$H$};\node[font=\small] at (4,-1.7){2. $D$ wins, add $DF$};\end{scope}
+\begin{scope}[xshift=0cm,yshift=-9.8cm]\coordinate (A) at (0,1);\coordinate (B) at (0,6);\coordinate (C) at (2,0);\coordinate (D) at (2,3);\coordinate (E) at (3,6);\coordinate (F) at (5,0);\coordinate (G) at (6,5);\coordinate (H) at (8,3);\draw[thick,ink] (A)--(B);\draw[thick,ink] (C)--(D);\draw[thick,ink] (A)--(C);\draw[thick,ink] (A)--(D);\draw[thick,ink] (B)--(D);\draw[thick,accent] (G)--(H);\draw[thick,accent] (F)--(H);\draw[thick,accent] (F)--(G);\draw[thick,accent] (E)--(G);\draw[very thick,leaf] (C)--(F);\draw[very thick,leaf] (D)--(F);\draw[very thick,leaf] (D)--(G);\draw[dashed,gray] (E)--(F);\fill[ink] (A) circle(3pt) node[left,font=\small,black]{$A$};\fill[ink] (B) circle(3pt) node[left,font=\small,black]{$B$};\fill[ink] (C) circle(3pt) node[below,font=\small,black]{$C$};\fill[ink] (D) circle(3pt) node[left,font=\small,black]{$D$};\fill[accent] (E) circle(3pt) node[above,font=\small,black]{$E$};\fill[accent] (F) circle(3pt) node[below,font=\small,black]{$F$};\fill[accent] (G) circle(3pt) node[above right,font=\small,black]{$G$};\fill[accent] (H) circle(3pt) node[right,font=\small,black]{$H$};\node[font=\small] at (4,-1.7){3. delete $EF$, add $DG$};\end{scope}
+\begin{scope}[xshift=12.5cm,yshift=-9.8cm]\coordinate (A) at (0,1);\coordinate (B) at (0,6);\coordinate (C) at (2,0);\coordinate (D) at (2,3);\coordinate (E) at (3,6);\coordinate (F) at (5,0);\coordinate (G) at (6,5);\coordinate (H) at (8,3);\draw[thick,ink] (A)--(B);\draw[thick,ink] (C)--(D);\draw[thick,ink] (A)--(C);\draw[thick,ink] (A)--(D);\draw[thick,ink] (B)--(D);\draw[thick,accent] (G)--(H);\draw[thick,accent] (F)--(H);\draw[thick,accent] (F)--(G);\draw[thick,accent] (E)--(G);\draw[very thick,leaf] (C)--(F);\draw[very thick,leaf] (D)--(F);\draw[very thick,leaf] (D)--(G);\draw[very thick,leaf] (D)--(E);\draw[very thick,leaf] (B)--(E);\fill[ink] (A) circle(3pt) node[left,font=\small,black]{$A$};\fill[ink] (B) circle(3pt) node[left,font=\small,black]{$B$};\fill[ink] (C) circle(3pt) node[below,font=\small,black]{$C$};\fill[ink] (D) circle(3pt) node[left,font=\small,black]{$D$};\fill[accent] (E) circle(3pt) node[above,font=\small,black]{$E$};\fill[accent] (F) circle(3pt) node[below,font=\small,black]{$F$};\fill[accent] (G) circle(3pt) node[above right,font=\small,black]{$G$};\fill[accent] (H) circle(3pt) node[right,font=\small,black]{$H$};\node[font=\small] at (4,-1.7){4. add $DE$, then $BE$};\end{scope}
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}
+\item The lowest connection is $CF$. On the left, the first candidate at $C$ is $D$, and the next, $A$, is outside the circle through $C,F,D$. On the right, the first candidate at $F$ is $E$. The circle through $C,F,E$ has centre $(3.5,\frac{17}6)$ and squared radius $\approx10.28$. The next candidate $G$ is at squared distance $\approx10.94$, outside.
+\item Compare $D$ with $E$: $D$ is inside the circle through $C,F,E$, so it is touched first. Add $DF$.
+\item With base $DF$, the left candidate is $B$. On the right, $E$ is first, but the circle through $D,F,E$ has centre $(5.5,3.5)$ and squared radius $12.5$, while $G$ is at squared distance $0.25+2.25=2.5$. So $FE$ is deleted. The circle through $D,F,G$ has centre $(\frac{14}3,\frac83)$ and squared radius $\frac{65}9$, and neither $H$ nor $B$ is inside. Add $DG$.
+\item With base $DG$, the candidates are $B$ and $E$. The circle through $D,G,E$ has centre $(4,4)$ and squared radius $5$. $B$ is at squared distance $20$, so $E$ wins. Add $DE$. Now $B$ is the only candidate left. Add $BE$. Nothing is above $BE$, and the merge ends.
+\end{enumerate}
+\end{example}
+
+\subsection{Storing the drawing}
+
+We need to walk around a site in order and to insert and delete edges in $O(1)$. Store each edge twice, once per direction. The two directions have numbers $e$ and $e\oplus1$, where $\oplus$ is xor. \code{to[e]} is the site where $e$ ends, so it starts at \code{to[e\^{}1]}. The edges leaving one site form a circular doubly linked list: \code{nxt[e]} is the next one anticlockwise, and \code{prv[e]} the next one clockwise.
+
+With the hull walked anticlockwise, the hull edge $e$ leaving a site has the outside on its right. The edge just clockwise from it, \code{prv[e]}, is therefore the hull edge back to the previous site. In the same way, \code{nxt[e\^{}1]} is the hull edge that follows $e$. That is all we need for sliding down to the first base. The recursion returns two such edges: from its leftmost and its rightmost site.
+
+\cppfile{delaunay-voronoi/delaunay.hpp}{Delaunay triangulation by divide and conquer}
+
+\paragraph{Cost.} Every step of a merge moves along a hull, deletes an edge or adds one. An edge is added once and deleted at most once, and planar drawings have at most $3n$ edges, so a merge of $n$ sites takes $O(n)$. The recurrence $T(n)=2T(n/2)+O(n)$ gives $O(n\log n)$. The program handles $200\,000$ random points in about half a second.
+
+\paragraph{Ties and lines.} When four sites share a circle, all tests say ``not strictly inside'' and one valid choice is made. If all sites are on one line, there are no triangles, and the result is the path through the sites in sorted order. Repeated points must be removed first.
+
+\section{The shortest connecting network}
+
+Join $n$ sites by straight segments so that all are connected and the total length is smallest. This is the minimum spanning tree of the complete graph, where the weight of an edge is its length. Prim's algorithm takes $O(n^2)$. We can do better by throwing away edges that cannot be used.
+
+\begin{theorem}
+Every edge of a Euclidean minimum spanning tree is in every Delaunay triangulation.
+\end{theorem}
+\begin{proof}
+Let $uv$ be an edge of the tree, and draw the circle with diameter $uv$. Suppose another site $w$ is inside or on it. The angle at $w$ in the triangle $u,v,w$ is at least $90^\circ$, so $uv$ is the longest side: $wu<uv$ and $wv<uv$. Delete $uv$ from the tree. It falls into two parts, one with $u$ and one with $v$. If $w$ is in the part of $u$, add $wv$, otherwise add $wu$. The result is a shorter connecting network, which is impossible. So all other sites are strictly outside the circle, and $uv$ passes the edge test.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.75]
+\draw[leaf,dashed] (0,0) circle(2);\draw[very thick,ink] (-2,0)--(2,0);
+\draw[thick,accent,dashed] (-2,0)--(.6,1.3)--(2,0);
+\fill (-2,0) circle(2.6pt) node[left]{$u$};\fill (2,0) circle(2.6pt) node[right]{$v$};\fill[accent] (.6,1.3) circle(2.6pt) node[above,black]{$w$};
+\end{tikzpicture}
+
+\small A site $w$ in the circle on $uv$ would offer two shorter edges.
+\end{center}
+
+So it is enough to run Kruskal's algorithm on at most $3n-6$ edges. We compare squared lengths, which are integers.
+
+\cppfile{delaunay-voronoi/emst.hpp}{Euclidean minimum spanning tree}
+
+The same reasoning finds the nearest other site of every site. If $q$ is the closest site to $p$, then the circle around $p$ through $q$ is empty. The smaller circle with diameter $pq$ touches it only at $q$, so all other sites are strictly outside. Hence $q$ is a Delaunay neighbour of $p$, and checking the neighbours of all sites costs $O(n)$ in total.
+
+\section{Reading off the Voronoi diagram}
+
+By duality, the corners of the cell of a site $p$ are the circumcentres of the triangles around $p$. The ring of edges visits these triangles in anticlockwise order, so one walk around the ring produces the cell.
+
+For the centre itself, shift $a$ to the origin and let $u=b-a$, $v=c-a$. The centre $o$ satisfies $2\,u\cdot o=|u|^2$ and $2\,v\cdot o=|v|^2$, two linear equations in $o_x,o_y$. Solving them gives
+\[ o=\frac{1}{2(u\times v)}\big(|u|^2v_y-|v|^2u_y,\;|v|^2u_x-|u|^2v_x\big). \]
+
+Which cells are infinite? If $p$ is on the border of the hull, there is a direction pointing away from all other sites, with every site on or behind the perpendicular line through $p$. Going from $p$ in this direction, $p$ stays the nearest site forever. If $p$ is strictly inside the hull, every direction gets closer to some other site eventually, and the cell is finite. In the ring, a site on the border has a gap of $180^\circ$ or more between two neighbouring edges, and the code looks for this.
+
+\cppfile{delaunay-voronoi/voronoi.hpp}{One Voronoi cell}
+
+For site $D$ in our example, the triangles around it are $DFG$, $DGE$, $DEB$, $DBA$, $DAC$ and $DCF$. Their centres are $(\frac{14}3,\frac83)$, $(4,4)$, $(1.5,\frac{29}6)$, $(-0.5,3.5)$, $(1.5,1.5)$ and $(3.5,1.5)$, the corners of the shaded cell in the first figure.
+
+\begin{pitfall}
+\begin{itemize}
+\item Circumcentres can be extremely far away when three sites are nearly on a line. Do not store them as integers, and avoid deciding anything with them that an exact test on the sites can decide.
+\item The constructor sorts the points. Keep the original index with each point if the output needs it.
+\item If the sites are few (about $2000$) and you only want cells, intersecting $n-1$ half-planes for each site costs $O(n^2\log n)$ and is much shorter.
+\item All theorems here are about ordinary straight-line distance. For Manhattan distance see \chref{geometry-3d-transforms}.
+\end{itemize}
+\end{pitfall}
+
+\needspace{7cm}
+\begin{problems}
+\prob{Kattis}{Arctic Network}{https://open.kattis.com/problems/arcticnetwork}{Medium}
+\prob{Kattis}{Closest Pair}{https://open.kattis.com/problems/closestpair2}{Medium}
+\prob{Timus}{Good Manners}{https://acm.timus.ru/problem.aspx?num=1504}{Hard}
+\prob{Library Checker}{Euclidean MST}{https://judge.yosupo.jp/problem/euclidean_mst}{Hard}
+\prob{Timus}{Empire Strikes Back}{https://acm.timus.ru/problem.aspx?num=1520}{Hard}
+\prob{Kattis}{Panda Preserve}{https://open.kattis.com/problems/pandapreserve}{Very hard}
+\end{problems}

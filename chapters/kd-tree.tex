@@ -1,0 +1,189 @@
+\chapter{K-D Trees and Quadtrees}\label{ch:kd-tree}
+\chapterinfo{4}{\chref{bst-order-statistics}, \chref{segment-tree}, \chref{divide-and-conquer}}{Build $O(n\log n)$, rectangle query $O(\sqrt n)$, nearest point fast on typical data but $O(n)$ at worst}
+
+There are $n$ points in the plane and $q$ questions. One asks for the point nearest to a given place, another for the number of points in a rectangle. Looking at every point costs $O(nq)$, which is $4\cdot10^{10}$ steps for $n=q=200\,000$. In one dimension we would sort the points and use binary search. In two dimensions there is no single order that keeps near points together: sorted by $x$, two neighbours in the list can be far apart in $y$.
+
+A \emph{k-d tree} (short for ``$k$-dimensional tree'') keeps the idea of halving and switches direction at every level: split by $x$, then by $y$, then by $x$ again. This chapter uses two dimensions, but the code extends to three or more by cycling through all coordinates.
+
+\section{Building the tree}
+
+To build the tree of a set of points, take the point in the middle of the order by $x$ as the root. Points before it go into the left subtree, points after it into the right one. Each of the two halves is then split by its middle point in the order by $y$, the quarters by $x$, and so on until nothing is left.
+
+\begin{example}[Seven points]
+Take $A(1,5)$, $B(3,1)$, $C(4,6)$, $D(6,3)$, $E(7,7)$, $F(8,2)$, $G(9,5)$. Sorted by $x$ the middle one is $D$. The left half $A,B,C$ has the order $B,A,C$ by $y$, so $A$ is its root. The right half $E,F,G$ has the order $F,G,E$ by $y$, so $G$ is its root.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.55]
+\draw[gray] (0,0) rectangle (10,8);
+\draw[very thick,accent] (6,0)--(6,8);\draw[very thick,ink] (0,5)--(6,5);\draw[very thick,ink] (6,5)--(10,5);
+\foreach \x/\y/\n in {1/5/A,3/1/B,4/6/C,6/3/D,7/7/E,8/2/F,9/5/G}\fill (\x,\y) circle(3.5pt) node[above right=-1pt]{$\n$};
+\begin{scope}[xshift=16cm,yshift=6.6cm,every node/.style={circle,draw,thick,minimum size=6.5mm,inner sep=0pt}]
+\node[accent] (D) at (0,0){$D$};\node[ink] (A) at (-2.4,-2.6){$A$};\node[ink] (G) at (2.4,-2.6){$G$};
+\node (B) at (-3.6,-5.2){$B$};\node (C) at (-1.2,-5.2){$C$};\node (F) at (1.2,-5.2){$F$};\node (E) at (3.6,-5.2){$E$};
+\draw (D)--(A);\draw (D)--(G);\draw (A)--(B);\draw (A)--(C);\draw (G)--(F);\draw (G)--(E);
+\end{scope}
+\node[font=\small,accent] at (21.2,6.6){split by $x$};\node[font=\small,ink] at (21.4,4){split by $y$};
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+We do not need pointers. A subtree is a range $[l,r)$ of an array, and its root is placed at the middle position $m=\lfloor(l+r)/2\rfloor$. The library function \code{nth\_element} moves the correct point to position $m$, smaller ones before it and larger ones after it, in time proportional to $r-l$ on average. Each level of the tree handles every point once, and a subtree has at most half the points of its parent, so there are $O(\log n)$ levels. Building costs expected $O(n\log n)$.
+
+For each subtree we also store its \emph{bounding box}, the smallest rectangle with sides parallel to the axes that contains all its points. The queries use the boxes to decide which subtrees they can skip.
+
+\cppfile{kd-tree/kd_tree.hpp}{K-d tree with nearest point and rectangle count}
+
+\section{The nearest point}
+
+We are given a place $s$ and want the point closest to it. We keep the best point found so far. A subtree is worth a visit only if its box is closer to $s$ than the best point. If the box is at least as far away, so is everything inside it. \textbf{Visit the closer child first}, because an early good answer makes later boxes easier to skip.
+
+The squared distance from $s=(x,y)$ to a box is $d_x^2+d_y^2$, where $d_x$ is how far $x$ lies outside the box's range of $x$, and 0 if it lies within. $d_y$ is the same for $y$. All numbers are integers if the input is.
+
+\begin{example}[A search]
+In the tree above, search from $s=(5,5)$.
+\begin{enumerate}
+\item Root $D(6,3)$: squared distance $1+4=5$. This is the best so far.
+\item The left box, around $A,B,C$, is $[1,4]\times[1,6]$, at squared distance $1$. The right box, around $E,F,G$, is $[7,9]\times[2,7]$, at squared distance $4$. Go left first.
+\item $A(1,5)$: squared distance $16$, no improvement. The box of $C$ is the point $(4,6)$ itself, at squared distance $2$, and the box of $B$ is at $4+16=20$. Visit $C$. The best is now $2$.
+\item $20\ge2$, so skip $B$. Back at the root, $4\ge2$, so skip the whole right half.
+\end{enumerate}
+The answer is $C$, and four of the seven points were never compared.
+\end{example}
+
+The answer is always correct, since only subtrees that cannot improve it are skipped. The \emph{speed} is another matter. For points spread evenly at random and random queries, the expected number of visited nodes is $O(\log n)$. We state this known result without its proof, which needs careful work with probabilities. In the worst case nothing can be skipped: if all points lie on a circle and $s$ is its centre, every box that contains several points comes closer to $s$ than the points themselves, and the search visits almost everything.
+
+\begin{pitfall}
+Nearest-point search in a k-d tree has no good worst-case bound. It usually passes, but a problem setter who expects it can build bad data. If the points are known in advance and you need a guarantee, look at \chref{delaunay-voronoi} or a divide-and-conquer method. For the same reason the tree loses its strength in high dimensions: with 10 coordinates a box is close to almost everything.
+\end{pitfall}
+
+To find the nearest \emph{other} point of a point in the set, skip that index when comparing. For the $k$ nearest points keep a heap of the best $k$ and prune with the worst of them. For the farthest point, prune with the largest distance to a box. For Manhattan distance use $d_x+d_y$.
+
+\section{Counting in a rectangle}
+
+For a query rectangle $Q$, start at the root and look at the box of each subtree.
+\begin{itemize}
+\item Box and $Q$ do not meet: the answer is 0.
+\item The box is inside $Q$: the answer is the size of the subtree.
+\item Otherwise $Q$ covers a part of the box. Test the root point itself and go on to both children.
+\end{itemize}
+
+In the example, let $Q=[2,7]\times[2,7]$. The root box is cut, and $D$ is inside $Q$: count 1. The box of $A,B,C$ is cut, and $A$ is outside $Q$. The box of $B$ misses $Q$, and the box of $C$ is inside: count 1. The box of $E,F,G$ is cut and $G$ is outside. $F$ misses $Q$ and $E$ is inside: count 1. The total is 3, for $C$, $D$ and $E$.
+
+The same pattern works for sums, minimums and other values that a segment tree can combine, and even for lazy updates of all points in a rectangle, exactly as in \chref{lazy-propagation}.
+
+\subsection{Why the cost is a square root}
+
+\begin{theorem}
+A rectangle query visits $O(\sqrt n)$ nodes.
+\end{theorem}
+\begin{proof}
+Only the third case leads to further visits. In it, some points of the box may be inside $Q$ and others outside, so the border of $Q$ passes through the box. The border lies on four straight lines. We count the boxes crossed by \emph{one} line, and multiply by 4.
+
+Points exactly on the border would be a nuisance. The coordinates of the points are finitely many numbers, so we can move each side of $Q$ outwards by a tiny amount without changing which points and boxes are inside or outside. Then no line passes through a point.
+
+Take a vertical line $x=c$ and a node that splits by $x$. Let $x_0$ be the $x$-coordinate of its root point. Every $x$ in the box of the left subtree is at most $x_0$, and every $x$ in the box of the right one is at least $x_0$. As $c\neq x_0$, the line can cross the left box only if $c<x_0$, and the right box only if $c>x_0$. So it crosses \emph{at most one} of the two children. That child splits by $y$, which does not help against a vertical line, so both of its children may be crossed.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.6]
+\draw[thick] (0,0) rectangle (8,5);\draw[very thick,accent] (4.6,0)--(4.6,5);\draw[very thick,ink] (0,2.2)--(4.6,2.2);\draw[very thick,ink] (4.6,3.1)--(8,3.1);
+\begin{scope}[on background layer]\fill[soft] (0,0) rectangle (4.6,5);\end{scope}
+\draw[very thick,leaf,dashed] (2.7,-.6)--(2.7,5.6) node[above,font=\small]{query line};
+\node at (1.2,3.6){cut};\node at (1.2,1.1){cut};\node at (6.3,4.1){not cut};\node at (6.3,1.5){not cut};
+\end{tikzpicture}
+
+\small Two levels of splitting make four parts, each with at most a quarter of the points. The line cuts only two of them.
+\end{center}
+
+So two levels further down, the line crosses at most $2$ of the $4$ grandchildren, and each has at most $n/4$ points. Let $T(n)$ be the largest number of crossed nodes in a tree with $n$ points whose root splits by $x$. Then
+\[ T(n)\le 2\,T(n/4)+2 ,\]
+where the $2$ stands for the root and its crossed child. After $j$ such double steps there are at most $2^j$ subtrees with at most $n/4^j$ points each. They run out when $4^j>n$, so $j\le\log_4n+1$. At that moment $2^j\le2\cdot2^{\log_4n}=2\sqrt n$. The numbers of nodes on the way, $2\cdot1$, $2\cdot2$, $2\cdot4$, \dots, double each time, so their sum is less than twice the last one, which is $O(\sqrt n)$.
+
+For a horizontal line the first level may lose nothing, and the bound applies from the children on, which gives $2T(n/2)+1=O(\sqrt n)$. Finally, every visited node that is not cut has a cut parent, or is the root. That at most triples the number.
+\end{proof}
+
+In $k$ dimensions, a flat border crosses all but one of the $k$ splits freely, so out of $2^k$ parts it cuts $2^{k-1}$. The same calculation gives $O(n^{1-1/k})$: for $k=3$ this is $n^{2/3}$, about $3400$ for $n=200\,000$.
+
+A square root per query is worse than the $O(\log^2n)$ of the range trees in \chref{two-dimensional-trees}. The advantages of a k-d tree are $O(n)$ memory, answers without knowing the queries in advance, and lazy updates on rectangles. The listing answers $200\,000$ random rectangle counts on $200\,000$ points in about 4 seconds, and the same number of random nearest-point searches in about 0.1 seconds.
+
+\section{Adding points: the binary counter}
+
+The halving works because each root is the middle point of its set. If we hang new points at the bottom as in a plain search tree, bad orders of insertion make the tree deep. Rotations do not help: they change the level of a node, and with it the axis it splits by.
+
+There is a general trick that turns a structure that can only be built all at once into one that grows. It needs a query whose answer for a union of sets can be combined from the answers for the parts. Minimum distance and counting are both like this.
+
+\begin{idea}
+Keep several trees whose sizes are different powers of two, following the binary digits of $n$. Inserting a point works like adding 1 to a binary number: equal sizes merge and carry.
+\end{idea}
+
+With $n=11=1011_2$ points there are trees of sizes 8, 2 and 1. A new point forms a set of size 1. There is already a tree of size 1, so take its points and make a set of size 2. That size is also taken, so make 4. Size 4 is free: build one tree from these 4 points. Now $n=12=1100_2$ and the sizes are 8 and 4.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62,b/.style={draw,thick,rounded corners=2pt,fill=soft,font=\small,minimum height=6mm}]
+\node[b,minimum width=36mm] at (0,0){8};\node[b,minimum width=11mm] at (4.6,0){2};\node[b,minimum width=6mm] at (6.4,0){1};\node[b,fill=warm,minimum width=6mm] at (8,0){new};
+\node[font=\small] at (-4.7,0){$n=11$};\node[font=\small] at (-4.7,-1.9){$n=12$};
+\node[b,minimum width=36mm] at (0,-1.9){8};\node[b,fill=mint,minimum width=20mm] (f) at (6.3,-1.9){4, built once};
+\draw[-{Stealth},thick] (4.6,-.6)--(5.6,-1.3);\draw[-{Stealth},thick] (6.4,-.6)--(6.4,-1.3);\draw[-{Stealth},thick] (8,-.6)--(7.2,-1.3);
+\end{tikzpicture}
+\end{center}
+
+\cppfile{kd-tree/growing.hpp}{A k-d tree that accepts new points}
+
+\paragraph{Cost of insertion.} Follow one point. Whenever it takes part in a rebuild, it moves into a tree at least twice as large as before. So it is rebuilt at most $\log_2n+1$ times. A rebuild of $s$ points costs $O(s\log s)$, that is $O(\log n)$ for each point in it. Over all $n$ insertions the total is $O(n\log^2n)$, or $O(\log^2n)$ per insertion on average. A single insertion can still cost $O(n\log n)$, but that is rare. This kind of average over a sequence is called amortised cost (see \chref{complexity}).
+
+\paragraph{Cost of a query.} We ask every tree. For rectangle counts the sizes are at most $n,\frac n2,\frac n4,\dots$, and
+\[ \sqrt n+\sqrt{n/2}+\sqrt{n/4}+\dots=\sqrt n\,\Big(1+\tfrac1{\sqrt2}+\tfrac12+\dots\Big)<3.5\sqrt n . \]
+So the bound stays $O(\sqrt n)$. The nearest-point search starts with the best answer of the trees before it, which helps the pruning.
+
+\paragraph{Deleting.} For counts and sums, insert the deleted point into a second structure and subtract its answer. A minimum cannot be subtracted. There we mark the point as dead, skip dead points when comparing, and keep the number of live points in each subtree so that empty subtrees are skipped. When half of all points are dead, rebuild from the live ones. A rebuild after $n/2$ deletions costs $O(\log n)$ for each of them. The alternative is one tree that rebuilds any subtree whose children become too uneven, which is explained in \chref{scapegoat-tree}.
+
+\section{Quadtrees}
+
+A k-d tree places its splits where the points are. A \emph{quadtree} splits space instead. Its root is a square with side $2^{K}$. Every node is divided into four equal squares, and a child is created only when a point falls into it. In the simplest version we stop at squares of side 1.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.55]
+\draw[thick] (0,0) rectangle (8,8);\draw[thick,ink] (4,0)--(4,8) (0,4)--(8,4);
+\draw[ink] (6,4)--(6,8) (4,6)--(8,6) (2,0)--(2,4) (0,2)--(4,2);
+\draw[ink] (5,6)--(5,8) (4,7)--(6,7) (7,4)--(7,6) (6,5)--(8,5) (0,1)--(2,1) (1,0)--(1,2);
+\fill[accent] (5.5,6.5) circle(5pt) node[above=9pt,black,font=\small,fill=white,inner sep=1pt]{$P$} (6.5,4.5) circle(5pt) node[above=9pt,black,font=\small,fill=white,inner sep=1pt]{$R$} (1.5,.5) circle(5pt) node[above=9pt,black,font=\small,fill=white,inner sep=1pt]{$S$};
+\begin{scope}[xshift=16cm,yshift=7.4cm,n/.style={draw,thick,minimum size=4.5mm,inner sep=0pt,font=\scriptsize},level distance=2.2cm]
+\node[n](r) at (0,0){8};\node[n](a) at (-2,-2.3){4};\node[n](b) at (2,-2.3){4};
+\node[n](c) at (-2,-4.6){2};\node[n](d) at (.9,-4.6){2};\node[n](e) at (3.1,-4.6){2};
+\node[n,fill=warm](s) at (-2,-6.9){$S$};\node[n,fill=warm](p) at (.9,-6.9){$P$};\node[n,fill=warm](q) at (3.1,-6.9){$R$};
+\draw (r)--(a)--(c)--(s) (r)--(b)--(d)--(p) (b)--(e)--(q);
+\end{scope}
+\end{tikzpicture}
+
+\small Three unit squares with points, in a square of side 8. The number in a node is its side length.
+\end{center}
+
+The path to a point can be read from its binary coordinates. In the picture, $P$ is in the unit square with corner $(5,6)=(101_2,110_2)$. The leading bits $(1,1)$ choose the right upper quarter, the next bits $(0,1)$ the left upper quarter of that, and the last bits $(1,0)$ the right lower one. So there is nothing to balance, and new points cost $O(K)$ each.
+
+\cppfile{kd-tree/quadtree.hpp}{Quadtree with sums over rectangles}
+
+An insertion creates at most $K$ nodes, so the memory is $O(nK)$. A query uses the same three cases as before. At depth $j$ the squares have side $2^{K-j}$, and a side of $Q$ crosses at most $2^j$ of them. Summed over the depths, that is $O(2^K)$ squares, though never more than the number of existing nodes. The bound depends on the size of the \emph{area} and not on $n$. For a grid of side $1024$ it is comfortable. With side $2^{20}$ and $200\,000$ random points, our listing needs about 2 seconds for $20\,000$ random rectangles. Many points close to the border of the query make it worse, so for large coordinates a k-d tree is the safer choice.
+
+Quadtrees are a good fit when the input is itself a grid: an image, where a square of one colour can be a single leaf, or operations that turn or mirror whole quarters. In higher dimensions the four children become $2^k$, eight for three dimensions, and the structure is then called an octree.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & K-d tree & Quadtree\\\midrule
+Splits & at the middle point & at the middle of the square\\
+Depth & $\log_2n$ & $\log_2(\text{side length})$\\
+Memory & $O(n)$ & $O(n\log(\text{side length}))$\\
+New points & rebuild groups of points & directly\\
+Rectangle query & $O(\sqrt n)$ & $O(\text{side length})$\\\bottomrule
+\end{tabular}
+\end{center}
+
+\needspace{7cm}
+\begin{problems}
+\prob{Library Checker}{Rectangle Sum}{https://judge.yosupo.jp/problem/rectangle_sum}{Medium}
+\prob{SPOJ}{In case of failure}{https://www.spoj.com/problems/FAILURE/}{Medium}
+\prob{Library Checker}{Point Add Rectangle Sum}{https://judge.yosupo.jp/problem/point_add_rectangle_sum}{Hard}
+\prob{Codeforces}{Managing Telephone Poles}{https://codeforces.com/problemset/problem/1575/M}{2400}
+\prob{Codeforces}{Shooting Gallery}{https://codeforces.com/problemset/problem/44/G}{2500}
+\prob{oj.uz}{Circle selection}{https://oj.uz/problem/view/APIO18_circle_selection}{Hard}
+\prob{Library Checker}{Dynamic Point Set Rectangle Affine Rectangle Sum}{https://judge.yosupo.jp/problem/dynamic_point_set_rectangle_affine_rectangle_sum}{Very hard}
+\end{problems}
