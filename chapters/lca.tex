@@ -124,7 +124,7 @@ For the path from 9 to 3, vertex 9 must be lifted 3 steps. The first jump has le
 
 \cppfile{lca/path_max.hpp}{Largest edge weight on a path}
 
-You can replace the maximum by a minimum, a sum, a gcd, a small sorted list of the ten smallest values, or by any other operation that is \emph{associative}, meaning that $(x \circ y) \circ z = x \circ (y \circ z)$. For an operation that also depends on direction, such as composing functions, keep the two sides apart: collect the climbing side from $u$ and the descending side from $v$ separately, reverse the second one, and join them at the end.
+You can replace the maximum by a minimum, a sum, a gcd, or by any other operation that is \emph{associative}, meaning that $(x \circ y) \circ z = x \circ (y \circ z)$. For an operation that also depends on direction, such as composing functions, keep the two sides apart: collect the climbing side from $u$ and the descending side from $v$ separately, reverse the second one, and join them at the end.
 
 For sums there is an easier way. Let $s(v)$ be the sum of the weights from the root to $v$. The path sum is $s(u) + s(v) - 2s(l)$ with $l = \text{lca}(u,v)$. Sums can be subtracted. Maxima cannot, which is why they need the jump tables.
 
