@@ -1,0 +1,277 @@
+\chapter{The Fast Fourier Transform}\label{ch:fft}
+\chapterinfo{4}{\chref{complexity}, \chref{divide-and-conquer}}{$O(n \log n)$ to multiply two polynomials with $n$ coefficients}
+
+Take two dice. The first has $a_i$ faces showing the number $i$, and the second has $b_j$ faces showing $j$. In how many ways can the total be $k$? Every split of $k$ into $i + j$ contributes, so the answer is
+\[ c_k = \sum_{i+j=k} a_i b_j = a_0 b_k + a_1 b_{k-1} + \dots + a_k b_0 , \]
+where a number that is not on a die has $a_i = 0$ or $b_j = 0$. The list $c = (c_0, c_1, c_2, \dots)$ is called the \emph{convolution} of the lists $a$ and $b$.
+
+This sum appears whenever two independent choices have sizes that add up. If both lists have $n$ entries, computing it directly looks at all $n^2$ pairs. For $n = 500\,000$ that is $2.5 \cdot 10^{11}$ products. The Fast Fourier Transform, or FFT, brings it down to a fraction of a second.
+
+\section{Convolution is polynomial multiplication}
+
+Use the lists as coefficients of two polynomials in a variable $x$:
+\[ A(x) = a_0 + a_1 x + \dots + a_{n-1}x^{n-1}, \qquad B(x) = b_0 + b_1 x + \dots + b_{m-1}x^{m-1}. \]
+Here $n$ and $m$ are the lengths of the two lists. When we expand $C(x) = A(x)B(x)$, the product of $a_i x^i$ and $b_j x^j$ is $a_i b_j x^{i+j}$, so the coefficient of $x^k$ collects exactly the pairs with $i + j = k$. The coefficients of $C$ are therefore the convolution, and there are $n + m - 1$ of them.
+
+A polynomial can be stored in another way. Two different points determine a straight line, three points with different $x$ determine a parabola, and in general:
+
+\begin{claim}\label{fft:unique}
+Let $N \ge 1$, and let $x_0, \dots, x_{N-1}$ be $N$ different numbers. A polynomial with $N$ coefficients is determined by its values at these points.
+\end{claim}
+\begin{proof}
+Suppose $P$ and $Q$ both have at most $N$ coefficients and agree at all $N$ points. Then $D = P - Q$ has degree at most $N - 1$ and $N$ different roots. A nonzero polynomial of degree $d$ has at most $d$ roots, because each root $r$ lets us divide out one factor $x - r$, and that lowers the degree by one. So $D$ is the zero polynomial and $P = Q$.
+\end{proof}
+
+The list of values has one big advantage: multiplication is easy there. At any fixed number $x_k$ we have $C(x_k) = A(x_k) \cdot B(x_k)$, one ordinary product.
+
+\begin{center}
+\begin{tikzpicture}[box/.style={draw=ink!60,fill=soft!60,rounded corners=2pt,minimum width=4.3cm,minimum height=0.95cm,align=center,font=\small},>={Stealth}]
+\node[box] (a) at (0,0) {coefficients of $A$ and $B$};
+\node[box] (c) at (0,-2.6) {coefficients of $C$};
+\node[box,fill=mint] (va) at (8.2,0) {values $A(x_k)$ and $B(x_k)$};
+\node[box,fill=mint] (vc) at (8.2,-2.6) {values $C(x_k)$};
+\draw[->,thick] (a)--(va) node[midway,above,font=\small]{evaluate};
+\draw[->,thick] (vc)--(c) node[midway,below,font=\small]{interpolate};
+\draw[->,thick] (va)--(vc) node[midway,right,font=\small]{$N$ products};
+\draw[->,dashed,accent] (a)--(c) node[midway,left,font=\small,text=accent]{$nm$ products};
+\end{tikzpicture}
+\end{center}
+
+The plan is to walk around the picture instead of going straight down. We need $N \ge n + m - 1$ points, enough to pin down $C$, which is longer than $A$ and $B$. The product step costs $O(N)$. The trouble is the other two arrows. Evaluating a polynomial at one point costs $O(N)$, so $N$ arbitrary points cost $O(N^2)$ and we have gained nothing.
+
+But nobody told us which points to use. The whole FFT comes from choosing them well.
+
+\section{Choosing points that share work}
+
+Split $A$ into the terms with even and odd powers. For example
+\[ a_0 + a_1x + a_2x^2 + a_3x^3 = (a_0 + a_2 x^2) + x\,(a_1 + a_3 x^2). \]
+In general, let $E$ be the polynomial with coefficients $a_0, a_2, a_4, \dots$ and $O$ the one with coefficients $a_1, a_3, a_5, \dots$. Then
+\begin{equation}\label{fft:split}
+A(x) = E(x^2) + x \cdot O(x^2).
+\end{equation}
+Now try the points $x$ and $-x$ together. They have the same square, so $E(x^2)$ and $O(x^2)$ are computed once and used twice:
+\[ A(x) = E(x^2) + x\,O(x^2), \qquad A(-x) = E(x^2) - x\,O(x^2). \]
+So $N$ points that come in pairs $\pm x$ need the values of two half-length polynomials at only $N/2$ points, the squares. To repeat the trick on those halves, the squares must also come in pairs $\pm y$, and their squares again, until one point is left.
+
+Work backwards from that last point and call it $1$. The level before must hold the two numbers whose square is $1$, which are $1$ and $-1$. The level before that must hold the numbers whose square is $1$ or $-1$: they are $1, -1, i, -i$, where $i$ is the imaginary unit with $i^2 = -1$. Real numbers have run out, and complex numbers are forced on us.
+
+\subsection{Roots of unity}
+
+A complex number $u + vi$ is a point $(u, v)$ in the plane. The point on the unit circle at angle $\theta$ is $\cos\theta + i\sin\theta$, written $e^{i\theta}$. The only fact we need is that multiplying two such points adds their angles:
+\[ (\cos\alpha + i\sin\alpha)(\cos\beta + i\sin\beta) = \cos(\alpha+\beta) + i\sin(\alpha+\beta), \]
+which is the pair of angle addition formulas from trigonometry. In particular, squaring doubles the angle.
+
+Let $N$ be a power of two and set
+\[ w_N = e^{2\pi i/N}, \]
+the point $1/N$ of the way around the circle. Its powers $w_N^0, w_N^1, \dots, w_N^{N-1}$ are $N$ evenly spaced points, and $w_N^N = 1$ brings us back to the start. They are called the \emph{$N$-th roots of unity}, since each satisfies $z^N = 1$.
+
+\begin{center}
+\begin{tikzpicture}[>={Stealth}]
+\begin{scope}
+\draw[ink!35] (0,0) circle (1.7);\draw[ink!25,->] (-2.2,0)--(2.45,0);\draw[ink!25,->] (0,-2.1)--(0,2.2);
+\foreach \k in {0,...,7}{\fill[accent] ({1.7*cos(45*\k)},{1.7*sin(45*\k)}) circle (2.1pt);}
+\foreach \k/\r/\d in {0/2.1/13,1/2.2/45,2/2.05/77,3/2.2/135,4/2.1/167,5/2.2/225,6/2.05/283,7/2.2/315}{\node[font=\small] at (\d:\r) {$w_8^{\k}$};}
+\node[font=\small\sffamily] at (0,-2.65) {8 points};
+\end{scope}
+\draw[->,thick,ink] (2.75,0)--(3.85,0) node[midway,above,font=\small]{square};
+\begin{scope}[xshift=6cm]
+\draw[ink!35] (0,0) circle (1.4);
+\foreach \k/\a in {0/{w_4^0},90/{w_4^1},180/{w_4^2},270/{w_4^3}}{\fill[accent] (\k:1.4) circle (2.1pt);}
+\node[font=\small] at (1.8,0.05) {$w_4^0$};\node[font=\small] at (0,1.72) {$w_4^1$};\node[font=\small] at (-1.8,0.05) {$w_4^2$};\node[font=\small] at (0,-1.72) {$w_4^3$};
+\node[font=\small\sffamily] at (0,-2.65) {4 points};
+\end{scope}
+\draw[->,thick,ink] (8.3,0)--(9.4,0) node[midway,above,font=\small]{square};
+\begin{scope}[xshift=11.1cm]
+\draw[ink!35] (0,0) circle (1.0);
+\fill[accent] (0:1) circle (2.1pt);\fill[accent] (180:1) circle (2.1pt);
+\node[font=\small] at (1.35,0.05) {$w_2^0$};\node[font=\small] at (-1.35,0.05) {$w_2^1$};
+\node[font=\small\sffamily] at (0,-2.65) {2 points};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Two properties make these the points we wanted, for even $N$:
+\begin{itemize}
+\item \textbf{Opposite points.} $w_N^{k + N/2} = -w_N^k$, since adding $N/2$ steps is half a turn, and half a turn multiplies by $-1$.
+\item \textbf{Squares.} $(w_N^k)^2 = w_{N/2}^k$, since doubling the angle $2\pi k/N$ gives $2\pi k/(N/2)$.
+\end{itemize}
+So squaring the $N$-th roots of unity lands exactly on the $(N/2)$-th roots, each one hit twice, by a pair of opposite points.
+
+\begin{idea}[The recursion]
+Let $w = w_N$. To evaluate $A$ at all $N$-th roots of unity, evaluate $E$ and $O$ at all $(N/2)$-th roots of unity, then for each $k$ from $0$ to $N/2 - 1$ combine
+\[ A(w^k) = E(w^{2k}) + w^k O(w^{2k}), \qquad A(w^{k+N/2}) = E(w^{2k}) - w^k O(w^{2k}). \]
+\end{idea}
+
+The list $\bigl(A(w^0), \dots, A(w^{N-1})\bigr)$ is the \emph{discrete Fourier transform} of $a$, and this way of computing it is the FFT. If $T(N)$ is its running time, then $T(N) = 2T(N/2) + O(N)$: two half-size calls and one pass to combine. There are $\log_2 N$ levels, and each costs $O(N)$ in total, so $T(N) = O(N \log N)$.
+
+\section{Going back}
+
+Write $y_k = A(w^k) = \sum_{j=0}^{N-1} a_j w^{jk}$ for the transformed list. We want $a$ back from $y$. By Claim~\ref{fft:unique} it is determined, but we also need it fast.
+
+Look at what a single coefficient $a_j$ contributes to $y$: it is spread over all positions with the weights $w^{jk}$. A natural way to collect it again is to cancel those weights with $w^{-jk}$ and add up.
+
+\begin{claim}
+For every $s$ from $0$ to $N - 1$,
+\[ a_s = \frac1N \sum_{k=0}^{N-1} y_k\, w^{-sk}. \]
+\end{claim}
+\begin{proof}
+Put in the definition of $y_k$ and swap the two sums:
+\[ \sum_{k=0}^{N-1} y_k w^{-sk} = \sum_{k=0}^{N-1}\sum_{j=0}^{N-1} a_j w^{jk} w^{-sk} = \sum_{j=0}^{N-1} a_j \sum_{k=0}^{N-1} \bigl(w^{\,j-s}\bigr)^k . \]
+Consider the inner sum. If $j = s$, every term is $1$ and the sum is $N$. If $j \ne s$, put $q = w^{j-s}$. Since $0 < |j - s| < N$, the point $q$ is not a full number of turns from the start, so $q \ne 1$. The formula for a geometric series gives
+\[ 1 + q + \dots + q^{N-1} = \frac{q^N - 1}{q - 1} = 0, \]
+because $q^N = (w^N)^{j-s} = 1$. Only the term $j = s$ survives, and the whole expression equals $N a_s$.
+\end{proof}
+
+This formula has the same shape as the forward transform, with $w^{-1}$ in place of $w$ and a division by $N$. The powers of $w^{-1}$ are the same points in the opposite order, and everything the recursion used is still true for them. The same code therefore computes the inverse.
+
+\begin{example}[Worked example: multiplying with four points]
+Let $A = 1 + 2x + 3x^2$ and $B = 4 + 5x$. The product has $3 + 2 - 1 = 4$ coefficients, so $N = 4$ points are enough and $w = i$. The four points are $1, i, -1, -i$.
+
+Pad the first list to $[1, 2, 3, 0]$ and split it. The even part $[1, 3]$ has values $1 + 3 = 4$ at $1$ and $1 - 3 = -2$ at $-1$. The odd part $[2, 0]$ has values $2$ and $2$. Combining with $w^0 = 1$ and $w^1 = i$:
+\[ A(1) = 4 + 2 = 6,\quad A(-1) = 4 - 2 = 2,\quad A(i) = -2 + 2i,\quad A(-i) = -2 - 2i. \]
+The same steps for $B$, then one product per point:
+\begin{center}\small
+\begin{tabular}{@{}ccccc@{}}\toprule
+$k$ & point $w^k$ & $A(w^k)$ & $B(w^k)$ & $C(w^k)$\\\midrule
+0 & $1$ & $6$ & $9$ & $54$\\
+1 & $i$ & $-2+2i$ & $4+5i$ & $-18-2i$\\
+2 & $-1$ & $2$ & $-1$ & $-2$\\
+3 & $-i$ & $-2-2i$ & $4-5i$ & $-18+2i$\\\bottomrule
+\end{tabular}
+\end{center}
+Now the inverse formula, with $w^{-1} = -i$:
+\begin{align*}
+c_0 &= \tfrac14(54 + (-18-2i) + (-2) + (-18+2i)) = \tfrac{16}{4} = 4,\\
+c_1 &= \tfrac14(54 + (-18-2i)(-i) + (-2)(-1) + (-18+2i)(i)) = \tfrac{52}{4} = 13,\\
+c_2 &= \tfrac14(54 - (-18-2i) + (-2) - (-18+2i)) = \tfrac{88}{4} = 22,\\
+c_3 &= \tfrac14(54 + (-18-2i)(i) + (-2)(-1) + (-18+2i)(-i)) = \tfrac{60}{4} = 15.
+\end{align*}
+Multiplying by hand gives $4 + (5 + 8)x + (10 + 12)x^2 + 15x^3$, which agrees.
+\end{example}
+
+\cppfile{fft/recursive.hpp}{The transform, written exactly as derived}
+
+In C++, \code{complex<double>} is the type for complex numbers and \code{polar(1.0, t)} is the point $e^{it}$. The input lists are padded with zeros up to a power of two, because every level of the recursion must split evenly.
+
+\section{The iterative version}
+
+The recursive code allocates new arrays at each level, which makes it several times slower than it has to be. To work inside one array we need to know where each coefficient ends up. Follow the indices for $N = 8$. At each level the even positions go left and the odd ones go right.
+
+\begin{center}
+\begin{tikzpicture}[b/.style={draw=ink!50,fill=soft!50,minimum height=0.55cm,font=\small\ttfamily,inner sep=3pt},level distance=1.05cm,
+level 1/.style={sibling distance=7.2cm},level 2/.style={sibling distance=3.6cm},level 3/.style={sibling distance=1.8cm},edge from parent/.style={draw=ink!40}]
+\node[b]{0 1 2 3 4 5 6 7}
+child{node[b]{0 2 4 6} child{node[b]{0 4} child{node[b,fill=mint]{0}} child{node[b,fill=mint]{4}}} child{node[b]{2 6} child{node[b,fill=mint]{2}} child{node[b,fill=mint]{6}}}}
+child{node[b]{1 3 5 7} child{node[b]{1 5} child{node[b,fill=mint]{1}} child{node[b,fill=mint]{5}}} child{node[b]{3 7} child{node[b,fill=mint]{3}} child{node[b,fill=mint]{7}}}};
+\end{tikzpicture}
+
+{\small\ttfamily
+\begin{tabular}{@{}rcccccccc@{}}
+\normalfont position & 000 & 001 & 010 & 011 & 100 & 101 & 110 & 111\\
+\normalfont holds coefficient & 000 & 100 & 010 & 110 & 001 & 101 & 011 & 111
+\end{tabular}}
+\end{center}
+
+The first split looks at the last binary digit of the index: $0$ goes to the left half, which is where positions begin with a $0$. So the last digit of the index becomes the first digit of the position. The second split does the same with the next digit, and so on. The coefficient with index $j$ ends at the position whose binary digits are those of $j$ \emph{in reverse}.
+
+Reversing twice changes nothing, so this rearrangement only swaps pairs of entries, and it can be done in place. After that we run the recursion from the bottom up. Blocks of size $1$ are finished transforms. We join neighbouring blocks of size $1$ into blocks of size $2$, then $2$ into $4$, and so on.
+
+Joining two blocks touches the entries in pairs. With $u$ in the left block and $v$ at the same place in the right block, the pair $(u, v)$ is replaced by $(u + w^k v,\ u - w^k v)$. Nothing else reads those two cells in the same pass, so they can be overwritten. The picture of one such step is called a \emph{butterfly}, for its shape.
+
+\begin{center}
+\begin{tikzpicture}[x=1.35cm,y=0.58cm,>={Stealth[length=4pt]}]
+\foreach \a [count=\r from 0] in {0,4,2,6,1,5,3,7}{
+ \node[left,font=\small] at (0,-\r) {$a_{\a}$};\node[right,font=\small] at (7.0,-\r) {$A(w_8^{\r})$};
+ \foreach \x in {0,1.6,2,4,4.4,7}{\fill[ink] (\x,-\r) circle (1.3pt);}
+ \draw[ink!45] (1.6,-\r)--(2,-\r) (4,-\r)--(4.4,-\r);}
+\foreach \p in {0,2,4,6}{\draw[ink!70] (0,-\p)--(1.6,-\p) (0,-\p-1)--(1.6,-\p-1) (0,-\p)--(1.6,-\p-1) (0,-\p-1)--(1.6,-\p);}
+\foreach \s in {0,4}{\foreach \k in {0,1}{\draw[ink!70] (2,-\s-\k)--(4,-\s-\k) (2,-\s-\k-2)--(4,-\s-\k-2) (2,-\s-\k)--(4,-\s-\k-2) (2,-\s-\k-2)--(4,-\s-\k);}}
+\foreach \k in {0,1,2}{\draw[ink!70] (4.4,-\k)--(7,-\k) (4.4,-\k-4)--(7,-\k-4) (4.4,-\k)--(7,-\k-4) (4.4,-\k-4)--(7,-\k);}
+\draw[accent,very thick] (4.4,-3)--(7,-3) (4.4,-7)--(7,-7) (4.4,-3)--(7,-7) (4.4,-7)--(7,-3);
+\node[font=\small\sffamily] at (0.8,-8) {join into 2};\node[font=\small\sffamily] at (3,-8) {join into 4};\node[font=\small\sffamily] at (5.7,-8) {join into 8};
+\end{tikzpicture}
+\end{center}
+
+The thick butterfly takes $u$ from row 3 and $v$ from row 7 and uses the factor $w_8^3$. There are $\log_2 N$ stages with $N/2$ butterflies each.
+
+\cppfile{fft/fft.hpp}{The transform in place}
+
+The first loop goes through $i = 0, 1, 2, \dots$ while keeping \code{j} equal to the reversal of $i$. Adding $1$ to $i$ flips a run of trailing ones to zeros and then turns one zero into a one. In \code{j} the same thing happens starting from the top bit.
+
+For the inverse we need the values at $w^{-k}$ instead of $w^k$. Since $w^{-k} = w^{N-k}$, they are already in the forward result, at position $N - k$. Reversing positions $1$ to $N - 1$ puts them in place.
+
+\section{Multiplying with two transforms}
+
+The recipe so far uses three transforms: $a$, $b$, and the way back. But the inputs are real, and half of every complex number is wasted. Put $a$ in the real parts and $b$ in the imaginary parts, $P = A + iB$, and square:
+\[ P^2 = (A^2 - B^2) + i \cdot 2AB. \]
+The coefficients of $A^2 - B^2$ and $2AB$ are real, so the imaginary parts of the coefficients of $P^2$ are exactly $2c_k$. One forward and one inverse transform are enough.
+
+\cppfile{fft/multiply.hpp}{Convolution of integer lists}
+
+\section{How precise is it?}
+
+A \code{double} stores about 16 significant decimal digits. More exactly, each operation has a relative error of at most $\varepsilon = 2^{-53} \approx 1.1 \cdot 10^{-16}$. The final rounding gives the right integer only if the total error in each output is below $\tfrac12$.
+
+Here is where the error comes from. Write $\lVert a\rVert = \sqrt{\sum a_i^2}$ for the length of the vector $a$. A transform multiplies the length of any vector by exactly $\sqrt N$, and its $\log_2 N$ stages each add a relative error of a few $\varepsilon$. After the pointwise product and the way back, the error in one output is at most about
+\[ \text{const} \cdot \varepsilon \cdot \log_2 N \cdot \lVert a\rVert\,\lVert b\rVert \;\le\; \text{const} \cdot \varepsilon \cdot \log_2 N \cdot \sqrt{nm}\;X_aX_b, \]
+where $X_a$ and $X_b$ are the largest absolute values in $a$ and $b$. This is a sketch, not a full proof: the constant depends on the code, so measuring is more useful. These are the largest errors that the code above made for two lists of length $n$ with entries up to $X$ in absolute value.
+
+\begin{center}\small
+\begin{tabular}{@{}rrrlll@{}}\toprule
+$n$ & $X$ & $nX^2$ & all entries equal $X$ & random in $[0, X]$ & random in $[-X, X]$\\\midrule
+$2^{16}$ & $31623$ & $6.6\cdot10^{13}$ & $0.06$ & $0.014$ & $0.0006$\\
+$2^{18}$ & $31623$ & $2.6\cdot10^{14}$ & $0.28$ & $0.07$ & $0.0015$\\
+$2^{19}$ & $31623$ & $5.2\cdot10^{14}$ & $0.5$ (wrong) & $0.16$ & $0.0027$\\\bottomrule
+\end{tabular}
+\end{center}
+
+A safe rule from this: keep $n X_a X_b$ at most about $10^{14}$, with $n$ the longer length. Numbers of random sign do much better, because $\lVert a\rVert$ stays the same but the outputs and the partial sums are smaller. If the entries are all positive and large, subtracting a constant to centre them helps.
+
+\subsection{Large coefficients: split them}
+
+Suppose we need $c_k$ modulo $m \approx 10^9$. With entries near $10^9$ and $n = 500\,000$, the outputs reach $5 \cdot 10^{23}$, far beyond any \code{double}. Cut each number into two halves of 15 bits:
+\[ a_i = a_i' + 2^{15} a_i'', \qquad b_i = b_i' + 2^{15} b_i'' . \]
+Then, writing products for convolutions,
+\[ ab = a'b' + 2^{15}\,(a''b' + a'b'') + 2^{30}\,a''b'' . \]
+Four products of small numbers replace one of large numbers. Again the unused halves help: transform $a' + ia''$ once and multiply it by the transforms of $b'$ and of $b''$. The first result has $a'b'$ in its real part and $a''b'$ in its imaginary part, the second has $a'b''$ and $a''b''$. That is five transforms in total.
+
+Before splitting, the code moves each number into $[-m/2, m/2)$, and it rounds to the nearest multiple of $2^{15}$ instead of cutting down. Both halves then have absolute value at most $2^{14}$, so even in the worst case $nX^2 = 2^{19} \cdot 2^{28} \approx 1.4 \cdot 10^{14}$. The tests include that worst case.
+
+\cppfile{fft/multiply_mod.hpp}{Convolution modulo any number up to $2^{30}$}
+
+If the modulus is a suitable prime such as $998244353$, use the exact method of \chref{ntt} instead. It has no rounding at all.
+
+\section{Seeing convolutions}
+
+The hard part in a contest is rarely the transform. It is noticing the sum. Three patterns cover most cases.
+
+\textbf{Sums of positions.} If something at position $i$ meets something at position $j$ and only $i + j$ matters, use the lists as they are.
+
+\textbf{Differences of positions.} The sum $d_k = \sum_i a_{i+k}\, b_i$ is not a convolution yet, since the indices differ by $k$ instead of adding to $k$. Reverse $b$: let $r_j = b_{m-1-j}$. With $j = m - 1 - i$, the two indices $i + k$ and $j$ add up to $k + m - 1$, which no longer depends on $i$. So $d_k = (a * r)_{k + m - 1}$, where $*$ means convolution.
+
+\textbf{Cyclic convolution.} If you skip the padding and multiply two transforms of length $N$, you get $\sum a_i b_j$ over all $i + j \equiv k \pmod N$. The reason is that $w^N = 1$ makes $x^N$ and $1$ equal at every one of our points. This wrap-around is a bug when you do not expect it and a shortcut when the problem is on a circle. For a circle whose size is not a power of two, compute the ordinary product and then add entry $k + N$ to entry $k$ yourself.
+
+As a small check of the second pattern, take $a = [3, 1, 4]$, $b = [2, 5]$. Then $d_0 = 3\cdot2 + 1\cdot5 = 11$ and $d_1 = 1\cdot2 + 4\cdot5 = 22$. The reversed list is $r = [5, 2]$ and $a * r = [15, 11, 22, 8]$. With $m = 2$, entries $1$ and $2$ are $11$ and $22$, as promised. The outer entries belong to the shifts $k = -1$ and $k = 2$, where the lists overlap in only one place.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Transform too short.} The length must be at least $n + m - 1$, not $\max(n, m)$. Otherwise the top coefficients wrap around and are added to the bottom ones.
+\item \textbf{Roots by repeated multiplication.} Computing $w^k$ as $w^{k-1} \cdot w$ in floating point lets the error grow with $k$. The code calls \code{polar} for each root, which costs $O(N)$ calls in total.
+\item \textbf{Casting instead of rounding.} \code{(long long)6.9999999} is 6. Use \code{llround}.
+\item \textbf{Counting pairs of positions in one list.} The product $A \cdot A$ counts both $(i, j)$ and $(j, i)$, and also $i = j$. Decide which of these you want before dividing by two.
+\item \textbf{Many short products.} Below about 50 coefficients the double loop is faster than any transform.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Polynomial Multiplication 2}{https://open.kattis.com/problems/polymul2}{Easy}
+\prob{CSES}{Apples and Bananas}{https://cses.fi/problemset/task/2111}{Easy}
+\prob{Kattis}{K-Inversions}{https://open.kattis.com/problems/kinversions}{Medium}
+\prob{CSES}{Signal Processing}{https://cses.fi/problemset/task/2113}{Medium}
+\prob{Kattis}{A+B Problem}{https://open.kattis.com/problems/aplusb}{Medium}
+\prob{AtCoder}{Fine Triplets}{https://atcoder.jp/contests/abc392/tasks/abc392_g}{Medium}
+\prob{Codeforces}{Yet Another String Matching Problem}{https://codeforces.com/problemset/problem/954/I}{2200}
+\prob{Codeforces}{Nikita and Order Statistics}{https://codeforces.com/problemset/problem/993/E}{2300}
+\prob{Codeforces}{Fuzzy Search}{https://codeforces.com/problemset/problem/528/D}{2500}
+\prob{Codeforces}{Rusty String}{https://codeforces.com/problemset/problem/827/E}{2700}
+\end{problems}

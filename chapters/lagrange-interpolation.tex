@@ -1,0 +1,197 @@
+\chapter{Lagrange Interpolation}\label{ch:lagrange-interpolation}
+\chapterinfo{3}{\chref{modular-arithmetic}, \chref{combinatorics}}{$O(d^2)$ for arbitrary points, $O(d)$ for consecutive points, where $d$ is the degree}
+
+Suppose a problem asks for $1^5 + 2^5 + \dots + n^5$ modulo a prime, with $n = 10^{18}$. Adding up the terms is hopeless. But for small $n$ the sum is easy, and we will see that the answer, as a function of $n$, is a polynomial of degree $6$. Seven values of such a function are enough to know it everywhere. So we compute the answers for $n = 0, 1, \dots, 6$ and work out the answer for $10^{18}$ from them.
+
+This is \emph{interpolation}: finding a polynomial, or one of its values, from points that it passes through. The formula is short. The more useful skill is noticing that an answer is a polynomial in the first place, and the second half of the chapter is about that.
+
+\section{The formula}
+
+A polynomial of \emph{degree} at most $d$ has the form $f(x) = f_0 + f_1x + \dots + f_dx^d$. Its coefficients $f_0, \dots, f_d$ are $d + 1$ numbers, so it is reasonable to expect that $d + 1$ values determine it. Let us be given $d + 1$ different numbers $x_0, \dots, x_d$ and the values $y_0, \dots, y_d$, and look for $f$ with $f(x_i) = y_i$ for all $i$.
+
+We could solve a system of $d + 1$ linear equations for the coefficients, which costs $O(d^3)$. Instead, look at an easier question. Can we find a polynomial that is $1$ at one of the points and $0$ at all the others?
+
+Being $0$ at a point $x_j$ is easy to arrange: put in a factor $x - x_j$. For the point $x_i$, multiply such factors for all $j \ne i$:
+\[ (x - x_0)\cdots(x - x_{i-1})(x - x_{i+1})\cdots(x - x_d). \]
+This is $0$ at every point except $x_i$. There its value is $\prod_{j \ne i}(x_i - x_j)$, which is not $0$ because the points are different. Dividing by that number makes it $1$:
+\[ \ell_i(x) = \prod_{j \ne i} \frac{x - x_j}{x_i - x_j} . \]
+Now scale each $\ell_i$ by the value we want at $x_i$ and add them all up. At $x_i$ only the term with $\ell_i$ is not zero.
+
+\begin{idea}[Lagrange's formula]
+\[ f(x) = \sum_{i=0}^{d} y_i\, \ell_i(x) = \sum_{i=0}^{d} y_i \prod_{j\ne i} \frac{x - x_j}{x_i - x_j} . \]
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.95cm]
+\newcommand{\panel}[5]{% shift, expression, title, colour, values
+\begin{scope}[xshift=#1]
+\draw[ink!30] (-0.4,0)--(2.4,0);\draw[ink!30] (0,-0.5)--(0,1.5);
+\draw[#4,thick] plot[domain=-0.2:2.2,samples=40] (\x,{#2});
+\foreach \a/\b in {#5}{\fill[ink] (\a,\b) circle (1.8pt);}
+\foreach \a in {0,1,2}{\node[font=\scriptsize,below=5pt] at (\a,0) {\a};}
+\node[font=\small] at (1,-1.15) {#3};
+\end{scope}}
+\panel{0cm}{(\x-1)*(\x-2)/2}{$\ell_0 = \frac{(x-1)(x-2)}{2}$}{accent}{0/1,1/0,2/0}
+\panel{4.6cm}{-\x*(\x-2)}{$\ell_1 = -x(x-2)$}{leaf}{0/0,1/1,2/0}
+\panel{9.2cm}{\x*(\x-1)/2}{$\ell_2 = \frac{x(x-1)}{2}$}{ink}{0/0,1/0,2/1}
+\end{tikzpicture}
+\end{center}
+
+The picture shows the three building blocks for the points $0, 1, 2$.
+
+\begin{claim}
+Lagrange's formula gives a polynomial of degree at most $d$ through all $d + 1$ points, and it is the only one.
+\end{claim}
+\begin{proof}
+Each $\ell_i$ is a product of $d$ factors of degree $1$, so the sum has degree at most $d$. We have seen that it takes the right values.
+
+Suppose $f$ and $g$ both do. Then $f - g$ has degree at most $d$ and is $0$ at $d + 1$ different points. A nonzero polynomial of degree at most $d$ has at most $d$ roots, since each root allows us to divide out one factor $x - r$. So $f - g = 0$.
+\end{proof}
+
+The proof uses only that we can divide by nonzero numbers. It works just as well modulo a prime $p$, as long as the $x_i$ are different modulo $p$.
+
+\begin{example}
+Find $f(4)$ for the polynomial of degree at most $2$ with $f(0) = 1$, $f(1) = 3$, $f(2) = 7$. At $x = 4$ the building blocks are
+\[ \ell_0(4) = \frac{3 \cdot 2}{2} = 3, \qquad \ell_1(4) = -4 \cdot 2 = -8, \qquad \ell_2(4) = \frac{4 \cdot 3}{2} = 6 . \]
+So $f(4) = 1 \cdot 3 + 3 \cdot (-8) + 7 \cdot 6 = 21$. The polynomial behind this is $x^2 + x + 1$, and indeed $16 + 4 + 1 = 21$.
+\end{example}
+
+\cppfile{lagrange-interpolation/general.hpp}{One value, from arbitrary points}
+
+We never wrote down the coefficients of $f$. If one value is all you need, the formula evaluates it directly. It takes $O(d^2)$ multiplications and one modular inverse per point.
+
+\subsection{Getting the coefficients}
+
+Sometimes the coefficients are what is asked for. Multiplying out every $\ell_i$ from scratch costs $O(d^3)$ in total. But all numerators are nearly the same. Let
+\[ P(x) = \prod_{j=0}^{d}(x - x_j) . \]
+The numerator of $\ell_i$ is $P(x)/(x - x_i)$. Compute $P$ once, in $O(d^2)$, and divide by one linear factor at a time.
+
+Such a division takes $O(d)$. Write $q = P/(x - x_i)$ with coefficients $q_0, \dots, q_d$, and $P_k$ for the coefficients of $P$. Comparing the coefficients of $x^{k+1}$ in $P = (x - x_i)\,q$ gives $P_{k+1} = q_k - x_i\,q_{k+1}$, so
+\[ q_k = P_{k+1} + x_i\, q_{k+1}, \]
+starting from $q_{d+1} = 0$ and going down. The denominator of $\ell_i$ is the value $q(x_i)$. In total this is $O(d^2)$.
+
+\cppfile{lagrange-interpolation/coefficients.hpp}{All coefficients, from arbitrary points}
+
+In the example above, $P = x(x-1)(x-2) = x^3 - 3x^2 + 2x$. For $x_1 = 1$: $q_2 = 1$, $q_1 = -3 + 1 = -2$, $q_0 = 2 - 2 = 0$. So $q = x^2 - 2x = x(x-2)$ and $q(1) = -1$, as in the picture.
+
+For more than about $5000$ points, the product tree in \chref{polynomial-operations} does the same job in $O(d \log^2 d)$.
+
+\section{Consecutive points in linear time}
+
+When we choose the points ourselves, we take $0, 1, \dots, d$. Then almost everything in the formula can be shared.
+
+\textbf{The bottom.} The product $\prod_{j\ne i}(i - j)$ splits into the $j$ below $i$ and the $j$ above. The first part is $i \cdot (i-1) \cdots 1 = i!$. The second is $(-1)(-2)\cdots(-(d-i)) = (-1)^{d-i}(d-i)!$.
+
+\textbf{The top.} The product $\prod_{j \ne i}(x - j)$ is everything before $i$ times everything after $i$. Compute the products of the first $i$ factors for all $i$, and the products of the factors after $i$ for all $i$, one pass each.
+
+So
+\[ f(x) = \sum_{i=0}^{d} f(i) \cdot (-1)^{d-i}\, \frac{\bigl(\prod_{j<i}(x-j)\bigr)\bigl(\prod_{j>i}(x-j)\bigr)}{i!\,(d-i)!} . \]
+With the inverse factorials from a single modular inverse, the whole evaluation takes $O(d)$ steps.
+
+It is tempting to compute the full product $\prod_j(x - j)$ and divide by $x - i$. That breaks when $x$ is one of the points, or equal to one modulo $p$, because then we divide by $0$. The two passes avoid it.
+
+\begin{example}
+Let $f(n) = 1^2 + 2^2 + \dots + n^2$. The next section shows that $f$ has degree $3$. We have $f(0) = 0$, $f(1) = 1$, $f(2) = 5$, $f(3) = 14$, and want $f(10)$. The four factors are $10, 9, 8, 7$.
+\begin{center}\small
+\begin{tabular}{@{}cccccc@{}}\toprule
+$i$ & $f(i)$ & product of the other factors & $(-1)^{3-i}\,i!\,(3-i)!$ & quotient & term\\\midrule
+0 & 0 & $9 \cdot 8 \cdot 7 = 504$ & $-6$ & $-84$ & $0$\\
+1 & 1 & $10 \cdot 8 \cdot 7 = 560$ & $2$ & $280$ & $280$\\
+2 & 5 & $10 \cdot 9 \cdot 7 = 630$ & $-2$ & $-315$ & $-1575$\\
+3 & 14 & $10 \cdot 9 \cdot 8 = 720$ & $6$ & $120$ & $1680$\\\bottomrule
+\end{tabular}
+\end{center}
+The sum of the last column is $385$, which is $1 + 4 + 9 + \dots + 100$.
+\end{example}
+
+\cppfile{lagrange-interpolation/consecutive.hpp}{One value, from the points $0, 1, \dots, d$}
+
+If your points are $a, a + h, a + 2h, \dots$ instead, define $g(t) = f(a + th)$. This is a polynomial in $t$ of the same degree, known at $t = 0, 1, \dots, d$. To get $f(x)$, evaluate $g$ at $(x - a)/h$, where the division is done modulo $p$.
+
+\section{Is it a polynomial?}
+
+Interpolation needs a promise: that the unknown function is a polynomial, and a bound on its degree. A bound that is too large does no harm, apart from needing more values. A bound that is too small gives wrong answers.
+
+Sums and products of polynomials are polynomials. Degrees add in a product, and the larger degree wins in a sum. The interesting operation is adding up consecutive values.
+
+\begin{theorem}\label{lagrange-interpolation:sum}
+Let $g$ be a polynomial of degree $k$. Then $S(n) = g(1) + g(2) + \dots + g(n)$ is a polynomial in $n$ of degree $k + 1$.
+\end{theorem}
+\begin{proof}
+Powers of $x$ are awkward to sum, but binomial coefficients are not. For fixed $j$, the function
+\[ \binom xj = \frac{x(x-1)\cdots(x-j+1)}{j!} \]
+is a polynomial in $x$ of degree $j$. Pascal's rule says $\binom{i+1}{j+1} - \binom{i}{j+1} = \binom ij$. Adding this up for $i = 1, \dots, n$, everything on the left cancels except the two ends:
+\[ \sum_{i=1}^{n} \binom ij = \binom{n+1}{j+1} - \binom{1}{j+1} . \]
+The right side is a polynomial in $n$ of degree $j + 1$.
+
+It remains to write $g$ as a combination of $\binom x0, \binom x1, \dots, \binom xk$. If $g$ starts with $c\,x^k$, subtract $c\,k!\binom xk$. That removes the term with $x^k$ and leaves a polynomial of smaller degree. Repeat until nothing is left. Then $S$ is the same combination of the sums above. Exactly one of them, for $j = k$, has degree $k + 1$, and its factor $c\,k!$ is not zero.
+\end{proof}
+
+Modulo a prime $p$ this works as long as $k + 1 < p$, so that no factorial in a denominator is divisible by $p$. The number $n$ may be larger than $p$. The equation holds for every whole number $n$, and its right side depends only on $n$ modulo $p$.
+
+\subsection{Power sums}
+
+Take $g(x) = x^k$. The sum $1^k + 2^k + \dots + n^k$ is a polynomial in $n$ of degree $k + 1$. So we need its values at $0, 1, \dots, k + 1$, and then one evaluation in $O(k)$.
+
+The values need $i^k$ for all $i \le k + 1$. Computing each with fast exponentiation gives $O(k \log k)$. We can do slightly better, since $(ab)^k = a^k b^k$: only primes need an exponentiation, and a linear sieve (\chref{sieves}) gives every other number a factorisation into two smaller ones. There are about $k/\ln k$ primes up to $k$, and each exponentiation takes about $\log_2 k$ steps, so the total is $O(k)$.
+
+\cppfile{lagrange-interpolation/power_sum.hpp}{The sum $1^k + \dots + n^k$ for huge $n$}
+
+With $k = 10^6$ this takes about $0.06$ seconds for any $n$.
+
+\subsection{Finding the degree by experiment}
+
+Suppose you only suspect that a sequence comes from a polynomial. Write down its values and take differences of neighbours, again and again. The difference $f(x+1) - f(x)$ of a polynomial of degree $d \ge 1$ has degree $d - 1$: in $(x+1)^d - x^d$ the leading terms cancel, and $d\,x^{d-1}$ remains. So after $d$ rounds the row is constant, and after $d + 1$ rounds it is zero.
+
+\begin{center}
+\begin{tikzpicture}[x=0.62cm,y=0.62cm,font=\small]
+\foreach \v [count=\i from 0] in {0,1,5,14,30,55}{\node at (2*\i,0) {\v};}
+\foreach \v [count=\i from 0] in {1,4,9,16,25}{\node at (2*\i+1,-1) {\v};}
+\foreach \v [count=\i from 0] in {3,5,7,9}{\node at (2*\i+2,-2) {\v};}
+\foreach \v [count=\i from 0] in {2,2,2}{\node[text=accent] at (2*\i+3,-3) {\v};}
+\foreach \v [count=\i from 0] in {0,0}{\node[text=black!50] at (2*\i+4,-4) {\v};}
+\node[anchor=west] at (11.5,0) {sums of squares};
+\node[anchor=west] at (11.5,-3) {constant after 3 rounds: degree 3};
+\end{tikzpicture}
+\end{center}
+
+The converse is also true: if $d + 1$ rounds on the whole infinite sequence give only zeros, the sequence is a polynomial of degree at most $d$, by repeated use of Theorem~\ref{lagrange-interpolation:sum}. A finite table can only suggest this. Compute a few more values than you need, interpolate from the first ones, and test the prediction on the rest. It is good evidence, though not a proof.
+
+\subsection{A counting problem in disguise}
+
+Take a fixed graph with $N$ vertices. In how many ways can we colour its vertices with $q$ colours so that the two ends of every edge differ? Suppose $N$ is small, but $q$ goes up to $10^{18}$.
+
+\begin{claim}
+The number of such colourings is a polynomial in $q$ of degree $N$.
+\end{claim}
+\begin{proof}
+Every colouring splits the vertices into groups of equal colour. There are finitely many ways to split the vertices into $j$ groups with no edge inside a group. Let $s_j$ be their number, which does not depend on $q$. Given such a split, the groups get different colours: $q$ choices for the first group, $q - 1$ for the second, and so on. The total is
+\[ \sum_{j=0}^{N} s_j \cdot q(q-1)\cdots(q-j+1), \]
+a polynomial in $q$. The largest $j$ is $N$, with $s_N = 1$ for the split into single vertices, so the degree is $N$.
+\end{proof}
+
+So count the colourings with $0, 1, \dots, N$ colours, by any method that is fast when there are few colours, and interpolate. For a path of $3$ vertices the counts are $0, 0, 2, 12$. For $q = 5$ the factors are $5, 4, 3, 2$, and only $i = 2$ and $i = 3$ contribute:
+\[ 2 \cdot \frac{5\cdot4\cdot2}{-2} + 12 \cdot \frac{5 \cdot 4 \cdot 3}{6} = -40 + 120 = 80 . \]
+A direct count agrees: $5$ choices for the first vertex and $4$ for each of the next two.
+
+The pattern is common. A parameter that is far too large for a DP enters the answer only through choices such as ``any value from $1$ to $q$''. Ask what happens when that parameter grows while everything else stays fixed. Prove a bound on the degree with the rules above, run the slow method for that many small values, and interpolate.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{One value short.} Degree $d$ needs $d + 1$ values, at $0$ to $d$. For power sums the degree is $k + 1$, so $k + 2$ values.
+\item \textbf{Values that are only eventually polynomial.} If the pattern begins only at some size $a$, interpolate $g(t) = f(a + t)$ from there.
+\item \textbf{Points equal modulo $p$.} If $x_i \equiv x_j \pmod p$, a denominator is $0$. For consecutive points this means $d < p$.
+\item \textbf{Forgetting to reduce $x$.} With $x$ up to $10^{18}$, take it modulo $p$ before multiplying.
+\item \textbf{Floating point.} The terms are large with alternating signs, so \code{double} quickly loses all precision. Work modulo a prime.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Polynomial Construction}{https://atcoder.jp/contests/abc137/tasks/abc137_f}{Medium}
+\prob{Codeforces}{Similar Polynomials}{https://codeforces.com/problemset/problem/1817/C}{2400}
+\prob{Codeforces}{Function Sum}{https://codeforces.com/problemset/problem/1731/F}{2500}
+\prob{Codeforces}{Cowmpany Cowmpensation}{https://codeforces.com/problemset/problem/995/F}{2700}
+\prob{AtCoder}{Cumulative Sum}{https://atcoder.jp/contests/abc208/tasks/abc208_f}{Hard}
+\prob{Library Checker}{Polynomial Interpolation}{https://judge.yosupo.jp/problem/polynomial_interpolation}{Hard}
+\prob{Library Checker}{Shift of Sampling Points of Polynomial}{https://judge.yosupo.jp/problem/shift_of_sampling_points_of_polynomial}{Hard}
+\end{problems}

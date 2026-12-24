@@ -1,0 +1,231 @@
+\chapter{Walsh-Hadamard and Subset Convolution}\label{ch:walsh-hadamard}
+\chapterinfo{4}{\chref{bit-manipulation}, \chref{sos-dp}, \chref{fft}}{$O(2^m m)$ for xor, or, and; $O(2^m m^2)$ for subset convolution, with $m$ bits}
+
+A \emph{mask} is a number from $0$ to $2^m - 1$, seen as a set of bits out of $m$. Suppose there are $a_i$ ways to choose something with mask $i$ and $b_j$ ways to choose something else with mask $j$. In how many ways do the two masks combine to $k$? If ``combine'' means bitwise xor, we want
+\[ c_k = \sum_{i \oplus j = k} a_i b_j , \]
+where $\oplus$ is xor. Replace $\oplus$ by bitwise or ($|$) or bitwise and ($\&$) and you get two more versions. These sums are called the xor, or and and \emph{convolutions} of $a$ and $b$.
+
+Let $n = 2^m$ be the number of masks. Looking at all pairs takes $n^2$ steps. With $m = 20$ that is about $10^{12}$. This chapter gets each version down to about $m \cdot 2^m$ steps, which is twenty million.
+
+\section{What we are looking for}
+
+The plan is the one from \chref{fft}. There, an ordinary convolution became easy after replacing each polynomial by its values, because values multiply point by point. Here we want a transform $T$ that turns a list of $n$ numbers into another list of $n$ numbers, with three properties:
+\begin{enumerate}
+\item if $c$ is the convolution of $a$ and $b$, then $T(c)_S = T(a)_S \cdot T(b)_S$ for every position $S$;
+\item $T$ can be undone;
+\item both directions are fast.
+\end{enumerate}
+Then we transform both lists, do $n$ products, and go back. Each operation gets its own $T$, and in each case we find it by asking what a single test on the masks could look like.
+
+\section{Or and and}
+
+Fix a mask $S$ and ask about each mask $i$: is $i$ \emph{inside} $S$, meaning that every bit of $i$ is also a bit of $S$? Write $i \subseteq S$ for this. The bits of $i \,|\, j$ are the bits of $i$ together with the bits of $j$, so
+\[ i \,|\, j \subseteq S \quad\text{exactly when}\quad i \subseteq S \text{ and } j \subseteq S . \]
+A question about the pair has split into one question about $i$ and one about $j$. That is what a product can use. Define
+\[ \hat a_S = \sum_{i \subseteq S} a_i , \]
+the sum over all submasks of $S$. Then, summing $c$ over the submasks of $S$,
+\[ \hat c_S = \sum_{k \subseteq S} c_k = \sum_{(i\,|\,j) \subseteq S} a_i b_j = \Bigl(\sum_{i \subseteq S} a_i\Bigr)\Bigl(\sum_{j \subseteq S} b_j\Bigr) = \hat a_S \cdot \hat b_S . \]
+This is property 1.
+
+\subsection{Computing it one bit at a time}
+
+\chref{sos-dp} studies sums over submasks in detail. In short: handle the bits one after another. For the current bit, take every pair of masks that differ only in that bit, and add the entry without the bit to the entry with it. After the bits $0, \dots, t$ have been handled, position $S$ holds the sum of $a_i$ over all $i \subseteq S$ that agree with $S$ on the bits above $t$. After all $m$ bits, nothing has to agree any more, and the position holds the full sum.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={draw=ink!60,fill=soft!60,circle,minimum size=0.78cm,inner sep=0pt,font=\scriptsize\ttfamily},>={Stealth[length=5pt]}]
+\foreach \s/\t in {0/{bit 0},1/{bit 1},2/{bit 2}}{
+\begin{scope}[xshift=\s*4.9cm]
+\node[v] (a0) at (0,0) {000};\node[v] (a1) at (1.7,0) {001};\node[v] (a2) at (0,1.7) {010};\node[v] (a3) at (1.7,1.7) {011};
+\node[v] (a4) at (0.95,0.75) {100};\node[v] (a5) at (2.65,0.75) {101};\node[v] (a6) at (0.95,2.45) {110};\node[v] (a7) at (2.65,2.45) {111};
+\begin{scope}[on background layer]
+\foreach \p/\q in {0/1,2/3,4/5,6/7}{\ifnum\s=0 \draw[->,very thick,accent] (a\p)--(a\q);\else\draw[ink!25] (a\p)--(a\q);\fi}
+\foreach \p/\q in {0/2,1/3,4/6,5/7}{\ifnum\s=1 \draw[->,very thick,accent] (a\p)--(a\q);\else\draw[ink!25] (a\p)--(a\q);\fi}
+\foreach \p/\q in {0/4,1/5,2/6,3/7}{\ifnum\s=2 \draw[->,very thick,accent] (a\p)--(a\q);\else\draw[ink!25] (a\p)--(a\q);\fi}
+\end{scope}
+\node[font=\small\sffamily] at (1.3,-0.8) {\t};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+The masks of $3$ bits are the corners of a cube, and each round adds along one direction. There are $m$ rounds with $n/2$ additions each. To undo everything, subtract instead of adding: a round changes $(x, y)$ to $(x, x + y)$, and subtracting $x$ again restores $(x, y)$.
+
+For and, turn the question around. All bits of $S$ are in $i \,\&\, j$ exactly when they are all in $i$ and all in $j$. So the transform is the sum over \emph{supermasks}, $\hat a_S = \sum_{i \supseteq S} a_i$, and each round adds the entry with the bit to the entry without it.
+
+\section{Xor}
+
+For xor there is no such inside-outside question, so start with the smallest case. With $m = 1$ there are two masks, and
+\[ c_0 = a_0 b_0 + a_1 b_1, \qquad c_1 = a_0 b_1 + a_1 b_0 . \]
+We look for a combination of $c_0$ and $c_1$ that factors. Adding them gives $(a_0 + a_1)(b_0 + b_1)$. Subtracting them gives
+\[ c_0 - c_1 = a_0b_0 + a_1b_1 - a_0b_1 - a_1b_0 = (a_0 - a_1)(b_0 - b_1). \]
+So for one bit, take $T(a) = (a_0 + a_1,\ a_0 - a_1)$. From the sum $u$ and the difference $v$ we get back $a_0 = (u + v)/2$ and $a_1 = (u - v)/2$.
+
+There is a reason behind this. Xor on one bit is addition where $1 + 1 = 0$. In terms of polynomials, that is $a_0 + a_1 x$ with the rule $x^2 = 1$, and the numbers whose square is $1$ are $1$ and $-1$. The transform is evaluation at those two points.
+
+\subsection{Several bits}
+
+Do the same in every bit separately: for each bit, replace each pair $(x, y)$ of entries that differ only in that bit by $(x + y, x - y)$. This is the \emph{Walsh-Hadamard transform}. To see what it computes, follow the entry $a_i$ on its way to position $S$. In the round for one bit, it picks up a factor $-1$ exactly when $i$ has the bit (it is the $y$ of its pair) and $S$ has the bit (it goes to $x - y$). Otherwise the factor is $1$. Over all rounds, the number of minus signs is the number of bits common to $i$ and $S$. Writing $|i \& S|$ for that number,
+\begin{equation}\label{walsh-hadamard:def}
+\hat a_S = \sum_{i} (-1)^{|i \& S|}\, a_i .
+\end{equation}
+
+\begin{claim}
+If $c$ is the xor convolution of $a$ and $b$, then $\hat c_S = \hat a_S \hat b_S$ for every $S$.
+\end{claim}
+\begin{proof}
+First we show $(-1)^{|(i \oplus j)\& S|} = (-1)^{|i \& S|} \cdot (-1)^{|j \& S|}$. Only the bits of $S$ matter. A bit that is in exactly one of $i$ and $j$ counts once on both sides. A bit in both of them counts zero times on the left and twice on the right, and two minus signs cancel. A bit in neither counts nowhere.
+
+Now multiply out and group the pairs by $k = i \oplus j$:
+\[ \hat a_S \hat b_S = \sum_{i,j} (-1)^{|i\&S|}(-1)^{|j\&S|} a_ib_j = \sum_{i,j} (-1)^{|(i\oplus j)\&S|} a_i b_j = \sum_k (-1)^{|k \& S|} c_k = \hat c_S. \qedhere \]
+\end{proof}
+
+For the way back, note that applying a round twice turns $(x, y)$ into $(x + y, x - y)$ and then into $(2x, 2y)$. So the inverse is the \emph{same} transform again, followed by a division by $2$ for each of the $m$ rounds, which is a division by $n$ in total.
+
+\begin{example}
+Let $m = 2$, $a = [1, 2, 0, 3]$ and $b = [2, 0, 1, 1]$. Positions are the masks $00, 01, 10, 11$.
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}\toprule
+& $a$ & $b$\\\midrule
+start & $[1, 2, 0, 3]$ & $[2, 0, 1, 1]$\\
+after bit 0, pairs $(0,1)$ and $(2,3)$ & $[3, -1, 3, -3]$ & $[2, 2, 2, 0]$\\
+after bit 1, pairs $(0,2)$ and $(1,3)$ & $[6, -4, 0, 2]$ & $[4, 2, 0, 2]$\\\bottomrule
+\end{tabular}
+\end{center}
+The products are $[24, -8, 0, 4]$. Transform once more: $[16, 32, 4, -4]$ after bit 0 and $[20, 28, 12, 36]$ after bit 1. Dividing by $4$ gives $c = [5, 7, 3, 9]$.
+
+Check one entry by hand: $c_{11} = a_{00}b_{11} + a_{01}b_{10} + a_{10}b_{01} + a_{11}b_{00} = 1 + 2 + 0 + 6 = 9$.
+\end{example}
+
+\section{All three in code}
+
+\cppfile{walsh-hadamard/transforms.hpp}{The three transforms}
+
+\cppfile{walsh-hadamard/convolve.hpp}{The three convolutions}
+
+With $2^{20}$ masks, one xor convolution takes about $0.13$ seconds. The code works modulo a prime. For small exact counts you can drop the modulus and use plain \code{long long}, dividing by $n$ at the end. The numbers before that division are $n$ times the answers, so they must fit too.
+
+The rounds commute, since they act on different bits. You can even mix operations: if bit $0$ should combine by xor and bit $1$ by or, use the xor round for bit $0$ and the or round for bit $1$.
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+Operation & Round on $(x, y)$ & Inverse round & Meaning of $\hat a_S$\\\midrule
+or & $(x,\ y + x)$ & $(x,\ y - x)$ & sum of $a_i$ over $i \subseteq S$\\
+and & $(x + y,\ y)$ & $(x - y,\ y)$ & sum of $a_i$ over $i \supseteq S$\\
+xor & $(x + y,\ x - y)$ & $\bigl(\frac{x+y}2, \frac{x-y}2\bigr)$ & sum of $a_i$ with sign $(-1)^{|i \& S|}$\\\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Staying in the transformed world}
+
+Between the two transforms we may do anything that respects the structure. The transform is \emph{linear}: $T(a + b) = T(a) + T(b)$, and constants can be pulled out. So sums of convolutions can be added up in transformed form, with a single inverse at the end.
+
+Convolving $a$ with itself $r$ times also needs only one transform each way: raise each $\hat a_S$ to the power $r$. As a small example, let $a_i = 1$ for $i \in \{1, 2\}$ and $0$ otherwise, with $m = 2$. Then $\hat a = [2, 0, 0, -2]$. For sequences of $r = 3$ elements of $\{1, 2\}$, the third powers are $[8, 0, 0, -8]$, and the inverse gives $[0, 4, 4, 0]$. Of the $8$ sequences, $4$ have xor $1$ and $4$ have xor $2$.
+
+\subsection{Digits other than bits}
+
+If positions are written in base $q$ and combined by adding digits modulo $q$ without carries, the same idea works. One digit behaves like a polynomial with the rule $x^q = 1$, so each round evaluates at the $q$ different $q$-th roots of unity instead of at $1$ and $-1$. Modulo a prime $p$ these exist when $q$ divides $p - 1$, as explained in \chref{ntt}.
+
+\section{Subset convolution}
+
+Now a more demanding sum. We want to split a set into two parts:
+\[ c_S = \sum_{T \subseteq S} a_T\, b_{S \setminus T}. \]
+Here $S \setminus T$ is the mask of the bits of $S$ that are not in $T$. This is the \emph{subset convolution}. It appears whenever a set of items is divided between two structures, each item going to exactly one of them.
+
+Going through all submasks of all masks takes $3^m$ steps in total, since each bit is outside $S$, in $T$, or in $S \setminus T$. For $m = 20$ that is $3.5 \cdot 10^9$.
+
+Compare with the or convolution. It sums $a_T b_U$ over all pairs with $T \cup U = S$. We want only the pairs that are also disjoint, $T \cap U = \emptyset$. Our transform cannot see intersections. But sizes can. Writing $|T|$ for the number of bits of $T$,
+\[ |T| + |U| = |T \cup U| + |T \cap U|, \]
+because common elements are counted twice on the left.
+
+\begin{idea}
+If $T \cup U = S$, then $T$ and $U$ are disjoint exactly when $|T| + |U| = |S|$. So do the or convolution, keep track of the sizes, and at the end keep only the part with the right total size.
+\end{idea}
+
+A polynomial in a new variable $z$ keeps track of sizes for us. In place of the number $a_T$, put $a_T z^{|T|}$. When two of these are multiplied, the exponents, that is the sizes, add up. The or transform of this list has at each position the polynomial
+\[ \hat a_S(z) = \sum_{T \subseteq S} a_T z^{|T|} = \sum_{r=0}^{m} \Bigl(\sum_{\substack{T \subseteq S\\|T| = r}} a_T\Bigr) z^r . \]
+Concretely, each mask has an array of $m + 1$ numbers, one for each \emph{rank} $r$. The algorithm:
+\begin{enumerate}
+\item Put $a_T$ in rank $|T|$ of mask $T$, everything else $0$. Apply the or transform to each rank. Do the same for $b$.
+\item For each mask, multiply its two polynomials, keeping powers up to $z^m$.
+\item Undo the or transform on each rank.
+\item Read $c_S$ from rank $|S|$ of mask $S$.
+\end{enumerate}
+
+\begin{claim}
+Step 4 returns the subset convolution.
+\end{claim}
+\begin{proof}
+The or convolution argument works for polynomial entries as well as for numbers, since it only used the rules for adding and multiplying. So after step 3 the entry at mask $S$ and rank $r$ is the sum of $a_T b_U$ over all $T \cup U = S$ with $|T| + |U| = r$. For $r = |S|$ these are the disjoint pairs with union $S$, that is $U = S \setminus T$. The other ranks of mask $S$ hold sums over pairs that overlap. We never read them.
+\end{proof}
+
+\begin{example}
+Let $m = 2$, $a = [1, 2, 3, 4]$ and $b = [5, 6, 7, 8]$, and compute $c_{11}$. After step 1 the polynomials are as follows.
+\begin{center}\small
+\begin{tabular}{@{}cllr@{}}\toprule
+mask & $\hat a(z)$ & $\hat b(z)$ & $z^2$ in the product\\\midrule
+00 & $1$ & $5$ & $0$\\
+01 & $1 + 2z$ & $5 + 6z$ & $12$\\
+10 & $1 + 3z$ & $5 + 7z$ & $21$\\
+11 & $1 + 5z + 4z^2$ & $5 + 13z + 8z^2$ & $8 + 65 + 20 = 93$\\\bottomrule
+\end{tabular}
+\end{center}
+Undo the or transform on the column for rank $2$. Bit $0$: $12 - 0 = 12$ and $93 - 21 = 72$. Bit $1$: $72 - 12 = 60$ at mask $11$. So $c_{11} = 60$.
+
+Directly: $a_{00}b_{11} + a_{01}b_{10} + a_{10}b_{01} + a_{11}b_{00} = 8 + 14 + 18 + 20 = 60$.
+\end{example}
+
+The transforms cost $m \cdot 2^m$ for each of the $m + 1$ ranks. The products cost at most $(m+1)^2$ for each mask. The total is $O(2^m m^2)$. With $m = 20$ the code below runs in about $1.5$ seconds.
+
+\cppfile{walsh-hadamard/subset.hpp}{Subset convolution}
+
+The table is stored so that all ranks of one mask lie next to each other. The inner loops then run over consecutive memory and the compiler can vectorise them. The product is written back into the first factor. Going from high ranks to low ones is safe, because rank $r$ of the result needs only ranks up to $r$ of the inputs.
+
+\section{Splitting a set into any number of parts}
+
+Subset convolution splits a set in two. Often the number of parts is free. Let $f_B$ be the number of ways to build one structure on the nonempty set $B$. We want $e_S$, the number of ways to split $S$ into nonempty parts, in no particular order, and build a structure on each. In symbols, $e_S$ is the sum of $f_{B_1} f_{B_2} \cdots f_{B_r}$ over all partitions $\{B_1, \dots, B_r\}$ of $S$, and $e_\emptyset = 1$.
+
+The parts have no order, so to avoid counting a partition several times we single out one part in a way that depends only on $S$: the part $B$ that contains the largest element of $S$. The rest, $S \setminus B$, is then split freely:
+\begin{equation}\label{walsh-hadamard:exp}
+e_S = \sum_{\substack{B \subseteq S\\ \max(S) \in B}} f_B \; e_{S \setminus B} .
+\end{equation}
+
+Take all sets $S$ whose largest element is bit $t$. They are the masks from $2^t$ to $2^{t+1} - 1$. Remove bit $t$ from both $S$ and $B$. What is left is a subset convolution on $t$ bits, of the list $f_{2^t}, \dots, f_{2^{t+1}-1}$ with the list $e_0, \dots, e_{2^t - 1}$. The second list is already known when we process the bits from low to high.
+
+\begin{center}
+\begin{tikzpicture}[x=0.72cm,y=0.72cm,>={Stealth}]
+\foreach \r/\y/\a/\b in {f/0/white/mint,e/-1.5/soft/warm}{\node at (-1,\y) {$\r$};
+\foreach \i in {0,...,7}{\node[draw=ink!50,fill=\a,minimum size=0.72cm,inner sep=0pt,font=\scriptsize] at (\i,\y) {\i};}
+\foreach \i in {8,...,15}{\node[draw=ink!50,fill=\b,minimum size=0.72cm,inner sep=0pt,font=\scriptsize] at (\i,\y) {\i};}}
+\draw[decorate,decoration={brace,amplitude=5pt},thick] (7.55,0.6)--(15.45,0.6) node[midway,above=6pt,font=\small]{parts that contain bit 3};
+\draw[decorate,decoration={brace,amplitude=5pt,mirror},thick] (-0.45,-2.1)--(7.45,-2.1) node[midway,below=6pt,font=\small]{known};
+\draw[decorate,decoration={brace,amplitude=5pt,mirror},thick] (7.55,-2.1)--(15.45,-2.1) node[midway,below=6pt,font=\small]{subset convolution of the green and blue lists};
+\end{tikzpicture}
+\end{center}
+
+\cppfile{walsh-hadamard/set_exp.hpp}{Sum over all set partitions}
+
+For a quick check, let $f_B = 1$ for every nonempty $B$. Then $e_S$ counts the partitions of $S$. We get $e = [1]$, then $e_1 = 1$. For bit $1$, the lists are $[1, 1]$ and $[1, 1]$, whose subset convolution is $[1, 2]$, so $e_2 = 1$ and $e_3 = 2$. The set $\{0, 1\}$ indeed has two partitions: one part, or two parts.
+
+The costs for $t = 0, 1, \dots, m-1$ are proportional to $2^t t^2$. They at least double each time, so their sum is less than twice the bound for the last one: $O(2^m m^2)$ again. This operation is called the \emph{exponential} of the set function $f$, for the reason explained in \chref{generating-functions}: with ordinary counts in place of set functions, $e^x$ plays exactly this role.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Lists of different length.} Pad both to the same power of two. Unlike in the FFT, no doubling is needed, because the xor, or and and of two numbers below $2^m$ stay below $2^m$.
+\item \textbf{Modulus and inverse.} Undoing the xor transform divides by $2^m$. This works for odd moduli only. Or and and need no division and work for any modulus.
+\item \textbf{Wrong rank.} In subset convolution, reading a rank other than $|S|$, or the sum of all ranks, gives the or convolution or a part of it.
+\item \textbf{Memory.} Two tables of $2^{20} \cdot 21$ \code{int}s take 176 MB. Check the limit before using $m = 20$.
+\item \textbf{Zero in the exponent.} The formula for $e_S$ assumes nonempty parts. If $f_\emptyset \ne 0$, the empty part could be used any number of times and the count is infinite.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Bitwise Xor Convolution}{https://judge.yosupo.jp/problem/bitwise_xor_convolution}{Easy}
+\prob{Library Checker}{Bitwise And Convolution}{https://judge.yosupo.jp/problem/bitwise_and_convolution}{Easy}
+\prob{Library Checker}{Subset Convolution}{https://judge.yosupo.jp/problem/subset_convolution}{Medium}
+\prob{Codeforces}{Binary Table}{https://codeforces.com/problemset/problem/662/C}{2600}
+\prob{Codeforces}{Sum the Fibonacci}{https://codeforces.com/problemset/problem/914/G}{2600}
+\prob{AtCoder}{Nim Counting}{https://atcoder.jp/contests/abc212/tasks/abc212_h}{Hard}
+\prob{AtCoder}{Distinct Multiples}{https://atcoder.jp/contests/abc236/tasks/abc236_h}{Hard}
+\prob{AtCoder}{Sum of (XOR\textasciicircum K or 0)}{https://atcoder.jp/contests/abc367/tasks/abc367_g}{Hard}
+\prob{Codeforces}{Triple}{https://codeforces.com/problemset/problem/1119/H}{3200}
+\prob{AtCoder}{Lights Out on Connected Graph}{https://atcoder.jp/contests/arc105/tasks/arc105_f}{Very hard}
+\end{problems}
