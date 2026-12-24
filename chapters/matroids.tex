@@ -1,0 +1,242 @@
+\chapter{Matroids and Matroid Intersection}\label{ch:matroids}
+\chapterinfo{5}{\chref{greedy}, \chref{mst}, \chref{xor-basis}, \chref{bipartite-matching}}{greedy: one sort and $m$ independence tests; intersection: $O(r^2 m)$ independence tests, for $m$ elements and an answer of size $r$}
+
+Kruskal's algorithm takes the best edge that does not break anything, never changes its mind, and ends up with an optimal spanning tree. Picking numbers with an xor basis works the same way: go from the most valuable number to the least valuable and keep each one that is not a xor of numbers already kept. Yet the same plan fails for matchings and for knapsacks. What do the first two problems have that the others lack?
+
+The answer is a short list of properties called the matroid axioms. Checking them tells you whether greed is safe. They also buy something stronger. If a problem asks for a largest set that obeys \emph{two} rules at once, and each rule on its own is a matroid, there is a polynomial algorithm for it, even though greed no longer works. That algorithm, matroid intersection, is the main goal of this chapter.
+
+\section{The axioms}
+
+Let $E$ be a finite set of $m$ elements, called the \emph{ground set}. It could be the edges of a graph or a list of numbers. Some subsets of $E$ are allowed and the others are not. Allowed subsets are called \emph{independent}, the others \emph{dependent}.
+
+\begin{definition}
+The ground set together with its independent sets is a \emph{matroid} if
+\begin{enumerate}
+\item the empty set is independent;
+\item every subset of an independent set is independent;
+\item (exchange) if $A$ and $B$ are independent and $|A| < |B|$, some element $x$ of $B$ outside $A$ makes $A \cup \{x\}$ independent.
+\end{enumerate}
+\end{definition}
+
+Here $|A|$ is the number of elements in $A$. We will write $A + x$ for $A \cup \{x\}$ and $A - x$ for $A$ without $x$.
+
+The first two axioms hold for nearly every ``choose things that do not conflict'' problem. The third one is special. It says that a small independent set is never stuck: a larger one can always lend it something.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Name & Ground set & Independent means\\\midrule
+Graphic & edges of an undirected graph & no cycle\\
+Partition (colour) & coloured objects, with a limit for each colour & no colour is over its limit\\
+Linear & vectors, or numbers under xor & no nonempty group adds up (or xors) to zero with nonzero coefficients\\
+Uniform & any objects & at most $k$ of them, for a fixed $k$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+Axioms 1 and 2 are quick for all four, so let us check the exchange axiom.
+
+\textbf{Graphic.} Let the graph have $n$ vertices. A cycle-free set with $a$ edges splits the vertices into $n - a$ connected components, because each edge added to a forest joins two components into one. If $|A| < |B|$, then $B$ has fewer components than $A$. So the edges of $B$ cannot all lie inside components of $A$, otherwise $B$ would have at least as many components as $A$. Some edge of $B$ joins two components of $A$, and adding it to $A$ closes no cycle.
+
+\textbf{Partition.} If $|A| < |B|$, some colour appears more often in $B$ than in $A$. Then $A$ is below the limit for that colour, and $B$ has an element of that colour that $A$ lacks. Add it.
+
+\textbf{Linear.} If no vector of $B$ could be added to $A$, all of $B$ would lie in the span of $A$. A space spanned by $|A|$ vectors cannot contain more than $|A|$ independent vectors, which contradicts $|B| > |A|$. The xor version is proved in \chref{xor-basis}. The uniform matroid is the partition matroid with one colour.
+
+\begin{example}[A family that is not a matroid]
+Take a path with three edges $e_1, e_2, e_3$ in this order. Call a set of edges allowed if no two share an endpoint, so that allowed sets are matchings. The sets $A = \{e_2\}$ and $B = \{e_1, e_3\}$ are both allowed and $|A| < |B|$. But $e_1$ touches $e_2$ and so does $e_3$, so nothing can move from $B$ to $A$. Axiom 3 fails. With weights $3, 4, 3$, greed takes $e_2$ for a total of $4$ and misses $6$.
+\end{example}
+
+\section{Why greed works, and only here}
+
+Give every element $x$ a weight $w(x)$. We want an independent set with the largest total weight. The greedy algorithm goes through the elements from heaviest to lightest, stops at weight $0$, and keeps $x$ whenever the set stays independent.
+
+\begin{theorem}
+In a matroid the greedy algorithm finds an independent set of largest total weight.
+\end{theorem}
+\begin{proof}
+Let greed pick $g_1, g_2, \dots, g_k$ in this order. Let $O$ be an optimal set. We may drop elements of weight $\le 0$ from it, so list its elements from heaviest to lightest as $o_1, o_2, \dots, o_\ell$. We show that greed is ahead at every position: $\ell \le k$, and $w(g_i) \ge w(o_i)$ for each $i \le \ell$. Adding these inequalities gives the theorem.
+
+Suppose this fails, and let $i$ be the first position where it does. Either $w(o_i) > w(g_i)$, or greed stopped before picking an $i$-th element. Let $A = \{g_1, \dots, g_{i-1}\}$ and $B = \{o_1, \dots, o_i\}$. Both are independent and $|A| < |B|$, so some $x$ in $B$ outside $A$ makes $A + x$ independent. Since $x$ is one of $o_1, \dots, o_i$, we have $w(x) \ge w(o_i)$, so greed looked at $x$ before it picked $g_i$ (or before it finished). At that moment its set was a subset $A'$ of $A$. By axiom 2, $A' + x$ is independent, so greed would have kept $x$. But $x$ is not in $A$, which is a contradiction.
+\end{proof}
+
+The converse is also true, which means that the axioms are exactly the right ones. Suppose axioms 1 and 2 hold but the exchange fails for some $A$ and $B$ with $|A| < |B|$. Give every element of $A$ the weight $1 + \varepsilon$ for a tiny $\varepsilon > 0$, every element of $B$ outside $A$ the weight $1$, and all others $0$. Greed takes all of $A$ and then nothing from $B$, for a total of $|A|(1+\varepsilon)$. The set $B$ has weight at least $|B| \ge |A| + 1$, which is more once $\varepsilon |A| < 1$.
+
+An \emph{independence oracle} is a piece of code that answers whether a set is independent. We never list all independent sets. The code below stores a growing set and answers whether one more element fits.
+
+\cppfile{matroids/oracles.hpp}{Three independence oracles}
+\cppfile{matroids/greedy.hpp}{Greedy for any matroid}
+
+With \code{GraphicMatroid} this is Kruskal's algorithm for a maximum spanning forest. If all weights are at least $0$ and you want a set of \emph{largest size} with smallest cost, replace each weight $w$ by $C - w$, where $C$ is larger than every weight. All maximal independent sets have the same size (the exchange axiom would extend a smaller one), so the constant adds the same amount to each of them.
+
+\section{Rank and span}
+
+The harder algorithm needs a little vocabulary. Think of vectors while reading it.
+
+The \emph{rank} $r(S)$ of any set $S \subseteq E$ is the size of a largest independent subset of $S$. An independent subset of $S$ that cannot be extended inside $S$ already has $r(S)$ elements, again by the exchange axiom.
+
+An element $x$ is \emph{spanned} by $S$ if $r(S + x) = r(S)$, so $x$ brings nothing new. For an independent set $I$ and $x \notin I$, being spanned by $I$ just means that $I + x$ is dependent. In a graph, an edge is spanned by a forest when both endpoints are in one component.
+
+\begin{lemma}[Spanning is transitive]\label{matroids:span}
+If every element of $T$ is spanned by $U$, and $x$ is spanned by $T$, then $x$ is spanned by $U$.
+\end{lemma}
+\begin{proof}
+Let $J$ be a largest independent subset of $U$. No element of $T$ can be added to $J$, since it is spanned by $U$. So $J$ cannot be extended inside $U \cup T$, which gives $r(U \cup T) = |J| = r(U)$.
+
+Now take a largest independent subset $K$ of $T$ and extend it to a largest independent subset $K'$ of $U \cup T$. If $K' + x$ were independent, its subset $K + x$ would be too, but $x$ is spanned by $T$. So $K'$ cannot be extended by $x$ either, and $r(U \cup T + x) = |K'| = r(U)$. The set $U + x$ lies inside $U \cup T + x$, so its rank is also $r(U)$.
+\end{proof}
+
+\section{Two matroids at once}
+
+Now there are two matroids $M_1$ and $M_2$ on the same ground set. We want a largest \emph{common independent set}: a set independent in both.
+
+The example to keep in mind is the \emph{colourful spanning tree}. The edges of a graph have colours. Find a spanning tree in which all colours are different, or as large a forest as possible with different colours. Here $M_1$ is the graphic matroid and $M_2$ is the partition matroid with limit 1 for every colour.
+
+Common independent sets do not form a matroid in general. Bipartite matching shows this. Take the edges of a bipartite graph as the ground set. In $M_1$ each left vertex may be used at most once, in $M_2$ each right vertex at most once. Both are partition matroids, and the common independent sets are the matchings, for which exchange failed above. We cannot hope for a plain greedy.
+
+Matching also suggests what to do instead. There, a matching that is stuck can still be improved along an alternating path (\chref{bipartite-matching}). We copy that idea: starting from the current set $I$, add an element, remove one, add one, and so on, and end up one larger.
+
+\subsection{A small stuck example}
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,inner sep=1.5pt,minimum size=0.55cm,font=\small},lab/.style={font=\small,fill=white,inner sep=1.5pt}]
+\node[v](1) at (0,0){1};\node[v](2) at (2.2,0){2};\node[v](3) at (2.2,-1.9){3};\node[v](4) at (4.6,-1.9){4};
+\draw[accent,line width=2pt](1)--node[lab,above]{$a$ red}(2);
+\draw[ink,line width=2pt](2)--node[lab,right]{$b$ blue}(3);
+\draw[leaf,dashed,thick](1)--node[lab,below left]{$c$ green}(3);
+\draw[ink,dashed,thick](3)--node[lab,below]{$d$ blue}(4);
+\begin{scope}[shift={(8.2,0)},w/.style={draw=ink,rounded corners=2pt,minimum width=0.85cm,minimum height=0.6cm,font=\small},>={Stealth[length=2.2mm]}]
+\node[w,fill=soft](a) at (0,0){$a$};\node[w,fill=soft](b) at (0,-1.9){$b$};
+\node[w,fill=mint](c) at (3.4,0){$c$};\node[w,fill=warm](d) at (3.4,-1.9){$d$};
+\draw[<->,gray](a)--(c);\draw[->,gray](a)--(d);
+\draw[->,accent,very thick]([yshift=-1.5mm]b.north east)to[bend left=6]([yshift=0mm]c.south west);
+\draw[->,gray](c.250)to[bend left=12](b.north east);
+\draw[->,accent,very thick](d.170)to[bend right=8](b.10);
+\draw[->,gray](b.-10)to[bend right=8](d.190);
+\node[font=\scriptsize,above=1pt of c]{end};\node[font=\scriptsize,below=1pt of d]{start};
+\node[font=\scriptsize,above=1pt of a]{in $I$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+On the left is a graph with four coloured edges. We hold $I = \{a, b\}$, drawn thick. Neither remaining edge fits: $c$ would close the cycle $a, b, c$, and $d$ would be a second blue edge. Still, $\{a, c, d\}$ is a spanning tree with three colours. To get there we must give up $b$.
+
+Look at the two reasons. Element $d$ is fine for $M_1$ (no cycle), and $M_2$ objects because of $b$. If we remove $b$, then $M_2$ is happy with $d$. Now $c$ is fine for $M_2$, and $M_1$ would accept $c$ in place of $b$. So $d$ goes in, $b$ goes out, $c$ goes in, with $M_2$ paying for the first swap and $M_1$ for the second.
+
+\subsection{The exchange graph}
+
+For the current common independent set $I$, build a directed graph whose vertices are all the elements of $E$. For each $y \in I$ and each $x \notin I$:
+\begin{itemize}
+\item draw an arc $y \to x$ if $I - y + x$ is independent in $M_1$;
+\item draw an arc $x \to y$ if $I - y + x$ is independent in $M_2$.
+\end{itemize}
+An element $x \notin I$ is a \emph{source} if $I + x$ is independent in $M_1$, and a \emph{sink} if $I + x$ is independent in $M_2$. The right half of the picture shows this graph for the example, with the path $d \to b \to c$ highlighted.
+
+\begin{idea}[The algorithm]
+Start with $I = \emptyset$. Build the exchange graph and find a \emph{shortest} path from any source to any sink. Elements outside $I$ on the path enter, elements inside $I$ on the path leave. This makes $I$ one larger. Repeat until no path exists.
+\end{idea}
+
+The path alternates between outside and inside, and begins and ends outside, so one more element enters than leaves. An element that is both source and sink is a path of a single vertex, which is the simple case of adding it directly.
+
+\begin{example}
+Run it on the graph above from the start, with colours red, blue, green, blue for $a, b, c, d$. We scan elements in alphabetical order.
+\begin{enumerate}
+\item $I = \emptyset$. Every element is a source and a sink. The path is just $a$. Now $I = \{a\}$.
+\item Sources: $b, c, d$, none closes a cycle with $a$. Sinks: $b, c, d$, none is red. The path is $b$. Now $I = \{a, b\}$.
+\item Source: only $d$. Sink: only $c$, because $d$ is blue like $b$. From $d$ the arcs $x \to y$ lead to $b$ only, since $\{b, d\}$ has two blues. From $b$ there are arcs to $c$ (the set $\{a, c\}$ has no cycle) and to $d$. The path is $d \to b \to c$. Now $I = \{a, c, d\}$.
+\item The only outside element is $b$. It closes a cycle, so there is no source, and we stop with 3 edges.
+\end{enumerate}
+\end{example}
+
+\section{Why the new set is independent}
+
+One swap is safe by the definition of an arc. Several swaps at once are not safe in general, and this is where ``shortest'' matters. A path without shortcuts tells us which other swaps are \emph{not} possible, and that turns out to be enough.
+
+\begin{lemma}\label{matroids:swap}
+Fix one matroid and an independent set $I$. Let $y_1, \dots, y_k$ be different elements of $I$ and $x_1, \dots, x_k$ different elements outside. Suppose $I - y_i + x_i$ is independent for every $i$, and $I - y_i + x_j$ is dependent whenever $i < j$. Then $J = I - y_1 - \dots - y_k + x_1 + \dots + x_k$ is independent.
+\end{lemma}
+\begin{proof}
+Suppose $J$ is dependent, and take a smallest dependent subset $C$ of $J$. Removing any $c$ from $C$ leaves an independent set, so every $c$ in $C$ is spanned by $C - c$. The set $C$ contains at least one $x$, because the rest of $J$ lies inside $I$. Let $x_i$ be the one in $C$ with the smallest index.
+
+Every other element of $C$ is spanned by $I - y_i$. Elements from $I$ are inside $I - y_i$, since $y_i$ is not in $J$. The others are $x_j$ with $j > i$, and for those $I - y_i + x_j$ is dependent, which is what being spanned by $I - y_i$ means. By Lemma~\ref{matroids:span}, $x_i$ is also spanned by $I - y_i$. But $I - y_i + x_i$ is independent. Contradiction.
+\end{proof}
+
+Let the shortest path be $x_0 \to y_1 \to x_1 \to y_2 \to \dots \to y_k \to x_k$, with $x_0$ a source and $x_k$ a sink.
+
+\begin{theorem}
+Flipping a shortest path gives a set $I'$ that is independent in both matroids and has $|I| + 1$ elements.
+\end{theorem}
+\begin{proof}
+\emph{In $M_1$.} The arcs $y_i \to x_i$ say that $I - y_i + x_i$ is independent. For $i < j$ there is no arc $y_i \to x_j$, because it would skip part of the path and give a shorter one. So Lemma~\ref{matroids:swap} applies, and $J = I - y_1 - \dots - y_k + x_1 + \dots + x_k$ is independent. It remains to add $x_0$. None of $x_1, \dots, x_k$ is a source, otherwise we could start the path later. So all of them, and hence all of $J$, are spanned by $I$. If $J + x_0$ were dependent, $x_0$ would be spanned by $J$ and by Lemma~\ref{matroids:span} also by $I$. But $x_0$ is a source, so it is not.
+
+\emph{In $M_2$.} Now the useful arcs are $x_{i-1} \to y_i$. Pair $y_i$ with $x_{i-1}$. An arc $x_{i-1} \to y_j$ with $j > i$ would be a shortcut, so $I - y_j + x_{i-1}$ is dependent. This is the condition of Lemma~\ref{matroids:swap} once we number the pairs from the end of the path to its start. So $I - y_1 - \dots - y_k + x_0 + \dots + x_{k-1}$ is independent. None of $x_0, \dots, x_{k-1}$ is a sink, or the path could stop earlier, so they are spanned by $I$, while the sink $x_k$ is not. As before, $x_k$ can be added.
+\end{proof}
+
+\section{Why stopping is right}
+
+We need a reason why no larger set exists when there is no path. As with maximum flow and minimum cut, there is a certificate.
+
+Take any subset $R$ of $E$ and any common independent set $J$. The part of $J$ inside $R$ is independent in $M_2$, so it has at most $r_2(R)$ elements, where $r_2$ is the rank in $M_2$. The part outside $R$ has at most $r_1(E \setminus R)$ elements, with $r_1$ the rank in $M_1$. Therefore
+\[ |J| \le r_2(R) + r_1(E \setminus R) \qquad\text{for every } R \subseteq E. \]
+
+\begin{theorem}
+If the exchange graph has no path from a source to a sink, then $I$ is a largest common independent set.
+\end{theorem}
+\begin{proof}
+Let $R$ be the set of elements that can be reached from the sources, including the sources. No sink is in $R$. We show that $r_2(R) = |I \cap R|$ and $r_1(E \setminus R) = |I \setminus R|$. The bound for this $R$ is then exactly $|I|$, so no $J$ is larger.
+
+\emph{First equality.} Suppose $I \cap R$ could be extended in $M_2$ by some $x \in R$. As $x$ is not a sink, $I + x$ is dependent. Start from the independent set $(I \cap R) + x$ and keep extending it with elements of $I$ by the exchange axiom until it has $|I|$ elements. The result consists of $x$ and all of $I$ except one element $y$, so $I - y + x$ is independent in $M_2$, and $y \notin R$ because all of $I \cap R$ was kept. That means there is an arc $x \to y$ leaving $R$, which contradicts the choice of $R$.
+
+\emph{Second equality.} Suppose $I \setminus R$ could be extended in $M_1$ by some $x \notin R$. As $x$ is not a source, $I + x$ is dependent in $M_1$. Extending in the same way gives an element $y \in I \cap R$ for which $I - y + x$ is independent in $M_1$. So there is an arc $y \to x$ from $R$ to outside, again a contradiction.
+\end{proof}
+
+Together with the inequality this proves a formula: the largest common independent set has size $\min_R \left( r_2(R) + r_1(E \setminus R) \right)$. For bipartite matching it becomes K\H{o}nig's theorem.
+
+\section{Code and cost}
+
+To find all arcs we would test every pair $(y, x)$. The oracle makes this cheaper than it looks. For each $y \in I$, build the oracle's set $I - y$ once, then ask \code{canAdd(x)} for all $x$.
+
+\cppfile{matroids/intersection.hpp}{Largest common independent set}
+
+Let $r$ be the size of the answer. There are at most $r + 1$ rounds. A round loads $I - y$ for each of the at most $r$ elements $y$, which is $r$ additions and at most $m$ tests per element. Since $r \le m$, the total is $O(r^2 m)$ oracle calls. The oracles above cost about $O(\alpha(n))$, $O(1)$ and $O(64)$ per call, where $\alpha$ is the very slow function from \chref{dsu}. A graph with $m = 2000$ edges and an answer of $r = 150$ takes about a quarter of a second in our test.
+
+For a colourful spanning tree, fill a \code{GraphicMatroid} and a \code{PartitionMatroid} with all limits 1, and check whether the answer has $n - 1$ elements.
+
+\section{With weights}
+
+Suppose each element also has a weight $w(x)$, and for each size $k$ we want the heaviest common independent set with $k$ elements. Only the choice of path changes. Give each element $x \notin I$ the cost $-w(x)$ and each $y \in I$ the cost $w(y)$. The cost of a path is the sum over its vertices, which is minus the change in total weight. Take a path of smallest cost, and among those one with the \emph{fewest vertices}. Costs can be negative, so Bellman-Ford (\chref{bellman-ford-floyd}) is a natural choice.
+
+\cppfile{matroids/weighted.hpp}{Best weight for every size}
+
+We do not prove this version. The proof has two parts: the exchange graph never contains a negative cycle, and cheapest paths with fewest vertices keep both matroids happy. Both follow the pattern of min-cost flow (\chref{min-cost-flow}) with a more delicate form of Lemma~\ref{matroids:swap}. The code has been compared with brute force on all sizes for thousands of random cases.
+
+\section{Recognising it}
+
+Look for a selection problem with exactly two kinds of restrictions, each of which would be easy alone. Typical pairs:
+
+\begin{itemize}
+\item no cycles, and limits per group (colours, owners, endpoints);
+\item linearly independent, and at most one from each group;
+\item each vertex has at most one incoming edge, and no cycles when directions are ignored. This describes directed forests.
+\end{itemize}
+
+Another use is to cover a graph with several forests. To choose as many edges as possible that can be split into $k$ forests, make $k$ copies $(e, 1), \dots, (e, k)$ of every edge $e$. In $M_1$, the copies numbered $i$ must be cycle-free for each $i$ separately. In $M_2$, at most one copy of each edge may be chosen. The sum of independent rules on disjoint parts is still a matroid, since the exchange can be done in a part where $B$ has more elements than $A$.
+
+Three matroids at once is too much to ask: a Hamiltonian path in a directed graph is the intersection of three (one outgoing edge, one incoming edge, no cycle), and that problem is NP-hard.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Mixing up the arcs.} Sources and arcs $y \to x$ use $M_1$, sinks and arcs $x \to y$ use $M_2$. Exchanging the roles of the two in only one place gives wrong sets.
+\item \textbf{Using DFS for the path.} The proof needs a path without shortcuts. Any path will not do.
+\item \textbf{Assuming a matroid.} In a partition matroid every element belongs to exactly one group. ``Each vertex is used at most once'' puts an edge into two groups, one per endpoint, and is not a matroid.
+\item \textbf{Forgetting to shrink the ground set.} Parallel edges of the same colour, or equal elements, can be merged first. The running time grows with $m$.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Road Reparation}{https://cses.fi/problemset/task/1675}{Easy}
+\prob{AtCoder}{Spices}{https://atcoder.jp/contests/abc236/tasks/abc236_f}{Medium}
+\prob{Codeforces}{Royal Questions}{https://codeforces.com/problemset/problem/875/F}{2500}
+\prob{Kattis}{Red/Blue Spanning Tree}{https://open.kattis.com/problems/redbluetree}{Medium}
+\prob{Kattis}{Rainbow Graph}{https://open.kattis.com/problems/rainbowgraph}{Hard}
+\prob{Codeforces}{DIY Tree}{https://codeforces.com/problemset/problem/1556/H}{3300}
+\prob{Codeforces}{Seollal}{https://codeforces.com/problemset/problem/1284/G}{3300}
+\end{problems}
