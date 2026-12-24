@@ -1,0 +1,303 @@
+\chapter{Bellman-Ford, SPFA, Floyd-Warshall and Johnson}\label{ch:bellman-ford-floyd}
+\chapterinfo{2}{\chref{dijkstra}, \chref{topological-sort}}{Bellman-Ford and SPFA $O(nm)$ from one start; Floyd-Warshall $O(n^3)$ and Johnson $O(nm \log n)$ for all pairs, where $n$ is the number of vertices and $m$ the number of edges}
+
+Weights can be negative. An edge may give you money instead of costing it, or a rule may say ``at least 3 hours earlier''. Dijkstra's algorithm fails on such graphs, because it finishes a vertex too early. This chapter has a slower method that never commits to anything, a very short one for all pairs of vertices, and a way to repair the weights so that Dijkstra works after all.
+
+We use directed graphs with $n$ vertices and $m$ edges. The weight of the edge $u \to v$ is $w(u,v)$ and can be any number. A \emph{walk} is a sequence of edges, each starting where the previous one ended. It may visit vertices repeatedly, and its length is the sum of its weights. A \emph{path} is a walk that visits no vertex twice.
+
+\section{When a shortest walk exists}\label{bellman-ford-floyd:exists}
+
+A \emph{negative cycle} is a cycle whose weights add up to less than 0. If we can walk from $s$ to such a cycle and from there to $v$, we can go round as often as we like, and the length has no minimum. We then write $D(v) = -\infty$, where $D(v)$ is the shortest length of a walk from $s$ to $v$.
+
+\begin{claim}\label{bellman-ford-floyd:simple}
+If no negative cycle lies on any walk from $s$ to $v$, and $v$ can be reached, then some path with at most $n - 1$ edges is a shortest walk from $s$ to $v$.
+\end{claim}
+\begin{proof}
+Take any walk from $s$ to $v$. If it visits a vertex twice, the part between the two visits is a closed walk. It consists of cycles, and none of them is negative. Cut it out. The walk does not get longer. Repeat until no vertex occurs twice. So for each walk there is a path that is at least as good. A path visits at most $n$ vertices, so it has at most $n - 1$ edges. There are finitely many paths, and the best of them is a shortest walk.
+\end{proof}
+
+An undirected edge of negative weight is a negative cycle by itself: go there and back. So the methods of this chapter are for directed graphs. Shortest \emph{paths} (no repeated vertex) in the presence of negative cycles are a different problem, which is NP-hard.
+
+\section{Bellman-Ford}
+
+Recall from \chref{dijkstra} what it means to \emph{relax} an edge $u \to v$: if $\mathrm{dist}(u) + w(u,v) < \mathrm{dist}(v)$, lower $\mathrm{dist}(v)$ to that sum. Here $\mathrm{dist}(v)$ is the length of the best walk found so far. Dijkstra relaxes each edge once, at a carefully chosen moment. Without the condition $w \ge 0$ we do not know the right moment. So we relax every edge, again and again.
+
+How often is enough? Let $D_k(v)$ be the shortest length of a walk from $s$ to $v$ with at most $k$ edges, or $\infty$ if there is none.
+
+\begin{claim}\label{bellman-ford-floyd:rounds}
+Relax all edges once and call that a round. After $k$ rounds, $\mathrm{dist}(v) \le D_k(v)$ for every $v$.
+\end{claim}
+\begin{proof}
+By induction on $k$. For $k = 0$ only $s$ can be reached, with length 0, and $\mathrm{dist}(s) = 0$. For $k \ge 1$, take a best walk to $v$ with at most $k$ edges. If it has fewer than $k$, the previous round was enough. Otherwise let $u \to v$ be its last edge. The part before it has at most $k - 1$ edges, so after round $k-1$ we have $\mathrm{dist}(u) \le D_{k-1}(u)$. Round $k$ relaxes $u \to v$, and afterwards $\mathrm{dist}(v) \le D_{k-1}(u) + w(u,v) = D_k(v)$.
+\end{proof}
+
+With Claim~\ref{bellman-ford-floyd:simple}, $n - 1$ rounds find all distances if there is no negative cycle. The values cannot be too small, because each one is the length of a real walk.
+
+\begin{example}
+Start at 0. We relax the edges in the order $3 \to 4$, $1 \to 3$, $2 \to 1$, $0 \to 2$, $0 \to 1$, which is the most unlucky one.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.66cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=mint!55,inner sep=1.5pt},e/.style={-{Stealth},thick,ink}]
+\node[v,fill=soft] (0) at (0,0) {0};\node[v] (1) at (2.5,0.95) {1};\node[v] (2) at (2.5,-0.95) {2};\node[v] (3) at (5,0.95) {3};\node[v] (4) at (7.3,0.95) {4};
+\draw[e] (0)--node[w]{4}(1);\draw[e] (0)--node[w]{6}(2);\draw[e] (2)--node[w]{$-3$}(1);\draw[e] (1)--node[w]{2}(3);\draw[e] (3)--node[w]{1}(4);
+\end{tikzpicture}
+\end{center}
+
+\begin{center}\small
+\begin{tabular}{@{}cccccccl@{}}
+\toprule
+After round & 0 & 1 & 2 & 3 & 4 & & Improved\\\midrule
+start & 0 & $\infty$ & $\infty$ & $\infty$ & $\infty$ & & \\
+1 & 0 & 4 & 6 & $\infty$ & $\infty$ & & 2, 1\\
+2 & 0 & 3 & 6 & 6 & $\infty$ & & 3 (from the old value 4), then 1\\
+3 & 0 & 3 & 6 & 5 & 7 & & 4 (from the old value 6), then 3\\
+4 & 0 & 3 & 6 & 5 & 6 & & 4\\
+5 & 0 & 3 & 6 & 5 & 6 & & nothing\\\bottomrule
+\end{tabular}
+\end{center}
+The shortest path to 4 is $0 \to 2 \to 1 \to 3 \to 4$ with 4 edges, and it needed all $n - 1 = 4$ rounds. Had we relaxed the edges in the opposite order, one round would have been almost enough. If a round changes nothing, no later round will, and we can stop.
+\end{example}
+
+\subsection{What happens in round \texorpdfstring{$n$}{n}}
+
+\begin{claim}\label{bellman-ford-floyd:detect}
+If a negative cycle can be reached from $s$, then after any number of rounds in which all its vertices have finite values, at least one of its edges can still be relaxed.
+\end{claim}
+\begin{proof}
+Let the cycle be $v_1 \to v_2 \to \dots \to v_k \to v_1$ and write $v_{k+1} = v_1$. If none of its edges can be relaxed, then $\mathrm{dist}(v_{i+1}) \le \mathrm{dist}(v_i) + w(v_i, v_{i+1})$ for all $i$ from 1 to $k$. Add up these $k$ inequalities. Each $\mathrm{dist}(v_i)$ appears once on the left and once on the right, so they cancel, and $0 \le$ the total weight of the cycle remains. But that weight is negative.
+\end{proof}
+
+So round $n$ is a test. If something still improves, there is a negative cycle, and if nothing does, there is none within reach of $s$. We can say more. A vertex $v$ with finite $D(v)$ has its final value after $n - 1$ rounds. So a vertex that improves in round $n$ or later has $D(v) = -\infty$, and so does every vertex we can reach from it. In the other direction, each negative cycle within reach contains such a vertex by the claim, and from it the mark spreads round the cycle and everywhere beyond. Spreading takes at most $n$ further rounds.
+
+\cppfile{bellman-ford-floyd/bellman_ford.hpp}{Bellman-Ford with $-\infty$ for vertices behind negative cycles}
+
+If you add the edge $3 \to 2$ of weight 0 to the example, the cycle $2 \to 1 \to 3 \to 2$ has weight $-3 + 2 + 0 = -1$. Vertex 4 is not on it but behind it. The code returns 0 for vertex 0 and $-\infty$ for the other four.
+
+\textbf{Cost.} There are $O(n)$ rounds of $m$ relaxations, so $O(nm)$. This is fine for $n = 2500$ and $m = 5000$, and hopeless for $n = m = 2 \cdot 10^5$.
+
+\section{Printing a negative cycle}\label{bellman-ford-floyd:cycle}
+
+Sometimes we need the cycle itself, anywhere in the graph. Then we start with $\mathrm{dist}(v) = 0$ for \emph{all} $v$, as if there were an extra start vertex with an edge of weight 0 to every vertex. We also store $\mathrm{parent}(v)$, the vertex from which $v$ was last improved. Suppose vertex $x$ improves in round $n$.
+
+\textbf{Following parents from $x$ never gets stuck within $n$ steps.} If $v$ was last improved in round $k \ge 2$, using $p = \mathrm{parent}(v)$, then $p$ was improved in round $k - 1$ or later. Otherwise the edge $p \to v$ would already have been relaxed in round $k-1$ with the same value of $\mathrm{dist}(p)$, and it could not have helped again in round $k$. So going from $x$ back $i$ steps we meet a vertex that improved in round $n - i$ or later. For $i \le n - 1$ this is at least 1, which means that the vertex has a parent. The $n$ steps visit $n + 1$ vertices, so one repeats. After $n$ steps we are on a cycle of parents.
+
+\textbf{A cycle of parents is negative.} For each parent edge $p \to v$ we have $\mathrm{dist}(v) \ge \mathrm{dist}(p) + w(p,v)$: this was an equality when $v$ was set, and $\mathrm{dist}(p)$ can only have fallen since. Look at the moment when the last edge of the cycle was added, by an improvement of its end vertex. Just before it, that edge satisfied the strict inequality $>$, and the other edges satisfied $\ge$. Add them all up around the cycle. The values of $\mathrm{dist}$ cancel, and $0 >$ the weight of the cycle remains.
+
+\cppfile{bellman-ford-floyd/negative_cycle.hpp}{Finding a negative cycle}
+
+\section{SPFA: relaxing only what can matter}\label{bellman-ford-floyd:spfa}
+
+Bellman-Ford wastes time on edges $u \to v$ where $\mathrm{dist}(u)$ has not changed since they were last relaxed. Relaxing such an edge cannot help. So keep a queue of the vertices that have changed. Take one out, relax its outgoing edges, and put each improved vertex into the queue unless it is waiting there already. This variant is widely known as SPFA, for ``shortest path faster algorithm''.
+
+\cppfile{bellman-ford-floyd/spfa.hpp}{Bellman-Ford with a queue}
+
+\textbf{Correctness.} When the queue is empty, no edge can be relaxed. Take any walk from $s$ to $v$ and add up the inequalities $\mathrm{dist}(b) \le \mathrm{dist}(a) + w(a,b)$ along its edges $a \to b$. They give $\mathrm{dist}(v) \le \mathrm{dist}(s) + \text{length} \le \text{length}$. So all values are right.
+
+\textbf{Negative cycles.} \code{edgesUsed[v]} counts the edges of the walk behind the current value of $v$. If it reaches $n$, some vertex $x$ occurs twice on that walk. The second value of $x$ came later than the first, and values only change by getting smaller, so the part between them has negative length. Conversely, with a negative cycle in reach the queue never becomes empty by Claim~\ref{bellman-ford-floyd:detect}. There are only finitely many walks with fewer than $n$ edges, and the values keep falling, so sooner or later a walk with $n$ edges must appear.
+
+\textbf{Cost.} Think of the queue as working in phases: phase 0 handles $s$, and phase $k+1$ handles the vertices that were pushed during phase $k$. As in Claim~\ref{bellman-ford-floyd:rounds}, all distances that need at most $k$ edges are final when phase $k$ begins. So without negative cycles there are at most $n$ phases, each handling a vertex at most once, and the total is $O(nm)$. On random graphs it is usually far faster. Do not trust that. Test authors know SPFA, and there are standard grid-like graphs that push it to its worst case. If all weights are non-negative, use Dijkstra.
+
+\section{Difference constraints}\label{bellman-ford-floyd:difference}
+
+Here is a problem without any graph. We look for numbers $x_0, \dots, x_{n-1}$ that satisfy $m$ conditions, each of the form
+\[ x_v - x_u \le w. \]
+Many conditions can be written this way. ``$x_a$ is at least 3 more than $x_b$'' is $x_b - x_a \le -3$. ``$x_a$ equals $x_b$'' is two conditions with $w = 0$.
+
+Rewrite the condition as $x_v \le x_u + w$ and compare it with a graph whose distances $D$ are final. There, for every edge $u \to v$ of weight $w$,
+\[ D(v) \le D(u) + w, \]
+because walking to $u$ and then along the edge is one way of getting to $v$. The two inequalities are the same. So we turn every condition into an edge $u \to v$ of weight $w$, and the distances from a start vertex solve the system. To be sure that every vertex can be reached, we again set all values to 0 at the beginning, which imitates an extra start with edges of weight 0.
+
+\begin{claim}
+The system has a solution if and only if the graph has no negative cycle.
+\end{claim}
+\begin{proof}
+Without a negative cycle the distances from the extra start are finite, and they are a solution. If there is a negative cycle, add up the conditions of its edges. Each variable on the cycle appears once with a plus and once with a minus, so the left side is 0. The right side is the weight of the cycle, which is negative. No numbers can satisfy $0 \le$ a negative number.
+\end{proof}
+
+\begin{example}
+Three jobs start at times $a$, $b$, $c$. Job $b$ must start at least 2 hours after $a$. Job $c$ must start at least 4 hours after $b$, but at most 5 hours after $a$. The conditions are
+\[ a - b \le -2, \qquad b - c \le -4, \qquad c - a \le 5. \]
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.66cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=mint!55,inner sep=1.5pt},e/.style={-{Stealth},thick,ink}]
+\node[v] (a) at (0,0) {$a$};\node[v] (b) at (1.6,1.5) {$b$};\node[v] (c) at (3.2,0) {$c$};
+\draw[e] (b)--node[w]{$-2$}(a);\draw[e] (c)--node[w]{$-4$}(b);\draw[e] (a)--node[w]{5}(c);
+\node[font=\small,anchor=west,align=left] at (4.4,0.75) {The cycle $a \to c \to b \to a$ has weight\\$5 - 4 - 2 = -1$, so there is no timetable.};
+\end{tikzpicture}
+\end{center}
+If 3 hours between $b$ and $c$ are enough, the edge $c \to b$ has weight $-3$ and the cycle has weight 0. Starting with $a = b = c = 0$, relaxing $c \to b$ gives $b = -3$, then $b \to a$ gives $a = -5$, and $a \to c$ gives nothing new, since $-5 + 5 = 0$. The solution is $a = -5$, $b = -3$, $c = 0$. Only differences matter, so we can add 5 to everything: $a = 0$, $b = 2$, $c = 5$.
+\end{example}
+
+\cppfile{bellman-ford-floyd/potentials.hpp}{Solving difference constraints}
+
+The solution found is special. It is the largest possible one among those with all $x_v \le 0$. To see this, take any solution $y$ with $y_v \le 0$ for all $v$. Along any walk $v_0 \to \dots \to v$ in the graph, the conditions give $y_v \le y_{v_0} + \text{length} \le \text{length}$. The value $x_v$ is the length of one of these walks, so $y_v \le x_v$. More generally, if the question is ``how large can $x_v - x_s$ be?'', the answer is the distance from $s$ to $v$, provided the system has a solution. An infinite distance then means that there is no limit.
+
+If all $w$ are integers, so is the solution. That comes for free, because the values are sums of weights. Conditions with ``$<$'' become ``$\le w - 1$'' for integers.
+
+\section{Floyd-Warshall: all pairs at once}\label{bellman-ford-floyd:floyd}
+
+Now we want the distance from every vertex to every other. The idea is dynamic programming over which vertices a path may use on the way.
+
+Number the vertices $0, \dots, n-1$. The \emph{inner} vertices of a path are all except its first and last. Let $d_k(i,j)$ be the length of a shortest path from $i$ to $j$ whose inner vertices all have numbers less than $k$. For $k = 0$ no inner vertices are allowed, so $d_0(i,j)$ is the weight of the edge $i \to j$, or $\infty$, and $d_0(i,i) = 0$. For $k = n$ everything is allowed and we have the answer.
+
+What changes from $k$ to $k+1$ is that vertex $k$ becomes available. A path either ignores it, or passes through it once.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.66cm,inner sep=0pt,font=\small},e/.style={-{Stealth},thick,ink},l/.style={font=\scriptsize}]
+\node[v] (i) at (0,0) {$i$};\node[v,fill=warm] (k) at (3.6,1.35) {$k$};\node[v] (j) at (7.2,0) {$j$};
+\draw[e,accent] (i) to[bend left=12] node[l,above left=-1pt]{$d_k(i,k)$} (k);\draw[e,accent] (k) to[bend left=12] node[l,above right=-1pt]{$d_k(k,j)$} (j);
+\draw[e] (i) to[bend right=12] node[l,below]{$d_k(i,j)$} (j);
+\node[l] at (3.6,0.3) {all inner vertices are less than $k$ on each arc};
+\end{tikzpicture}
+\end{center}
+
+If it passes through $k$, both halves have inner vertices less than $k$. Therefore, if there are no negative cycles,
+\[ d_{k+1}(i,j) = \min\bigl(d_k(i,j),\; d_k(i,k) + d_k(k,j)\bigr). \]
+The two halves might share a vertex, and then their sum is the length of a walk and not of a path. This does no harm. By Claim~\ref{bellman-ford-floyd:simple} there is a path that is at least as short, and cutting out cycles introduces no new inner vertices.
+
+One matrix is enough. In step $k$ the formula reads row $k$ and column $k$, and these do not change in step $k$: $d_k(i,k) + d_k(k,k) = d_k(i,k)$, because $d_k(k,k) = 0$.
+
+\begin{example}
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.66cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=mint!55,inner sep=1.5pt},e/.style={-{Stealth},thick,ink}]
+\node[v] (0) at (0,2) {0};\node[v] (1) at (3,2) {1};\node[v] (2) at (3,0) {2};\node[v] (3) at (0,0) {3};
+\draw[e] (0)--node[w]{5}(1);\draw[e] (0)--node[w,pos=0.28]{4}(2);\draw[e] (1)--node[w]{$-2$}(2);\draw[e] (2)--node[w]{1}(3);\draw[e] (3)--node[w]{2}(0);\draw[e] (3)--node[w,pos=0.28]{4}(1);
+\matrix[matrix of math nodes,nodes={minimum width=0.72cm,minimum height=0.5cm,font=\small},left delimiter=(,right delimiter=)] (M) at (6.3,1) {0&5&4&\infty\\\infty&0&-2&\infty\\\infty&\infty&0&1\\2&4&\infty&0\\};
+\matrix[matrix of math nodes,nodes={minimum width=0.72cm,minimum height=0.5cm,font=\small},left delimiter=(,right delimiter=)] (N) at (10.5,1) {0&5&3&4\\1&0&-2&-1\\3&5&0&1\\2&4&2&0\\};
+\node[font=\scriptsize] at (6.3,2.45) {at the start};\node[font=\scriptsize] at (10.5,2.45) {at the end};
+\end{tikzpicture}
+\end{center}
+Row $i$, column $j$ holds the distance from $i$ to $j$. These are all the changes:
+\begin{center}\small
+\begin{tabular}{@{}cl@{}}
+\toprule
+$k$ & New values\\\midrule
+0 & $d(3,2) = 2 + 4 = 6$\\
+1 & $d(0,2) = 5 - 2 = 3$, \quad $d(3,2) = 4 - 2 = 2$\\
+2 & $d(0,3) = 3 + 1 = 4$, \quad $d(1,3) = -2 + 1 = -1$\\
+3 & $d(1,0) = -1 + 2 = 1$, \quad $d(2,0) = 1 + 2 = 3$, \quad $d(2,1) = 1 + 4 = 5$\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\subsection{Paths and negative cycles}
+
+For the path itself, store in \code{mid[i][j]} the $k$ of the last improvement of $d(i,j)$. The path then goes from $i$ to $k$ and from $k$ to $j$, and we split both halves in the same way. In the example, \code{mid[0][3]} is 2 and \code{mid[0][2]} is 1, which gives $0 \to 1 \to 2 \to 3$ of length $5 - 2 + 1 = 4$.
+
+Does the splitting end? Let $k$ be \code{mid[i][j]}. If $d(i,k)$ had become smaller after step $k$, then $d(i,j)$, being a true distance at the end, would have had to become smaller too, and \code{mid[i][j]} would be another number. So the halves were last changed before step $k$, their \code{mid} is less than $k$, and the numbers keep getting smaller.
+
+With negative cycles the final values are no longer distances, but they still tell us where the trouble is. Each step can only lower values, so $d(i,i)$ ends up at most as large as the length of any cycle through $i$. Hence $d(k,k) < 0$ for every $k$ on a negative cycle. And $D(i,j) = -\infty$ exactly if we can go from $i$ to some such $k$ and from $k$ to $j$. There is one trap: with negative cycles the values can double in every step or worse, so they leave the range of \code{long long} after a few dozen steps. The code stops them at $-10^{18}$.
+
+\cppfile{bellman-ford-floyd/floyd_warshall.hpp}{Floyd-Warshall with paths and negative cycles}
+
+In most problems you need neither paths nor negative cycles. Then the three nested loops and one \code{min} are the whole program. It takes $O(n^3)$ time. The inner loop is so simple that $n = 500$, with $1.25 \cdot 10^8$ steps, takes only a fraction of a second.
+
+The order of the loops matters: $k$ must be the outermost. The statement ``after step $k$ all paths with inner vertices up to $k$ are accounted for'' is about all pairs $(i,j)$ at once.
+
+\subsection{Adding an edge later}
+
+Suppose all distances are known and a new edge $a \to b$ of weight $w$ appears that creates no negative cycle. A shortest path uses it at most once, so
+\[ d_{\text{new}}(i,j) = \min\bigl(d(i,j),\; d(i,a) + w + d(b,j)\bigr). \]
+This takes $O(n^2)$ for all pairs, much less than starting over.
+
+\section{Reachability with bitsets}\label{bellman-ford-floyd:closure}
+
+If we only ask \emph{whether} $j$ can be reached from $i$, the matrix holds bits. The table of all answers is called the \emph{transitive closure}. The same recurrence becomes
+\[ r(i,j) \leftarrow r(i,j) \text{ or } \bigl(r(i,k) \text{ and } r(k,j)\bigr). \]
+For fixed $k$ and $i$ there are two cases. If $r(i,k) = 0$, nothing happens. If $r(i,k) = 1$, row $i$ becomes the bitwise ``or'' of row $i$ and row $k$. A \code{bitset} does this for 64 columns at a time (\chref{bitset-tricks}).
+
+\cppfile{bellman-ford-floyd/closure.hpp}{Transitive closure}
+
+For $n = 4000$ that is at most $4000^2 \cdot 4000 / 64 = 10^9$ word operations, and they are fast ones: our test runs in about half a second. The memory is $n^2 / 8$ bytes, here 2 MB.
+
+A small example shows the row operation. Take the edges $0 \to 1$, $1 \to 2$ and $2 \to 0$, and write a row as its three bits for the columns 0, 1, 2.
+\begin{center}\small
+\begin{tabular}{@{}lcccl@{}}
+\toprule
+ & Row 0 & Row 1 & Row 2 & \\\midrule
+start & 010 & 001 & 100 & \\
+$k = 0$ & 010 & 001 & 110 & row 2 has bit 0, so it takes in row 0\\
+$k = 1$ & 011 & 001 & 111 & rows 0 and 2 have bit 1 and take in row 1\\
+$k = 2$ & 111 & 111 & 111 & all rows have bit 2 and take in row 2\\\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Johnson: repairing the weights}\label{bellman-ford-floyd:johnson}
+
+Floyd-Warshall ignores how many edges there are. For $n = 3000$ and $m = 6000$ it needs $2.7 \cdot 10^{10}$ steps. Running Dijkstra from every vertex would take about $nm \log_2 n \approx 2 \cdot 10^8$, but the weights may be negative.
+
+We cannot just add a constant to all weights, because that changes paths with many edges more than others. We need a change that affects all paths between the same two vertices equally. Give each vertex $v$ a number $h(v)$, called its \emph{potential}, and define
+\[ w'(u,v) = w(u,v) + h(u) - h(v). \]
+Along a path $v_0 \to v_1 \to \dots \to v_k$, each inner vertex contributes $-h$ on the edge into it and $+h$ on the edge out of it. These cancel, and
+\[ \text{new length} = \text{old length} + h(v_0) - h(v_k). \]
+The difference depends on the two ends only. So the shortest paths stay the same.
+
+\begin{idea}
+Choose the potentials so that every new weight is at least 0. That means $w(u,v) + h(u) - h(v) \ge 0$, or $h(v) - h(u) \le w(u,v)$ for every edge. This is a system of difference constraints, and one run of Bellman-Ford solves it.
+\end{idea}
+
+By the claim above, such potentials exist exactly if there is no negative cycle. The name comes from physics. Think of $h$ as a height: cycling downhill is cheap or even pays, and $w'$ is what remains when the height difference has been settled.
+
+\begin{example}
+The graph from the Bellman-Ford example. The solver gives $h = (0, -3, 0, -1, 0)$, written beside the vertices.
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.62cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=mint!55,inner sep=1.5pt},e/.style={-{Stealth},thick,ink},h/.style={font=\scriptsize,accent}]
+\foreach \x/\a/\b/\c/\d/\f/\t in {0/4/6/-3/2/1/{old weights $w$},7.1/7/6/0/0/0/{new weights $w'$}} {
+\begin{scope}[xshift=\x cm]
+\node[v,fill=soft] (0) at (0,0) {0};\node[v] (1) at (1.8,0.85) {1};\node[v] (2) at (1.8,-0.85) {2};\node[v] (3) at (3.6,0.85) {3};\node[v] (4) at (5.3,0.85) {4};
+\draw[e] (0)--node[w]{$\a$}(1);\draw[e] (0)--node[w]{$\b$}(2);\draw[e] (2)--node[w]{$\c$}(1);\draw[e] (1)--node[w]{$\d$}(3);\draw[e] (3)--node[w]{$\f$}(4);
+\node[font=\scriptsize] at (4.1,-0.85) {\t};
+\node[h,above=1pt of 0] {$0$};\node[h,above=1pt of 1] {$-3$};\node[h,below=1pt of 2] {$0$};\node[h,above=1pt of 3] {$-1$};\node[h,above=1pt of 4] {$0$};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+For instance $w'(0,1) = 4 + 0 - (-3) = 7$ and $w'(1,3) = 2 + (-3) - (-1) = 0$. With the new weights, the distance from 0 to 3 is $6 + 0 + 0 = 6$. To get the old distance, subtract $h(0) - h(3) = 0 - (-1) = 1$. That gives $5$, as before.
+\end{example}
+
+\cppfile{bellman-ford-floyd/johnson.hpp}{Johnson's algorithm}
+
+\textbf{Cost.} One Bellman-Ford in $O(nm)$ and $n$ runs of Dijkstra give $O(n (n + m) \log n)$. The result has $n^2$ entries, so memory limits $n$ as well.
+
+Potentials are useful beyond this algorithm. Whenever a graph is searched for shortest paths many times and changes a little in between, one can keep potentials and use Dijkstra each time. This is how fast minimum cost flow works in \chref{min-cost-flow}.
+
+\section{Which one?}
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Situation & Method & Cost\\\midrule
+One start, all weights equal & BFS & $O(n + m)$\\
+One start, no directed cycles & DP in topological order & $O(n + m)$\\
+One start, weights $\ge 0$ & Dijkstra & $O((n+m) \log n)$\\
+One start, any weights & Bellman-Ford or SPFA & $O(nm)$\\
+All pairs, $n$ up to about 500 & Floyd-Warshall & $O(n^3)$\\
+All pairs, few edges & Johnson, or only Dijkstra if $w \ge 0$ & $O(n(n+m) \log n)$\\\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Relaxing from infinity.} If $\mathrm{dist}(u)$ is infinite, $\mathrm{dist}(u) + w$ with $w < 0$ is smaller than infinity, and an unreachable vertex gets a value. Test for infinity first. Adding a positive weight to \code{LLONG\_MAX} overflows as well.
+\item \textbf{Which cycles count?} Starting with $\mathrm{dist}(s) = 0$ finds only negative cycles that can be reached from $s$. Starting with all zeros finds any. If the question is about the distance from $s$ to $t$, the cycle must also be able to reach $t$.
+\item \textbf{Longest walks.} Negate all weights and look for shortest ones. A positive cycle then becomes a negative cycle. Negate the result at the end.
+\item \textbf{The loop order in Floyd-Warshall.} With $k$ innermost the program compiles, passes small samples and is wrong.
+\item \textbf{Parallel edges.} When filling the matrix for Floyd-Warshall, take the minimum with what is there already. Also set $d(i,i) = 0$, unless a self-loop is negative.
+\item \textbf{Direction of a constraint.} $x_v - x_u \le w$ is the edge from $u$ to $v$: the variable with the minus is the start. For ``at least'', multiply by $-1$ first.
+\item \textbf{A negative undirected edge.} It is a negative cycle of two steps. No algorithm in this chapter gives anything else for it.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Shortest Routes II}{https://cses.fi/problemset/task/1672}{Easy}
+\prob{Kattis}{All Pairs Shortest Path}{https://open.kattis.com/problems/allpairspath}{Medium}
+\prob{Kattis}{Single source shortest path, negative weights}{https://open.kattis.com/problems/shortestpath3}{Medium}
+\prob{CSES}{High Score}{https://cses.fi/problemset/task/1673}{Medium}
+\prob{CSES}{Cycle Finding}{https://cses.fi/problemset/task/1197}{Medium}
+\prob{AtCoder}{Restoring Road Network}{https://atcoder.jp/contests/abc074/tasks/arc083_b}{Medium}
+\prob{AtCoder}{Coins Respawn}{https://atcoder.jp/contests/abc137/tasks/abc137_e}{Medium}
+\prob{Codeforces}{Greg and Graph}{https://codeforces.com/problemset/problem/295/B}{1700}
+\prob{Codeforces}{Roads in Berland}{https://codeforces.com/problemset/problem/25/C}{1900}
+\prob{AtCoder}{01 Balanced}{https://atcoder.jp/contests/agc056/tasks/agc056_c}{Hard}
+\prob{Codeforces}{Flights}{https://codeforces.com/problemset/problem/241/E}{2600}
+\prob{Codeforces}{Capitalism}{https://codeforces.com/problemset/problem/1450/E}{2700}
+\end{problems}
