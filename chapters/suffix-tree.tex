@@ -1,0 +1,297 @@
+\chapter{Suffix Trees}\label{ch:suffix-tree}
+\chapterinfo{5}{\chref{tries}, \chref{suffix-array}, \chref{suffix-automaton}}{$O(n)$ to build for a fixed alphabet, $O(m)$ to look up a word of length $m$}
+
+Put all suffixes of a string $s$ into a trie (\chref{tries}) and every substring of $s$ becomes a path from the root. That makes most substring questions simple to state: a word occurs in $s$ if its path exists, and it occurs as often as there are suffixes below the end of that path. Only the size is a problem. If $s$ has length $n$, the suffixes have about $n^2/2$ letters together, and the trie can need a node for nearly every one of them.
+
+Most of those nodes are boring. They have a single child, so nothing is decided there. A \emph{suffix tree} removes them: each chain of single-child nodes becomes one edge carrying a whole string. This chapter shows that the result has at most about $2n$ nodes, how Ukkonen's algorithm builds it in linear time while reading $s$ from left to right, and how it relates to the suffix array and the suffix automaton.
+
+\section{The tree}
+
+Positions are numbered from $0$, $s[i..j)$ is the substring at positions $i, \dots, j-1$, and suffix $i$ is $s[i..n)$.
+
+We append to $s$ a letter \code{\$} that occurs nowhere else. Without it, one suffix may be a prefix of another, as \code{a} is of \code{aaa}, and its path would stop in the middle of the tree. With the \code{\$} no suffix is a prefix of another one, so every suffix ends at a leaf of its own.
+
+\begin{definition}
+The \emph{suffix tree} of $s$ is the trie of all suffixes of $s\code{\$}$ in which every chain of nodes with exactly one child has been contracted to a single edge. Each edge has a non-empty string as its label. The labels of the edges leaving one node start with different letters. The \emph{label of a node} is the string spelled on the way from the root to it.
+\end{definition}
+
+\begin{center}
+\begin{tikzpicture}[font=\small,nd/.style={draw=ink,circle,fill=mint,minimum size=0.62cm,inner sep=0pt},lf/.style={draw=ink!60,rectangle,minimum size=0.5cm,inner sep=1pt},lab/.style={font=\footnotesize\ttfamily,fill=white,inner sep=1.5pt},x=1cm,y=1.35cm]
+\node[nd] (r) at (0,0){};\node[lf] (6) at (-2.6,-1){6};\node[nd] (A) at (0,-1){$A$};\node[lf] (2) at (2.6,-1){2};
+\node[lf] (5) at (-2.6,-2){5};\node[nd] (B) at (0,-2){$B$};\node[lf] (1) at (2.6,-2){1};
+\node[lf] (4) at (-2.6,-3){4};\node[lf] (3) at (0,-3){3};\node[lf] (0) at (2.6,-3){0};
+\draw (r)--node[lab]{\$}(6);\draw (r)--node[lab]{a}(A);\draw (r)--node[lab]{baaa\$}(2);
+\draw (A)--node[lab]{\$}(5);\draw (A)--node[lab]{a}(B);\draw (A)--node[lab]{baaa\$}(1);
+\draw (B)--node[lab]{\$}(4);\draw (B)--node[lab]{a\$}(3);\draw (B)--node[lab]{baaa\$}(0);
+\end{tikzpicture}
+\end{center}
+
+This is the suffix tree of \code{aabaaa}. A square is a leaf, and its number says where its suffix starts. The round nodes are the \emph{inner nodes}: the root, $A$ with label \code{a}, and $B$ with label \code{aa}. An inner node other than the root is a string that is followed by at least two different letters in $s\code{\$}$.
+
+\textbf{Size.} There are $n+1$ leaves, one for each suffix of $s\code{\$}$ (we do not count the empty one). For $n \ge 1$ every inner node has at least two children. Merging two or more branches into one at a time takes at most $n$ inner nodes to bring $n+1$ leaves together at the root, so the tree has at most $2n + 1$ nodes.
+
+The labels may still have $n^2/2$ letters in total. We never write them out. Each label is a substring of $s\code{\$}$, so an edge stores two numbers $l$ and $r$ with label $s[l..r)$. The whole tree then takes $O(n)$ memory.
+
+\textbf{Searching.} To look for a word of length $m$, start at the root and follow its letters. In the middle of an edge there is only one way to go on, so compare with the next letter of the label. At a node choose the child by its first letter. This takes $O(m)$ steps. The word occurs once for every leaf below the point where the walk ends. For \code{aa} the walk ends at $B$, which has the leaves 4, 3 and 0.
+
+\section{Building it from left to right}
+
+Inserting the suffixes one after another costs up to $n$ steps each, which is $O(n^2)$. Ukkonen's algorithm (1995) reads $s$ once, letter by letter. After each letter it has a tree for the part read so far. For now it leaves out \code{\$} and accepts that some suffixes end in the middle of edges.
+
+Suppose the tree contains all suffixes of $s[0..i)$ and the letter $c = s[i]$ arrives. Every suffix must become longer by $c$. Go through them from the longest to the shortest. The suffix starting at $j$ is now a string $w = s[j..i)$ whose path ends somewhere in the tree. Three things can happen.
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.27\textwidth}p{0.35\textwidth}p{0.29\textwidth}@{}}
+\toprule
+where $w$ ends & what to do & afterwards\\\midrule
+(1) at a leaf & make the leaf's edge one letter longer & it is still a leaf\\
+(2) elsewhere, and $c$ does not follow & add a new leaf with edge $c$, splitting an edge if $w$ ends inside one & suffix $j$ now has a leaf\\
+(3) elsewhere, and $c$ follows already & nothing, $wc$ is in the tree & suffix $j$ has no leaf yet\\\bottomrule
+\end{tabular}
+\end{center}
+
+These cases always come in the order $1, \dots, 1, 2, \dots, 2, 3, \dots, 3$, and that is what makes a fast algorithm possible.
+
+\begin{itemize}
+\item \textbf{A leaf stays a leaf.} Nothing is ever attached below one. And a suffix without a leaf occurs a second time further left. So does every shorter suffix, so none of those has a leaf either. The suffixes with leaves are therefore the longest ones.
+\item \textbf{After the first case 3 all shorter suffixes are in case 3.} If $wc$ is in the tree, it occurred before. Then every suffix of $wc$ occurred before too.
+\end{itemize}
+
+\begin{idea}
+\begin{itemize}
+\item Case 1 costs nothing: give every leaf edge the right end ``wherever the string ends now''. All leaves grow by themselves.
+\item Case 3 costs one check: stop at the first one.
+\item Case 2 creates a leaf, and that happens once per suffix, so at most $n+1$ times in the whole run.
+\end{itemize}
+Only the suffixes in case 2 need work. What remains is to find the ends of these suffixes quickly.
+\end{idea}
+
+\subsection{The active point}
+
+Let \emph{pending} be the number of suffixes that have no leaf. When letter $i$ arrives, the string of that one letter joins them. The longest pending suffix then starts at $i - \mathit{pending} + 1$. We keep a pointer to the place where it ended before the new letter, called the \emph{active point}. This place may be inside an edge, so three values describe it.
+\begin{itemize}
+\item \emph{node}: an inner node (or the root) above the place,
+\item \emph{len}: the number of letters to go down from there,
+\item \emph{edge}: a position in $s$, where $s[\mathit{edge}]$ is the first letter of the edge to take. The letters to go down are $s[\mathit{edge}..\mathit{edge}+\mathit{len})$.
+\end{itemize}
+
+If $\mathit{len}$ is at least the length of the edge, the place is not on that edge at all but further down. Then we \emph{walk down}: move \emph{node} to the lower end of the edge, add the edge's length to \emph{edge} and subtract it from \emph{len}. We compare only lengths, not letters, because we know that the string is there.
+
+In case 3 the active point moves down by the letter $c$, so \emph{len} grows by one, and we wait for the next letter. In case 2 we add a leaf and go on to the next shorter suffix. Its end is somewhere else in the tree.
+
+\subsection{Suffix links}
+
+Suppose the active point spelled $xu$, where $x$ is one letter and $u$ a string, possibly empty. The next place to go is where $u$ ends. Walking there from the root would cost too much, so we use shortcuts.
+
+\begin{definition}
+Let $v$ be an inner node whose label is $xu$ with a single letter $x$. The \emph{suffix link} of $v$ leads to the node with label $u$.
+\end{definition}
+
+\begin{claim}\label{suffix-tree:links}
+The node with label $u$ exists, at the latest one step after $v$ was created.
+\end{claim}
+\begin{proof}
+Node $v$ is created by a split, when $xu$ was followed only by some letter $d$ until now and the new letter is $c \neq d$. The next step of the algorithm deals with $u$. Since $xud$ occurs in $s$, so does $ud$. If $uc$ is not in the tree, we are in case 2 and add a leaf below $u$. That makes $u$ a node if it was not one already. If $uc$ is in the tree, $u$ is followed by both $c$ and $d$, so it already is a node.
+\end{proof}
+
+So we remember a newly split node in a variable \emph{waiting} and set its link in the next step. When we move to the next shorter suffix there are two cases.
+\begin{itemize}
+\item \emph{node} is not the root. Follow its suffix link. The label of \emph{node} loses its first letter, and the part $s[\mathit{edge}..\mathit{edge}+\mathit{len})$ below stays the same.
+\item \emph{node} is the root. There is no label to shorten, so remove the first letter of the part below: $\mathit{edge}$ grows by one and $\mathit{len}$ falls by one.
+\end{itemize}
+After either move the place may lie beyond the first edge, and walking down repairs that.
+
+\section{The whole run for \code{aabaaa\$}}
+
+Leaves are again named by the start of their suffix, and the open right ends are shown as the letters read so far. The red dot is the active point after the step.
+
+\begin{example}[Letters 0 to 2: \code{a}, \code{a}, \code{b}]
+\code{a}: add leaf 0. Nothing is pending.
+
+\code{a}: suffix 1 is \code{a}, and it is in the tree already (case 3). Now $\mathit{pending} = 1$ and the active point is one letter below the root.
+
+\code{b}: the pending suffixes are 1 (\code{ab}) and 2 (\code{b}). The active point is after the \code{a} on an edge that goes on with \code{a}, not \code{b}. Split there: this creates node $A$, and leaf 1 hangs below it. \emph{node} is the root, so $\mathit{len}$ falls to $0$. The root has no edge \code{b}: add leaf 2. The place for this leaf was the root, so the link of $A$ leads to the root.
+\begin{center}
+\begin{tikzpicture}[font=\small,nd/.style={draw=ink,circle,fill=mint,minimum size=0.6cm,inner sep=0pt},lf/.style={draw=ink!60,rectangle,minimum size=0.48cm,inner sep=1pt},lab/.style={font=\footnotesize\ttfamily,fill=mint!55,inner sep=1.5pt},x=1cm,y=1.2cm]
+\begin{scope}
+\node[nd] (r) at (0,0){};\node[lf] (0) at (0,-1.6){0};\draw (r)--node[lab,pos=0.72]{a}node[lab,pos=0.28]{a}(0);\fill[accent] (0,-0.8) circle (2.5pt);
+\node[font=\scriptsize\sffamily] at (0,-2.4){after \code{aa}};
+\end{scope}
+\draw[-{Stealth},thick,ink!60] (1,-0.8)--(2.4,-0.8);
+\begin{scope}[shift={(5,0)}]
+\node[nd] (r) at (0,0){};\node[nd] (A) at (-1.2,-1){$A$};\node[lf] (2) at (1.3,-1){2};\node[lf] (0) at (-2.2,-2){0};\node[lf] (1) at (-0.2,-2){1};
+\draw (r)--node[lab]{a}(A);\draw (r)--node[lab]{b}(2);\draw (A)--node[lab]{ab}(0);\draw (A)--node[lab]{b}(1);
+\draw[-{Stealth},accent,dashed,thick] (A) to[bend left=45] (r);\fill[accent] (0,0) circle (2.5pt);
+\node[font=\scriptsize\sffamily] at (0,-2.6){after \code{aab}};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\begin{example}[Letters 3 and 4: \code{a}, \code{a}]
+\code{a}: suffix 3 is \code{a}, already present. $\mathit{pending} = 1$, $\mathit{len} = 1$ below the root.
+
+\code{a}: the edge from the root to $A$ has length $1$, so we walk down and the active point becomes $A$ itself with $\mathit{len} = 0$. An edge starting with \code{a} leaves $A$, so \code{aa} is present. $\mathit{pending} = 2$, for the suffixes 3 (\code{aa}) and 4 (\code{a}). The active point is one letter below $A$, on the edge to leaf 0.
+\end{example}
+
+\begin{example}[Letter 5: \code{a}, a split and a suffix link]
+The pending suffixes are 3 (\code{aaa}), 4 (\code{aa}) and 5 (\code{a}). One letter below $A$ the edge goes on with \code{b}, so split it: node $B$ and leaf 3 are created. Now follow the link from $A$ to the root, keeping $\mathit{len} = 1$. We are one letter below the root on an edge of length $1$, so walk down to $A$. An edge \code{a} leaves $A$: case 3, stop. $B$ was waiting for its link and gets $A$. The active point moves one letter below $A$, which is now where $B$ is.
+\begin{center}
+\begin{tikzpicture}[font=\small,nd/.style={draw=ink,circle,fill=mint,minimum size=0.6cm,inner sep=0pt},lf/.style={draw=ink!60,rectangle,minimum size=0.48cm,inner sep=1pt},lab/.style={font=\footnotesize\ttfamily,fill=mint!55,inner sep=1.5pt},x=1cm,y=1.2cm]
+\begin{scope}
+\node[nd] (r) at (0,0){};\node[nd] (A) at (-1,-1){$A$};\node[lf] (2) at (1.2,-1){2};\node[lf] (0) at (-2,-2.6){0};\node[lf] (1) at (0.2,-2.2){1};
+\draw (r)--node[lab]{a}(A);\draw (r)--node[lab]{baa}(2);\draw (A)--node[lab,pos=0.2]{a}node[lab,pos=0.7]{baa}(0);\draw (A)--node[lab]{baa}(1);
+\fill[accent] (-1.4,-1.64) circle (2.5pt);
+\node[font=\scriptsize\sffamily] at (-0.3,-3.7){after \code{aabaa}};
+\end{scope}
+\draw[-{Stealth},thick,ink!60] (2.1,-1.3)--(3.3,-1.3);
+\begin{scope}[shift={(6.6,0)}]
+\node[nd] (r) at (0,0){};\node[nd] (A) at (-1,-1){$A$};\node[lf] (2) at (1.2,-1){2};\node[nd] (B) at (-2,-2){$B$};\node[lf] (1) at (0.2,-2){1};
+\node[lf] (3) at (-3,-3){3};\node[lf] (0) at (-1,-3){0};
+\draw (r)--node[lab]{a}(A);\draw (r)--node[lab]{baaa}(2);\draw (A)--node[lab]{a}(B);\draw (A)--node[lab]{baaa}(1);\draw (B)--node[lab]{a}(3);\draw (B)--node[lab]{baaa}(0);
+\draw[-{Stealth},accent,dashed,thick] (A) to[bend left=45] (r);\draw[-{Stealth},accent,dashed,thick] (B) to[bend left=45] (A);
+\fill[accent] (-1.72,-2) circle (2.5pt);
+\node[font=\scriptsize\sffamily] at (-0.3,-3.7){after \code{aabaaa}};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\begin{example}[The \code{\$}]
+The pending suffixes are 4 (\code{aa\$}), 5 (\code{a\$}) and 6 (\code{\$}). Walk down to $B$: no edge \code{\$}, add leaf 4. Follow the link to $A$ and add leaf 5. Follow the link to the root and add leaf 6. Now $\mathit{pending} = 0$ and the tree is the one at the start of the chapter. A new letter that never occurred before always gives a leaf to every pending suffix, which is the second reason for the \code{\$}.
+\end{example}
+
+\cppfile{suffix-tree/ukkonen.hpp}{Suffix tree, Ukkonen's algorithm}
+
+In the listing \code{waiting = v ? from : 0} says that only a node created by a split needs a link. When $\code{v}$ is $0$ the leaf went below a node that was there before.
+
+\section{Why it takes linear time}
+
+Each pass through the inner loop does one of three things. It adds a leaf, which happens $n + 1$ times in total. It stops at case 3, at most once per letter. Or it walks down one edge. We have to bound the walks.
+
+Let the \emph{depth} of a node be the number of edges between it and the root. A walk raises the depth of \emph{node} by one. The depth falls only when a suffix link is followed.
+
+\begin{claim}\label{suffix-tree:depth}
+Following a suffix link lowers the depth by at most one.
+\end{claim}
+\begin{proof}
+Let $v$ have label $xu$ with a single letter $x$, and let its link lead to $v'$ with label $u$. Take the nodes above $v$ other than the root. Each has a label $xu'$ where $u'$ is a prefix of $u$, and its own link leads to a node with label $u'$, which lies on the path from the root to $v'$. Different labels $xu'$ give different $u'$. All these are proper prefixes of $u$, so these nodes lie strictly above $v'$. So $v'$ has at least as many nodes above it as $v$ has without the root, which is one fewer than the depth of $v$. (All links used here are set. Only the node split in the previous step can be without a link, and it gets one before the next link is followed.)
+\end{proof}
+
+A link is followed at most once per new leaf, so the depth falls by at most $n+1$ in total. It starts at $0$ and never exceeds $n$. The number of walks is therefore at most $(n+1) + n$, and everything together is $O(n)$ for a fixed alphabet. As with the automaton, one letter may be expensive but the sum is not.
+
+\section{Using the tree}
+
+An inner node stands for a whole group of substrings: its label and every string ending inside the edge above it. They all have the same leaves below them, so they have the same number of occurrences. One pass over the tree that counts leaves gives the number for every substring of $s$.
+
+If we visit the children of each node in alphabetical order, with \code{\$} first, the leaves appear in the dictionary order of the suffixes. This is the suffix array.
+
+\cppfile{suffix-tree/use.hpp}{Counting occurrences, and reading off the suffix array}
+
+Both functions avoid recursion. The tree of \code{aaaa...a} has depth $n$, and a recursive walk over a million levels overflows the stack.
+
+\section{From the suffix array to the tree}
+
+The step can be reversed, and this is how most contestants get a suffix tree when they need its shape. Let $\mathit{sa}$ be the suffix array and $\mathit{lcp}[k]$ the length of the longest common prefix of suffixes $\mathit{sa}[k-1]$ and $\mathit{sa}[k]$, as in \chref{suffix-array}. For two leaves, the longest common prefix is the label of the node where their paths part. So $\mathit{lcp}[k]$ says at which depth (now counted in letters) the path to the next leaf leaves the path to the current one.
+
+Add the leaves in sorted order and keep the path from the root to the last one on a stack. For a new leaf with $h = \mathit{lcp}[k]$:
+\begin{enumerate}
+\item Pop all nodes with more than $h$ letters. They are finished, since later leaves are further to the right.
+\item If the top now has fewer than $h$ letters, the branching point lies inside the edge to the last popped node. Create a node with $h$ letters there, and hang the popped node below it.
+\item Attach the new leaf to the top and push it.
+\end{enumerate}
+
+\begin{example}[\code{abac}]
+The sorted suffixes are \code{abac}, \code{ac}, \code{bac}, \code{c}, so $\mathit{sa} = [0, 2, 1, 3]$ and $\mathit{lcp} = [0, 1, 0, 0]$.
+\begin{center}
+\begin{tikzpicture}[font=\small,nd/.style={draw=ink,circle,fill=mint,minimum size=0.6cm,inner sep=0pt},lf/.style={draw=ink!60,rectangle,minimum size=0.48cm,inner sep=1pt},lab/.style={font=\footnotesize\ttfamily,fill=mint!55,inner sep=1.5pt},on/.style={accent,very thick},x=1cm,y=1.1cm]
+\begin{scope}
+\node[nd] (r) at (0,0){};\node[lf] (0) at (0,-2){0};\draw[on] (r)--node[lab]{abac}(0);\node[font=\scriptsize] at (0,-2.7){add suffix 0};
+\end{scope}
+\begin{scope}[shift={(3.6,0)}]
+\node[nd] (r) at (0,0){};\node[nd] (m) at (0,-1){};\node[lf] (0) at (-0.8,-2){0};\node[lf] (2) at (0.8,-2){2};
+\draw[on] (r)--node[lab]{a}(m);\draw (m)--node[lab]{bac}(0);\draw[on] (m)--node[lab]{c}(2);\node[font=\scriptsize] at (0,-2.7){$h=1$: split, suffix 2};
+\end{scope}
+\begin{scope}[shift={(8.4,0)}]
+\node[nd] (r) at (0,0){};\node[nd] (m) at (-1.2,-1){};\node[lf] (0) at (-2,-2){0};\node[lf] (2) at (-0.4,-2){2};\node[lf] (1) at (0.4,-1){1};\node[lf] (3) at (1.8,-1){3};
+\draw (r)--node[lab]{a}(m);\draw (m)--node[lab]{bac}(0);\draw (m)--node[lab]{c}(2);\draw (r)--node[lab]{bac}(1);\draw[on] (r)--node[lab]{c}(3);\node[font=\scriptsize] at (0,-2.7){$h=0$ twice: suffixes 1 and 3};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+The red path is what is on the stack.
+\end{example}
+
+Each node is pushed and popped at most once, so this takes $O(n)$.
+
+\cppfile{suffix-tree/from_suffix_array.hpp}{Suffix tree from the suffix array and LCP array}
+
+If the string has no unique last letter, a suffix that is a prefix of another one becomes an inner node, possibly with only one child, and \code{leafOf} points to it. For most uses this is convenient, since no \code{\$} has to be excluded from the counts.
+
+The correspondence explains why both structures solve the same problems. A node of the tree is a maximal block of the suffix array whose suffixes share some number $h$ of letters. The parent of a node is the smallest larger block. A stack or a disjoint set union over $\mathit{lcp}$ goes through exactly the nodes of this tree.
+
+\section{The suffix automaton is the tree of the reversed string}
+
+\chref{suffix-automaton} put two substrings in one class if they \emph{end} at the same positions. In the suffix tree, the strings on one edge have the same leaves below them, so they \emph{start} at the same positions. Reversing the string turns ends into starts.
+
+Write $\bar{s}$ for $s$ read backwards. In the automaton of $s$, take the longest string of every state, read it backwards, and connect each state with its suffix link. Removing letters from the front of a string means removing letters from the end of the reversed one, so following a link shortens the reversed string from the end. That is what going up in a trie does. We get the suffix tree of $\bar{s}$ (without \code{\$}, but with a node at the end of every suffix).
+
+\begin{center}
+\begin{tikzpicture}[font=\small,st/.style={draw=ink,circle,fill=mint,minimum size=0.65cm,inner sep=0pt},lab/.style={font=\footnotesize\ttfamily,fill=white,inner sep=1.5pt},x=1cm,y=1.15cm]
+\begin{scope}
+\foreach \v/\x/\y in {0/0/0,1/-1.5/-1,4/1.5/-1,5/-1.5/-2.2,2/0.6/-2.2,3/2.4/-2.2,6/0.6/-3.4}\node[st] (\v) at (\x,\y){\v};
+\foreach \a/\b in {1/0,4/0,5/1,2/4,3/4,6/2}\draw[-{Stealth},accent,dashed,thick] (\a)--(\b);
+\node[font=\footnotesize\ttfamily,anchor=east] at (-1.85,-1){a};\node[font=\footnotesize\ttfamily,anchor=west] at (1.85,-1){b};
+\node[font=\footnotesize\ttfamily,anchor=east] at (-1.85,-2.2){abba};\node[font=\footnotesize\ttfamily,anchor=east] at (0.25,-2.2){ab};\node[font=\footnotesize\ttfamily,anchor=west] at (2.75,-2.2){abb};\node[font=\footnotesize\ttfamily,anchor=west] at (0.95,-3.4){abbab};
+\node[font=\scriptsize\sffamily] at (0,-4.2){suffix links for \code{abbab}, with longest strings};
+\end{scope}
+\begin{scope}[shift={(7.6,0)}]
+\foreach \v/\x/\y in {0/0/0,1/-1.5/-1,4/1.5/-1,5/-1.5/-2.2,2/0.6/-2.2,3/2.4/-2.2,6/0.6/-3.4}\node[st] (\v) at (\x,\y){\v};
+\draw (0)--node[lab]{a}(1);\draw (0)--node[lab]{b}(4);\draw (1)--node[lab]{bba}(5);\draw (4)--node[lab]{a}(2);\draw (4)--node[lab]{ba}(3);\draw (2)--node[lab]{bba}(6);
+\node[font=\scriptsize\sffamily] at (0,-4.2){suffix tree of \code{babba}};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+State 6 has the longest string \code{abbab}. On the right its path spells $\code{b} + \code{a} + \code{bba} = \code{babba}$.
+
+Why are these the right nodes? The longest string $w$ of a state cannot be extended to the left without losing an end position. Either $w$ is a prefix of $s$, or two different letters stand in front of its occurrences. Reversed, this says that $\bar{w}$ is a suffix of $\bar{s}$, or is followed by two different letters. These are exactly the places where the suffix tree of $\bar{s}$ has a node. The prefixes of $s$ are the longest strings of the states that are not clones, so the clones are the nodes that are there only because of a branching.
+
+This gives another linear way to build a suffix tree: build the automaton of the reversed string and read the tree from its links. For a state $v$ store one end position $e$ of its strings (\code{firstEnd} in the automaton listing). The edge from $\mathrm{link}(v)$ to $v$ is labelled with the letters at positions $e - \mathrm{len}(\mathrm{link}(v))$ down to $e - \mathrm{len}(v) + 1$ of the string given to the automaton, read backwards.
+
+\section{Which one to use}
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.2\textwidth}p{0.24\textwidth}p{0.24\textwidth}p{0.22\textwidth}@{}}
+\toprule
+ & suffix array and LCP & suffix automaton & suffix tree\\\midrule
+memory per letter & a few integers & up to 2 states with an array each & up to 2 nodes with an array each\\
+letters added at the end & no & yes & yes, some suffixes pending\\
+order of suffixes & direct & via the reversed string & direct\\
+a tree of substrings & with a stack & suffix links & direct\\
+length of the code & medium & short & longest\\\bottomrule
+\end{tabular}
+\end{center}
+
+In contests the automaton or the array usually replaces Ukkonen's algorithm, because either one gives you the tree when you want it. Thinking in terms of the tree remains useful with all three. ``Substrings with the same occurrences are one edge'' and ``the longest common prefix is a lowest common ancestor'' are easier to see there, and then tree techniques such as those in \chref{small-to-large} and \chref{lca} apply.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Forgetting the \code{\$}.} The pending suffixes at the end have no leaves, so counts of leaves come out too small.
+\item \textbf{Order of the end marker.} When reading off the suffix array, \code{\$} must be smaller than all letters. The first leaf is the suffix \code{\$} itself and is dropped.
+\item \textbf{Following a link and not walking down.} After a link, \emph{len} may exceed the length of the edge. The test belongs at the start of every pass, not only after case 3.
+\item \textbf{Storing \emph{edge} as a letter.} Walking down changes the first letter of the edge to take. With a position in $s$, adding the length of the edge gives the right new letter.
+\item \textbf{Memory.} With $27$ child slots of $4$ bytes, $2 \cdot 10^6$ nodes take about $240$ MB. For large $n$ build the tree from the suffix array.
+\item \textbf{Joining several strings.} Use a different end marker for each string, or cut every leaf edge at the first marker. Otherwise paths run from one string into the next.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Buzzwords}{https://open.kattis.com/problems/buzzwords}{Medium}
+\prob{Kattis}{Repeated Substrings}{https://open.kattis.com/problems/repeatedsubstrings}{Hard}
+\prob{Codeforces}{Match \& Catch}{https://codeforces.com/problemset/problem/427/D}{2200}
+\prob{Codeforces}{Delicious Dessert}{https://codeforces.com/problemset/problem/1780/G}{2400}
+\prob{Codeforces}{Paper task}{https://codeforces.com/problemset/problem/653/F}{2600}
+\prob{Codeforces}{Little Elephant and Strings}{https://codeforces.com/problemset/problem/204/E}{2800}
+\prob{Codeforces}{String Journey}{https://codeforces.com/problemset/problem/1063/F}{3300}
+\prob{Codeforces}{Asterisk Substrings}{https://codeforces.com/problemset/problem/1276/F}{3400}
+\end{problems}
