@@ -1,0 +1,203 @@
+\chapter{2D Range Structures}\label{ch:two-dimensional-trees}
+\chapterinfo{4}{\chref{fenwick-tree}, \chref{segment-tree}, \chref{coordinate-compression}, \chref{dynamic-segment-tree} (for the last structure)}{$O(\log^2 n)$ per operation; memory $O(n^2)$ on a full table, or $O(n \log n)$ for $n$ points known in advance}
+
+Many problems ask about rectangles. There are points in the plane, each with a weight, and we want the total weight inside a rectangle. Or there is a table of numbers, and we want the maximum of a sub-table. If nothing ever changes, two-dimensional prefix sums (\chref{prefix-sums}) or a sweep over sorted queries (\chref{coordinate-compression}) are usually enough. This chapter is about the case with updates between the queries.
+
+Throughout, a rectangle is written $[r_1, r_2) \times [c_1, c_2)$: rows $r_1, \dots, r_2-1$ and columns $c_1, \dots, c_2 - 1$. For points in the plane we write $[x_1,x_2) \times [y_1,y_2)$ in the same way. Checking every cell of the rectangle costs up to $NM$ steps on a table with $N$ rows and $M$ columns, which is far too slow for $10^5$ queries on a $1000 \times 1000$ table.
+
+All structures here come from one idea: \emph{take a one-dimensional tree over the rows, and let every node of it store another one-dimensional tree over the columns}. The first is called the outer tree, the others are the inner trees. The differences lie in which kind of tree we use in each place and in how we save memory.
+
+\section{A segment tree of segment trees}
+
+We have an $N \times M$ table and two operations: change one cell, and report the maximum in a rectangle.
+
+Start with the rows. Build a segment tree over the row numbers. An outer node stands for a set of consecutive rows. Imagine that it holds the array of \emph{column maxima} of those rows: entry $c$ is the maximum of column $c$ over the rows of the node. A query for rows $[r_1, r_2)$ splits into $O(\log N)$ outer nodes. In each of them we need the maximum over the entries $c_1, \dots, c_2 - 1$ of its array. That is an ordinary range maximum, so we keep each such array in its own segment tree.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.52]
+\foreach \a/\b/\p in {1/2/a,2/4/b,4/6/a,6/7/b}{
+ \foreach \c/\d/\q in {2/4/a,4/6/b,6/7/a}{
+  \ifx\p\q\fill[warm] (\c,-\a) rectangle (\d,-\b);\else\fill[soft] (\c,-\a) rectangle (\d,-\b);\fi
+  \draw[accent,thick] (\c,-\a) rectangle (\d,-\b);}}
+\draw[black!30] (0,0) grid (8,-8);
+\foreach \c/\d in {2/4,4/6,6/7}{\foreach \a/\b in {1/2,2/4,4/6,6/7}\draw[accent,thick] (\c,-\a) rectangle (\d,-\b);\draw[ink,very thick,|-|] (\c+0.08,0.45)--(\d-0.08,0.45);}
+\foreach \a/\b in {1/2,2/4,4/6,6/7}\draw[ink,very thick,|-|] (-0.45,-\a-0.08)--(-0.45,-\b+0.08);
+\node[font=\small,anchor=east] at (-0.8,-4){4 outer nodes};\node[font=\small] at (4.5,1.05){3 inner nodes for each};
+\end{tikzpicture}
+\end{center}
+
+The picture shows rows $[1,7)$ and columns $[2,7)$ of an $8\times 8$ table. The rows split into the nodes $\{1\},\{2,3\},\{4,5\},\{6\}$ and the columns into $\{2,3\},\{4,5\},\{6\}$. The rectangle is cut into $4\cdot 3 = 12$ blocks. Each block is one number stored in one inner tree. These blocks are disjoint and fill the rectangle, so the maximum of the 12 numbers is the answer. In general there are $O(\log N \log M)$ blocks.
+
+\textbf{Changing a cell} $(r, c)$. The outer nodes affected are those on the path from leaf $r$ to the root. Go up this path. In the inner tree of the leaf, set entry $c$ to the new value. In the inner tree of a higher node $i$, entry $c$ becomes the larger of entry $c$ in the inner trees of its two children $2i$ and $2i+1$, which are already correct. After setting the entry, repair the inner tree upwards in the usual way. This takes $O(\log N)$ inner updates of $O(\log M)$ steps each.
+
+\cppfile{two-dimensional-trees/rect_max.hpp}{Set a cell, maximum over a rectangle}
+
+There are $2N$ inner trees with $2M$ numbers each. For $N = M = 1000$ this is 4 million numbers. The program is fast: 200\,000 updates and queries took about 0.25 seconds on our machine.
+
+The same code works for minimum, sum, gcd, or any associative and commutative operation with a neutral element.
+
+\subsection{Do not use a quadtree for this}
+
+One might build a single tree that cuts a square into four quarters at each step. For a range that is one row high and $n$ columns wide, every square met by the row has to be cut further. On the level with squares of side $s$ the row meets $n/s$ of them. Adding this up for $s = n, n/2, \dots, 1$ gives $2n - 1$ nodes. A query then costs $O(n)$, not $O(\log^2 n)$. \chref{kd-tree} discusses trees of this kind and what they are good for.
+
+\section{Updating whole rectangles}
+
+In one dimension, lazy propagation handles range updates by storing a pending update at a node and pushing it to the children later. In the outer tree this breaks down. A pending update of an outer node is itself a function of the column, so it is stored in a whole inner tree, and pushing it to a child would mean merging a whole inner tree into another. That costs $O(M)$ and not $O(1)$.
+
+The way out is to \emph{never push}. \chref{dynamic-segment-tree} used permanent tags in one dimension: an update leaves its tag at the nodes that cover the range and stays there. A query collects the tags it passes on the way down. This carries over to the outer tree if the order of updates does not matter.
+
+Take the operation ``raise every cell of a rectangle to at least $v$'', with the maximum over a rectangle as the query. All cells start at 0 and all $v$ are at least 0. In one dimension each node $x$ has two numbers.
+\begin{itemize}
+\item \code{mx} is the largest $v$ of all updates that touch at least one position of $x$.
+\item \code{tag} is the largest $v$ of all updates that were recorded at $x$ because they cover $x$ completely, but do not cover its parent.
+\end{itemize}
+In two dimensions each number is replaced by a one-dimensional structure of the same type over the columns: \code{mx} holds the updates that touch at least one row of $x$, and \code{tag} those recorded at $x$.
+
+\cppfile{two-dimensional-trees/rect_raise.hpp}{Raise a rectangle, maximum over a rectangle}
+
+\begin{claim}\label{clm:two-dimensional-trees-raise}
+A query returns the largest $v$ among the updates whose rectangle has a common cell with the query rectangle (or 0 if there are none).
+\end{claim}
+\begin{proof}
+First look at the rows only, and let all columns be the same. Let $U$ be an update and $Q$ a query.
+
+Suppose $U$ and $Q$ share a row $i$. On the path from the root to leaf $i$ there is one node $u$ where $U$ was recorded, and one node $w$ where the query stopped because $w$ is covered by $Q$. If $u$ lies above $w$, the query went through $u$ and read \code{tag} there. If $u$ is $w$ or lies below it, then $U$ went through $w$ on its way to $u$ and entered its $v$ in \code{mx} of $w$, which the query read. In both cases the query sees $v$.
+
+Now suppose the query sees the $v$ of an update $U$. If it was read from \code{mx} at $w$, then $U$ touches a row of $w$, and all rows of $w$ belong to $Q$. If it was read from \code{tag} at $u$, then $U$ covers all rows of $u$, and $Q$ touches at least one of them. In both cases there is a common row.
+
+With columns, the same argument shows that the query looks into an inner structure containing $U$ exactly if they share a row. There, by the one-dimensional statement applied to the columns, it finds $v$ exactly if they also share a column. Two rectangles with a common row and a common column have a common cell.
+\end{proof}
+
+This depends on the operation. With ``assign $v$ to a rectangle'' a later small $v$ must hide an earlier large one, and tags at different nodes no longer combine in any order. Then this method fails, and one has to look for another approach, such as working offline.
+
+\subsection{Rectangle add and rectangle sum}
+
+For sums there is something shorter and faster. Recall the one-dimensional trick of \chref{fenwick-tree}: store the difference array instead of the array. In two dimensions, let $D$ be the table with
+\[
+a(i', j') = \sum_{i \le i'} \sum_{j \le j'} D(i, j),
+\]
+where $a$ is the table we want to represent. Adding $v$ to $D(i,j)$ adds $v$ to all cells of $a$ that lie below and to the right of $(i,j)$, including the cell itself. So adding $v$ to the rectangle $[r_1,r_2)\times[c_1,c_2)$ takes four changes, by inclusion and exclusion:
+
+\begin{center}
+\begin{tikzpicture}[scale=0.5]
+\fill[warm] (2,-1) rectangle (6,-4);\draw[black!30] (0,0) grid (8,-6);\draw[accent,very thick] (2,-1) rectangle (6,-4);
+\foreach \x/\y/\s in {2/1/$+v$,6/1/$-v$,2/4/$-v$,6/4/$+v$}\node[fill=white,draw=ink,font=\scriptsize,inner sep=1.5pt] at (\x+0.5,-\y-0.5){\s};
+\node[font=\small,anchor=east] at (-0.2,-1.5){row $r_1$};\node[font=\small,anchor=east] at (-0.2,-4.5){row $r_2$};
+\node[font=\small] at (2.5,0.45){$c_1$};\node[font=\small] at (6.5,0.45){$c_2$};
+\end{tikzpicture}
+\end{center}
+
+Now let $S(r, c)$ be the sum of $a$ over rows $0..r-1$ and columns $0..c-1$. How often is $D(i,j)$ counted in it? Once for each cell $(i',j')$ with $i \le i' < r$ and $j \le j' < c$, which makes $(r-i)(c-j)$ times. Therefore
+\[
+S(r,c) = \sum_{i<r,\, j<c} D(i,j)\,(r-i)(c-j)
+= rc\sum D - c\sum i\,D - r \sum j\,D + \sum ij\,D,
+\]
+where all sums run over $i<r$, $j<c$ and $D$ stands for $D(i,j)$. The factors $r$ and $c$ are now outside the sums. So four two-dimensional Fenwick trees for the tables $D$, $iD$, $jD$ and $ijD$ are enough. The sum of a rectangle follows from four values of $S$.
+
+\cppfile{two-dimensional-trees/rect_add_sum.hpp}{Rectangle add, rectangle sum with Fenwick trees}
+
+\section{Large coordinates: compress twice}\label{sec:two-dimensional-trees-compress}
+
+Now the data is a set of $n$ points with coordinates up to $10^9$ or more, and the operations are ``add $v$ to the weight of the point $(x,y)$'' and ``sum of weights in a rectangle''. Compressing the coordinates to $0..n-1$ is not enough: a full $n \times n$ table has $10^{10}$ cells for $n = 10^5$.
+
+Suppose we can read all operations before we answer the first one. Then we know all points that will ever get a weight. Use a Fenwick tree over the sorted different $x$ values as the outer tree. Each outer node $i$ is responsible for a block of consecutive $x$ values. Most $y$ values never occur in that block, so its inner tree needs entries \emph{only for the $y$ values of points in the block}. We store them in a sorted list and build the inner Fenwick tree on the positions in this list.
+
+A point belongs to the blocks of at most $\lfloor\log_2 n\rfloor + 1$ outer nodes. So all lists together have $O(n \log n)$ entries. An operation visits $O(\log n)$ outer nodes. In each one it finds the position of $y$ by binary search and then runs a normal Fenwick loop, which is $O(\log^2 n)$ in total.
+
+\begin{example}[Five points]
+The points and weights are $(2,7)$ with weight 3, $(5,1)$ with 4, $(5,6)$ with 1, $(8,3)$ with 5 and $(9,7)$ with 2. The different $x$ values are $2, 5, 8, 9$, with positions $1, 2, 3, 4$. Fenwick node $i$ covers the positions $i - \mathrm{lowbit}(i) + 1$ to $i$.
+
+\begin{center}\small
+\begin{tabular}{@{}cllll@{}}
+\toprule
+Outer node & $x$ values & $y$ list & Weights in list order & Inner Fenwick tree\\\midrule
+1 & 2 & 7 & 3 & 3\\
+2 & 2, 5 & 1, 6, 7 & 4, 1, 3 & 4, 5, 3\\
+3 & 8 & 3 & 5 & 5\\
+4 & 2, 5, 8, 9 & 1, 3, 6, 7 & 4, 5, 1, $3+2$ & 4, 9, 1, 15\\\bottomrule
+\end{tabular}
+\end{center}
+
+What is the total weight of the points with $x < 9$ and $y < 7$? Three $x$ values are smaller than 9, so the outer loop visits node 3 and then node 2.
+\begin{itemize}
+\item In node 3, one value of the list is smaller than 7. The prefix of length 1 has sum 5.
+\item In node 2, two values are smaller than 7, namely 1 and 6. The prefix of length 2 has sum 5.
+\end{itemize}
+The answer is 10. Check: the points $(5,1)$, $(5,6)$, $(8,3)$ have weights $4 + 1 + 5 = 10$.
+\end{example}
+
+\cppfile{two-dimensional-trees/compressed_fenwick.hpp}{Point add, rectangle sum for points known in advance}
+
+Two details make this short. If the points are inserted in increasing order of $y$, every list comes out sorted and equal values are neighbours. And a query does not need its own coordinates in the lists. It only asks how many entries are smaller than $x_2$ or $y_2$, so queries need not be known in advance. Only the updated points must be.
+
+\section{A segment tree of Fenwick trees}
+
+The Fenwick tree answers for prefixes, and a range is the difference of two prefixes. This needs subtraction. With maxima, knowing the maximum of the rows before $r_1$ and before $r_2$ says nothing about the rows between. A segment tree has no such problem, since it cuts the range into disjoint nodes and never subtracts.
+
+So the choice can be made separately for each dimension: a Fenwick tree where prefixes are enough, and a segment tree where a real range is needed without subtraction. The following operations are an example. Points $(x,y)$ with $0 \le x < n$ carry values.
+\begin{itemize}
+\item \emph{Raise}: replace the value of $(x,y)$ by the maximum of its old value and $v$.
+\item \emph{Query}: report the maximum over all points with $l \le x < r$ and $Y < y$, where $Y$ is the second coordinate of the point.
+\end{itemize}
+The condition on the second coordinate is a prefix, and the values only grow. So a Fenwick tree for prefix maxima works on the inside: every node simply keeps the largest value it has ever seen. The condition on $x$ is a range with two ends, so the outer tree is a segment tree.
+
+\cppfile{two-dimensional-trees/segment_of_fenwicks.hpp}{Maximum over a range of $x$ and a prefix of $y$}
+
+A condition of the form $x \in [l,r)$, $Y < y$ is called three-sided. With four sides and maxima, both trees must be segment trees. If values may also go down, a Fenwick tree for maxima cannot forget the old value, and the inner tree must again be a segment tree.
+
+\section{Online: sparse trees inside}
+
+If the updated points are not known in advance, we cannot prepare the lists. Two replacements are possible for the inner tree.
+\begin{itemize}
+\item A sparse segment tree (\chref{dynamic-segment-tree}). It creates nodes when needed. With $C$ possible $y$ values, an update creates at most $O(\log n \log C)$ nodes.
+\item A balanced search tree (\chref{treap}). This needs only $O(n \log n)$ memory but has larger constants.
+\end{itemize}
+
+The sparse tree has a further advantage: all inner trees have the same shape. Therefore several of them can be walked through \emph{at the same time}, as if they were one tree. Here is the standard use. An array $a_0,\dots,a_{n-1}$ has values in $[0,C)$. We may set $a_i$ to a new value, and we ask for the $k$-th smallest value among $a_l,\dots,a_{r-1}$. \chref{persistent-segment-tree} answers this without updates, by subtracting two prefix trees. With updates, a change at position $i$ would alter all later prefix trees. So we store the prefixes in a Fenwick tree instead: outer node $i$ holds a count tree of the values in its block of positions, and a prefix is the sum of $O(\log n)$ such trees.
+
+The query collects the $O(\log n)$ roots that make up the prefix of length $r$ and those for the prefix of length $l$. In each step it computes how many values of $a_l, \dots, a_{r-1}$ lie in the left half of the current value range: add the counts of the left children of the first group, subtract those of the second group. If $k$ is smaller than this number, all roots move to their left children. Otherwise we subtract the number from $k$, and all move right. This is exactly the descent in one tree, because the sums of counts are the counts of the combined tree.
+
+\cppfile{two-dimensional-trees/dynamic_kth.hpp}{k-th smallest in a range with updates}
+
+Both operations take $O(\log n \log C)$ time. Memory is the weak point. For an array of $10^5$ elements, $C = 2\cdot 10^5$ and $2 \cdot 10^5$ updates, the program created 18 million nodes of 12 bytes. The vector doubles its capacity as it grows, and the peak was about 500 MB. If the values are large but known in advance, compress them first. If memory is tight, reserve the space exactly, or give up answering online.
+
+\section{Choosing a structure}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{5.2cm}l@{}}
+\toprule
+Task & Structure & Memory\\\midrule
+Table, point update, sum & 2D Fenwick tree (\chref{fenwick-tree}) & $NM$\\
+Table, rectangle add, sum & Four 2D Fenwick trees & $4NM$\\
+Table, point update, maximum & Segment tree of segment trees & $4NM$\\
+Points known in advance, sum & Compressed Fenwick tree & $O(n \log n)$\\
+Points known in advance, three-sided maximum & Segment tree of Fenwick trees & $O(n \log n)$\\
+Points not known in advance & Fenwick tree of sparse trees & $O(n \log n \log C)$\\
+Points, no updates & Sweep line, or \chref{merge-sort-tree-wavelet} & $O(n)$ to $O(n\log n)$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+If all operations can be read in advance, \chref{cdq-divide-conquer} solves the same point problems with $O(n)$ memory and a single Fenwick tree. If a problem gives a memory limit that rules out $n \log n$ numbers, that is the first alternative to consider.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A missing point.} In the compressed structures, adding at a point that was not given to the constructor writes to a wrong entry without any error. Collect the points of \emph{all} updates, including those that remove something.
+\item \textbf{The wrong value in the outer nodes.} In \code{RectMax}, entry $c$ of a higher outer node is not the new value $v$. It is the maximum of two children. Writing $v$ gives wrong answers as soon as a value decreases.
+\item \textbf{Empty rectangles.} The recursive code for raising a rectangle assumes that ranges are not empty. An empty range inside a node would still change \code{mx}.
+\item \textbf{A vector per node.} With $2 \cdot 10^5$ or more outer nodes, the many small vectors are slow to create and scattered in memory. If time is tight, put all lists into one array and store the start of each.
+\item \textbf{Overflow in the four-tree formula.} The products $v \cdot i \cdot j$ can be larger than the final answer. Signed overflow is undefined behaviour in C++, so check that $NM$ times the total of all $|v|$ fits into \code{long long}. If only the final answer fits, compute in \code{unsigned long long}, where wrapping around is harmless.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Forest Queries II}{https://cses.fi/problemset/task/1739}{Easy}
+\prob{Library Checker}{Point Add Rectangle Sum}{https://judge.yosupo.jp/problem/point_add_rectangle_sum}{Medium}
+\prob{oj.uz (JOI Spring Camp 2019)}{Examination}{https://oj.uz/problem/view/JOI19_examination}{Medium}
+\prob{Codeforces}{Intersection of Permutations}{https://codeforces.com/problemset/problem/1093/E}{2400}
+\prob{Codeforces}{The Untended Antiquity}{https://codeforces.com/problemset/problem/869/E}{2400}
+\prob{Codeforces}{Iahub and Xors}{https://codeforces.com/problemset/problem/341/D}{2500}
+\prob{Codeforces}{Goodbye Souvenir}{https://codeforces.com/problemset/problem/848/C}{2600}
+\prob{Codeforces}{Points}{https://codeforces.com/problemset/problem/19/D}{2800}
+\prob{oj.uz (IOI 2013)}{Game}{https://oj.uz/problem/view/IOI13_game}{Hard}
+\prob{oj.uz (APIO 2019)}{Street Lamps}{https://oj.uz/problem/view/APIO19_street_lamps}{Hard}
+\end{problems}

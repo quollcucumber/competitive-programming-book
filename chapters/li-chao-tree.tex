@@ -1,0 +1,186 @@
+\chapter{Li Chao Trees}\label{ch:li-chao-tree}
+\chapterinfo{3}{\chref{segment-tree}, \chref{dynamic-segment-tree}, \chref{convex-hull-trick} (for comparison)}{$O(\log n)$ to add a line or to query a point, $O(\log^2 n)$ to add a segment, where $n$ is the number of possible query points}
+
+We keep a collection of lines, which is empty at first, and handle two operations in any order:
+\begin{itemize}
+\item \emph{add a line}: given $a$ and $b$, insert the function $f(x) = ax + b$;
+\item \emph{query}: given a number $p$, report the smallest value $f(p)$ over all lines $f$ inserted so far.
+\end{itemize}
+This problem turns up most often in dynamic programming, when a transition has the form $\min_j (a_j x_i + b_j)$: each finished state $j$ gives a line, and each new state $i$ asks for the minimum at its own point $x_i$.
+
+Trying every line costs $O(m)$ per query, where $m$ is the number of lines. \chref{convex-hull-trick} speeds this up by storing the \emph{lower envelope}, which is the graph of the minimum, as a list of lines sorted by slope. That is short to write when the lines arrive in order of slope. When they arrive in any order, one needs a balanced tree of lines and has to compute where neighbouring lines cross. A Li Chao tree avoids both. It never computes a crossing point, and it does not care about the order. In exchange, we must know in advance which points can be queried: either a sorted list of points, or a range of integers.
+
+\section{A duel between two lines}
+
+Let the possible query points be $x_0 < x_1 < \dots < x_{n-1}$. We build a segment tree whose leaves are these $n$ points, so each node stands for a half-open index interval $[lo, hi)$, that is, for the points $x_{lo}, \dots, x_{hi-1}$. Each node may hold \emph{one} line. We would like to store the best line of the node, but in general no single line is best on the whole interval.
+
+Suppose a node already holds a line $g$ and a new line $f$ arrives. Compare them at the middle point $x_{mid}$, where $mid = \lfloor (lo+hi)/2 \rfloor$. Call the line with the smaller value there the winner, and the other one the loser. (If the values are equal, call $g$ the winner.)
+
+\begin{center}
+\begin{tikzpicture}[scale=0.85]
+\foreach \X/\ya/\yb/\yc/\yd/\t in {0/0.3/2.9/2.1/1.1/{the loser can only win on the left},8/2.9/2.1/0.9/1.7/{the loser wins nowhere in the interval}}{
+\begin{scope}[xshift=\X cm]
+\fill[soft] (0,0) rectangle (3,-0.25);\fill[mint] (3,0) rectangle (6,-0.25);
+\draw[black!50] (0,0)--(6,0);\draw[dashed,black!50] (3,0)--(3,3.2);
+\draw[accent,thick] (0,\ya)--(6,\yb) node[right,font=\small]{loser};
+\draw[ink,very thick] (0,\yc)--(6,\yd) node[right,font=\small]{winner};
+\node[font=\small] at (0,-0.55){$x_{lo}$};\node[font=\small] at (3,-0.55){$x_{mid}$};\node[font=\small] at (6,-0.55){$x_{hi-1}$};
+\node[font=\small] at (3,-1.15){\t};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+\begin{lemma}\label{lem:li-chao-tree-duel}
+The loser is strictly smaller than the winner on at most one side of $x_{mid}$. If it is strictly smaller anywhere to the left of $x_{mid}$ in the interval, then it is strictly smaller at $x_{lo}$. If it is strictly smaller anywhere to the right, then it is strictly smaller at $x_{hi-1}$.
+\end{lemma}
+\begin{proof}
+Let $d(x) = \text{loser}(x) - \text{winner}(x)$. This is a linear function with $d(x_{mid}) \ge 0$. Suppose $d(p) < 0$ for some $p < x_{mid}$. A linear function that goes from a negative value at $p$ to a value at least 0 at $x_{mid}$ is increasing. So it is still negative at $x_{lo} \le p$, and it is at least 0 at every point to the right of $x_{mid}$. The case $p > x_{mid}$ is the same with the sides exchanged.
+\end{proof}
+
+So the winner stays in the node, and the loser is needed in at most one of the two children. Two comparisons at the ends of the interval tell which. In that child we have the same situation again: a node that may hold a line, and a newcomer. The process ends when the loser wins at neither end, or at a leaf.
+
+A query at $x_i$ walks from the root to the leaf of $x_i$ and takes the smallest value among the lines it meets.
+
+\begin{theorem}\label{thm:li-chao-tree-correct}
+A query at $x_i$ returns the minimum of all inserted lines at $x_i$. Inserting and querying both take $O(\log n)$ time.
+\end{theorem}
+\begin{proof}
+We show that the minimum over the root-to-leaf path of $x_i$ never misses an inserted line. Follow one insertion. At any moment there is one line ``in hand'' that arrives at a node.
+\begin{itemize}
+\item If the interval of the node contains $x_i$, the winner stays on the path of $x_i$. The loser goes to the child containing $x_i$, or to the other child, or is dropped. In the last two cases, Lemma~\ref{lem:li-chao-tree-duel} says that the loser is not strictly smaller than the winner at $x_i$. So for $x_i$ the loser is not needed any more.
+\item If the interval does not contain $x_i$, the nodes from here on are not on the path of $x_i$ and nothing changes for it. The line in hand was already shown to be unnecessary for $x_i$ when it left the path.
+\end{itemize}
+At a leaf there is one point only, and the loser is not smaller there. So the minimum over the path equals the smaller of its old value and the value of the new line. By induction over the insertions it is the minimum of all lines. An insertion and a query each go down one path, with a constant amount of work per node.
+\end{proof}
+
+\begin{example}[Four lines on the points $0, 1, \dots, 7$]
+We insert $f_1 = x + 3$, $f_2 = -x + 9$, $f_3 = 4$ and $f_4 = -2x + 13$. The root is $[0,8)$ with middle 4, its children are $[0,4)$ and $[4,8)$ with middles 2 and 6.
+
+\begin{center}
+\begin{tikzpicture}[a/.style={draw=ink,fill=white,font=\small,minimum width=1.05cm,minimum height=0.55cm},e/.style={a,draw=black!35,text=black!40},c/.style={a,draw=accent,fill=warm,thick}]
+\foreach \X/\r/\rs/\l/\ls/\q/\qs/\t in {0/$f_1$/c/--/e/--/e/{add $f_1$},3.7/$f_2$/c/$f_1$/c/--/e/{add $f_2$},7.4/$f_3$/c/$f_1$/a/$f_2$/c/{add $f_3$},11.1/$f_3$/a/$f_1$/a/$f_4$/c/{add $f_4$}}{
+\begin{scope}[xshift=\X cm]
+\node[\rs](r) at (0,1.2){\r};\node[\ls](l) at (-0.8,0){\l};\node[\qs](q) at (0.8,0){\q};\draw (r)--(l) (r)--(q);
+\node[font=\scriptsize] at (0,1.68){$[0,8)$};\node[font=\scriptsize] at (-0.8,-0.47){$[0,4)$};\node[font=\scriptsize] at (0.8,-0.47){$[4,8)$};
+\node[font=\small] at (0,-1){\t};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item $f_1$ finds the root empty and stays there.
+\item $f_2$ meets $f_1$ at the root. At $x=4$ the values are $5$ and $7$, so $f_2$ wins. The loser $f_1$ has value $3 < 9$ at $x=0$, so it goes left and fills $[0,4)$.
+\item $f_3$ meets $f_2$. At $x=4$ the values are $4$ and $5$, so $f_3$ wins. The loser $f_2$ has $9 > 4$ at $x=0$ but $2 < 4$ at $x=7$. It goes right.
+\item $f_4$ meets $f_3$. At $x=4$ the values are $5$ and $4$, so $f_4$ loses. At $x = 7$ it has $-1 < 4$ and goes right, where it meets $f_2$. At $x = 6$ the values are $1$ and $3$, so $f_4$ stays. Now $f_2$ has $5$ against $5$ at $x = 4$, and $2$ against $-1$ at $x = 7$. It is strictly better at neither end and is dropped.
+\end{itemize}
+A query at $x=5$ meets $f_3$ with value 4 and $f_4$ with value 3, and answers 3. A query at $x=0$ meets $f_3$ with 4 and $f_1$ with 3, and also answers 3.
+\end{example}
+
+\cppfile{li-chao-tree/li_chao.hpp}{Li Chao tree for minima}
+
+An empty node holds the constant function \code{INF}, which loses against every real line, so no special case is needed. For maxima, either reverse all comparisons, or insert $-a, -b$ and negate the answers.
+
+A line in a node is \emph{not} always the best line at the middle point of that node. An ancestor may hold a better one. Only the whole path together gives the answer.
+
+\section{Segments}
+
+Suppose now that a line exists only for some of the points: it is given together with an index interval $[l, r)$, and it takes part only in queries at $x_l, \dots, x_{r-1}$. Such a restricted line is called a \emph{segment}.
+
+An ordinary segment tree splits $[l, r)$ into $O(\log n)$ disjoint nodes (\chref{segment-tree}). Inside each of these nodes the line exists everywhere, so we can start the insertion of the previous section at that node instead of at the root.
+
+\begin{center}
+\begin{tikzpicture}[level distance=0.95cm,level 1/.style={sibling distance=6.4cm},level 2/.style={sibling distance=3.2cm},level 3/.style={sibling distance=1.6cm},
+every node/.style={draw=ink,fill=white,font=\small,minimum width=0.8cm,minimum height=0.5cm},h/.style={fill=warm,draw=accent,thick},u/.style={fill=soft}]
+\node{0--7} child{node{0--3} child{node{0--1} child{node{0}} child{node[h]{1}}} child{node[h]{2--3} child{node[u]{2}} child{node[u]{3}}}}
+child{node{4--7} child{node[h]{4--5} child{node[u]{4}} child{node[u]{5}}} child{node{6--7} child{node[h]{6}} child{node{7}}}};
+\end{tikzpicture}
+\end{center}
+
+The picture shows a segment on the points 1 to 6. The four red nodes each start a duel, and the losers may move down into the blue nodes.
+
+The proof of Theorem~\ref{thm:li-chao-tree-correct} still works. It only uses that the line in hand is defined on the whole interval of the node it arrives at, and this holds because we start at nodes inside $[l, r)$ and only go down. The cost is $O(\log n)$ nodes with $O(\log n)$ steps each, so $O(\log^2 n)$ per segment. Queries do not change.
+
+\cppfile{li-chao-tree/segments.hpp}{Lines restricted to an index interval}
+
+If a segment is given by real endpoints $L \le x \le R$, find $l$ and $r$ by binary search in \code{xs}: $l$ is the first index with $x_l \ge L$, and $r$ is the first index with $x_r > R$.
+
+\section{Dynamic trees, many trees, merging}
+
+When queries arrive online and may be any integer from a range such as $[-10^9, 10^9]$, we cannot build all nodes. As in \chref{dynamic-segment-tree}, create a node only when something has to be stored in it. Here this is especially cheap. An insertion goes down through nodes that already hold a line, and stops at the first empty place. So \emph{one insertion creates at most one node}, and $m$ lines need at most $m$ nodes. The time for each operation is $O(\log C)$, where $C$ is the number of integers in the range.
+
+With so little memory we can afford many trees at once, for example one per vertex of a rooted tree. Then a vertex may want to combine the lines of all its children. Merging works node by node. To merge trees $x$ and $y$ that stand for the same interval, first merge their left children and their right children. Then the line stored at $y$ is left over. Insert it at $x$ in the usual way.
+
+\cppfile{li-chao-tree/forest.hpp}{Dynamic Li Chao trees with merging}
+
+\begin{theorem}\label{thm:li-chao-tree-merge}
+If $m$ lines are inserted in total, all merges together take $O(m \log C)$ time.
+\end{theorem}
+\begin{proof}
+Let the depth of a node be its distance from the root, and let $H = O(\log C)$ be the largest possible depth. Look at the depth at which each line is stored. When two non-empty nodes $x$ and $y$ of depth $k$ are merged, both of their lines are at depth $k$. In each step of the insertion that follows, there is a line in hand at some depth. That step does one of three things.
+\begin{itemize}
+\item It drops a line for ever. This happens at most $m$ times altogether.
+\item It sends the loser one level down. The loser was at the depth of this node, and is now one deeper.
+\item It puts the line in hand into an empty place. This ends the insertion and follows a step of the second kind.
+\end{itemize}
+No line ever moves up. So each line makes at most $H$ steps of the second kind in its whole life. Every merge of two non-empty nodes causes at least one step of the first or second kind, because $x$ holds a line and the two lines have to duel. Hence the number of such merges and the number of steps are both $O(mH)$. A call in which one of the nodes is empty returns immediately and can be charged to the call that made it.
+\end{proof}
+
+Merging small trees into large ones line by line (\chref{small-to-large}) would cost another factor $O(\log m)$.
+
+\subsection{Undoing and deleting}
+
+An insertion changes at most one node per level, and its cost bound holds for every single insertion, not only on average. Two things follow.
+\begin{itemize}
+\item We can \emph{undo} the latest insertion: record each changed node with its old line, and write the old lines back in reverse order.
+\item We can make the tree \emph{persistent} by copying the changed nodes, as in \chref{persistent-segment-tree}.
+\end{itemize}
+Deleting an arbitrary line is a different matter. Lines that lost against it may have been dropped, and nothing in the tree remembers them. If all operations are known in advance, each line is alive during an interval of time. Build a segment tree over time, attach each line to the $O(\log q)$ nodes that cover its lifetime, where $q$ is the number of operations, and walk through this tree while inserting on the way down and undoing on the way up. \chref{offline-dynamic-connectivity} explains this method in detail. Each line then costs $O(\log q \log n)$.
+
+\section{When to use it}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.1cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Situation & Good choice\\\midrule
+Slopes sorted, query points sorted & Convex hull trick with a moving pointer, $O(1)$ amortised\\
+Slopes sorted, any query points & Convex hull trick with binary search\\
+Any order of lines and queries & Li Chao tree, or an ordered set of lines\\
+Query points not known and not integers & Ordered set of lines\\
+Lines valid on an interval only & Li Chao tree with segments\\
+Merging, undoing, old versions & Dynamic Li Chao tree\\
+Minimum over a range of lines, with query points that only increase & \chref{kinetic-segment-tree}\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Functions that are not lines}
+
+The proof used one property of lines: if the loser at $x_{mid}$ is strictly better at some point on one side, it is also better at the end of that side, and never better on the other side. This holds for any family of functions in which two different functions \emph{cross at most once}, meaning that their difference changes sign at most once along the query points. Here a difference that goes from positive through zero to negative counts as one change, and touching zero without changing sign counts as none.
+
+An example is $f_j(x) = c_j + \sqrt{x - s_j}$ on points $x \ge \max_j s_j$. For $s_j < s_k$, the difference of the two square roots is
+\[
+\sqrt{x - s_j} - \sqrt{x - s_k} = \frac{s_k - s_j}{\sqrt{x - s_j} + \sqrt{x - s_k}},
+\]
+which strictly decreases as $x$ grows. Adding the constant $c_j - c_k$ does not change this, so $f_j - f_k$ changes sign at most once. Parabolas $x^2 + ax + b$ are fine as well, because the $x^2$ terms cancel in every comparison. Parabolas with different leading coefficients can cross twice, and then the tree gives wrong answers.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Overflow.} The tree evaluates lines at points where nobody asked for them. In the segment version the points are always inside the segment, but a full line is evaluated at the ends of the whole range. With $|a|, |x| \le 10^9$ and $|b| \le 10^{18}$ all values stay below $2\cdot 10^{18}$, which fits. If \code{INF} is used as the value $b$ of an empty node, its slope must be 0.
+\item \textbf{Indices and points.} In the compressed version the query takes the index $i$, and lines are evaluated at \code{xs[i]}. Mixing the two up is the most common bug here.
+\item \textbf{Middle of negative ranges.} With $lo < 0$, the expression \code{(lo + hi) / 2} rounds towards zero and may equal $hi$, for example for $[-1, 0)$. Use \code{lo + (hi - lo) / 2}.
+\item \textbf{References into a growing vector.} In the dynamic version, \code{insert} may move the vector \code{t}. Store the result in a local variable before assigning it to \code{t[x].left}.
+\item \textbf{Stopping a query early.} An empty node in the segment version may have non-empty nodes below it. Always walk to the leaf there. In the dynamic version for full lines, a missing node really has nothing below it.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Monster Game II}{https://cses.fi/problemset/task/2085}{Medium}
+\prob{Library Checker}{Line Add Get Min}{https://judge.yosupo.jp/problem/line_add_get_min}{Medium}
+\prob{Library Checker}{Segment Add Get Min}{https://judge.yosupo.jp/problem/segment_add_get_min}{Medium}
+\prob{oj.uz (CEOI 2017)}{Building Bridges}{https://oj.uz/problem/view/CEOI17_building}{Medium}
+\prob{Codeforces}{The Fair Nut and Rectangles}{https://codeforces.com/problemset/problem/1083/E}{2400}
+\prob{Codeforces}{Lena and Queries}{https://codeforces.com/problemset/problem/678/F}{2500}
+\prob{Codeforces}{Product Sum}{https://codeforces.com/problemset/problem/631/E}{2600}
+\prob{Codeforces}{Escape Through Leaf}{https://codeforces.com/problemset/problem/932/F}{2700}
+\prob{Codeforces}{Sum of Prefix Sums}{https://codeforces.com/problemset/problem/1303/G}{2700}
+\prob{Codeforces}{Yet Another Partiton Problem}{https://codeforces.com/problemset/problem/1175/G}{3000}
+\end{problems}
