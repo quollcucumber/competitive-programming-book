@@ -4,15 +4,18 @@ using namespace std;
 
 // dp[0] = 0,  dp[i] = min over 0 <= j < i of dp[j] + cost(j, i),  for i = 1..n.
 // cost satisfies the quadrangle inequality: newer candidates win at the far end.
+// If from is given, (*from)[i] is set to the chosen j.
 template <class Cost>
-vector<long long> lineBreaks(int n, Cost cost) {
+vector<long long> lineBreaks(int n, Cost cost, vector<int>* from = nullptr) {
     struct Piece { int j, from, to; };      // j is the best known choice for from..to
     vector<long long> dp(n + 1, 0);
+    if (from) from->assign(n + 1, 0);
     deque<Piece> pieces{{0, 1, n}};
     auto value = [&](int j, int i) { return dp[j] + cost(j, i); };
     for (int i = 1; i <= n; i++) {
         while (pieces.front().to < i) pieces.pop_front();
         dp[i] = value(pieces.front().j, i);
+        if (from) (*from)[i] = pieces.front().j;
         if (i == n) break;
         // Give candidate i every state where it is strictly better.
         int start = n + 1;                  // candidate i wins from start onwards

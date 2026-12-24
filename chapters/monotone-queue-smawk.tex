@@ -85,7 +85,7 @@ The answer is $2$. Following the owners back from 6 gives $6 \leftarrow 4 \lefta
 
 \cppfile{monotone-queue-smawk/online_convex.hpp}{1D/1D DP with the quadrangle inequality}
 
-Each candidate adds at most one piece and each piece is removed at most once, so the removals cost $O(n)$ in total. There is at most one binary search per state. The total is $O(n\log n)$ evaluations of $c$ and $O(n)$ memory. To rebuild the choices, store the owner used in step 1 for every $i$.
+Each candidate adds at most one piece and each piece is removed at most once, so the removals cost $O(n)$ in total. There is at most one binary search per state. The total is $O(n\log n)$ evaluations of $c$ and $O(n)$ memory. To rebuild the choices, pass a vector as \code{from}: it receives the owner used in step 1 for every $i$.
 
 \section{The reversed inequality: a stack}
 
