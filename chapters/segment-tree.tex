@@ -1,0 +1,222 @@
+\chapter{Segment Trees}\label{ch:segment-tree}
+\chapterinfo{2}{\chref{complexity}, \chref{prefix-sums}, \chref{fenwick-tree}}{$O(n)$ to build, $O(\log n)$ per update and per query, about $2n$ to $4n$ stored values}
+
+We have an array $a$ of $n$ elements, numbered from 0. Elements change, and between changes we are asked about ranges: the largest element between two positions, the gcd of a range, the best subarray inside a range.
+
+For sums, a Fenwick tree does the job by subtracting one prefix from another. A maximum cannot be subtracted. Knowing the largest of the first 10 elements and the largest of the first 4 says little about elements 5 to 10. We need a structure that only ever \emph{joins} pieces and never takes one away. That is what a segment tree does, and it is probably the data structure you will use most in contests.
+
+\section{Cutting the array in half, again and again}
+
+Cut the array into two halves, each half into two quarters, and so on down to single elements. For every piece that appears, store the answer for that piece. Here is the tree for sums on an array of 8 elements. The small numbers are node numbers.
+
+\begin{center}
+\begin{tikzpicture}[nd/.style={draw=ink!60,fill=white,minimum height=0.6cm,font=\small},hit/.style={nd,fill=mint,draw=leaf,thick},
+ lab/.style={font=\tiny,text=accent,anchor=north west,inner sep=1.5pt}]
+\newcommand{\bx}[6]{\node[#6,minimum width=#3cm-0.12cm] (n#1) at (#2,#4){#5};\node[lab] at (n#1.north west){#1};}
+\bx{1}{6}{12}{0}{24}{nd}
+\bx{2}{3}{6}{-1}{12}{nd}\bx{3}{9}{6}{-1}{12}{nd}
+\bx{4}{1.5}{3}{-2}{7}{nd}\bx{5}{4.5}{3}{-2}{5}{hit}\bx{6}{7.5}{3}{-2}{9}{hit}\bx{7}{10.5}{3}{-2}{3}{nd}
+\bx{8}{0.75}{1.5}{-3}{2}{nd}\bx{9}{2.25}{1.5}{-3}{5}{hit}\bx{10}{3.75}{1.5}{-3}{1}{nd}\bx{11}{5.25}{1.5}{-3}{4}{nd}
+\bx{12}{6.75}{1.5}{-3}{3}{nd}\bx{13}{8.25}{1.5}{-3}{6}{nd}\bx{14}{9.75}{1.5}{-3}{2}{hit}\bx{15}{11.25}{1.5}{-3}{1}{nd}
+\foreach \i in {0,...,7} \node[font=\scriptsize,text=ink!70] at (\i*1.5+0.75,-3.6){$a[\i]$};
+\end{tikzpicture}
+\end{center}
+
+The root, node 1, covers everything. The children of node $v$ are numbered $2v$ (left half) and $2v+1$ (right half), so a plain array can hold the tree and no pointers are needed. The nodes at the bottom that cover one element are the \emph{leaves}. We describe the piece covered by a node as a half-open range $[lo, hi)$, meaning positions $lo, lo+1, \dots, hi-1$.
+
+\begin{idea}
+Every range $[l, r)$ of the array can be glued together from a small number of tree nodes, at most two on each level. And each element lies in just one node per level, so a change touches few nodes.
+\end{idea}
+
+\begin{example}
+Take the tree above, for $a = [2,5,1,4,3,6,2,1]$.
+
+\textbf{Sum of $[1, 7)$.} The green nodes cover positions 1; 2 and 3; 4 and 5; 6. Their sum is $5 + 5 + 9 + 2 = 21$, and directly $5+1+4+3+6+2 = 21$.
+
+\textbf{Change $a[2]$ from 1 to 7.} Only the leaf 10 and the nodes above it, 5, 2 and 1, contain position 2. Going up: leaf 10 becomes 7, node 5 becomes $7 + 4 = 11$, node 2 becomes $7 + 11 = 18$, node 1 becomes $18 + 12 = 30$. Everything else stays.
+\end{example}
+
+\section{The recursive version}
+
+A query for $[l, r)$ starts at the root. At a node covering $[lo, hi)$ there are three cases:
+\begin{enumerate}
+\item The node and the query do not overlap. Return nothing (0 for a sum).
+\item The node lies completely inside the query. Return the stored value and do not go deeper.
+\item They overlap partly. Ask both children and combine the two results.
+\end{enumerate}
+
+The result is correct because at every node the function returns the sum of exactly the elements in both $[lo, hi)$ and $[l, r)$. Cases 1 and 2 say this directly. In case 3 the two children split $[lo, hi)$, so their two answers together cover those elements once each. A leaf covers one position, so it can never be in case 3 and the recursion stops.
+
+\cppfile{segment-tree/recursive.hpp}{A recursive segment tree for sums}
+
+\subsection{Why a query is fast}
+
+Case 3 opens both children, which looks as if the whole tree could be visited. It cannot.
+
+\begin{claim}
+A query visits at most 4 nodes on each level.
+\end{claim}
+\begin{proof}
+A node is in case 3 only if the query covers some but not all of it. Then one end of the query, the cut just before position $l$ or the cut just before position $r$, falls strictly inside the node's piece. The pieces on one level do not overlap, so each of the two cuts is strictly inside at most one of them. Hence at most 2 nodes per level are in case 3. Every visited node except the root is a child of a case 3 node, so at most $2 \cdot 2 = 4$ nodes are visited on the next level.
+\end{proof}
+
+The number of levels is $\lceil \log_2 n \rceil + 1$, because each level halves the length (rounding up) until it reaches 1. For $n = 200\,000$ that is 19 levels. So a query and an update are both $O(\log n)$. Building visits every node once.
+
+\subsection{How much memory}
+
+Let $h = \lceil \log_2 n \rceil$ be the depth of the lowest leaves, with the root at depth 0. Node numbers at depth $h$ are below $2^{h+1}$. Since $2^{h-1} < n$, we get $2^{h+1} < 4n$. That is where the usual $4n$ comes from. When $n$ is not a power of two, some numbers in that range are never used, which is harmless. There are always exactly $2n - 1$ real nodes.
+
+\section{Which questions fit?}
+
+Look at what the code needed from addition. It combined the answers of two neighbouring pieces into the answer of the joined piece, and it needed something to return for ``no elements''. The rest is the same for every problem.
+
+\begin{definition}
+A \emph{monoid} is a set of values with an operation $\circ$ that takes two values and gives a third, such that
+\begin{itemize}
+\item grouping does not matter: $(x \circ y) \circ z = x \circ (y \circ z)$ for all $x, y, z$ (this is called \emph{associative});
+\item there is a \emph{neutral element} $e$ with $e \circ x = x \circ e = x$ for all $x$.
+\end{itemize}
+\end{definition}
+
+Associativity is needed because the tree chooses its own grouping. For $a_1 \circ a_2 \circ a_3 \circ a_4$ the root computes $(a_1 \circ a_2) \circ (a_3 \circ a_4)$, and a query may group them in another way. All of these have to agree. Nothing says that $x \circ y = y \circ x$. The tree always joins a left piece with the piece to its right, so the order is never lost if we write the code with care.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.21\linewidth}@{}}
+\toprule
+Question about a range & Value kept in a node & Neutral element\\\midrule
+Maximum & the maximum & $-\infty$\\
+gcd & the gcd & 0\\
+Minimum and how often it occurs & (minimum, count); equal minima add their counts & $(+\infty, 0)$\\
+Average & (sum, number of elements) & $(0, 0)$\\
+Result of applying functions in order & the composed function & $x \mapsto x$\\
+Best subarray sum & four numbers, see below & four zeros\\\bottomrule
+\end{tabularx}
+\end{center}
+
+The average shows a useful habit. The averages of two pieces do not determine the average of their union, because the pieces may have different lengths. But if each node also remembers its length, they do. When an answer cannot be combined directly, ask what extra information would make it possible, then ask the same of that extra information, until everything can be computed.
+
+Sometimes this never ends. The number of \emph{different} values in a range is an example: to join two pieces you must know which values they share, and that can take as much memory as the pieces. Other methods are needed there, such as \chref{mos-algorithm} or a sweep (\chref{segment-tree-descent}).
+
+\section{When order matters}
+
+Each element is now a function $f_i(x) = k_i x + b_i$, and a query $(l, r, x)$ asks for the result of feeding $x$ to $f_l$, the result to $f_{l+1}$, and so on up to $f_{r-1}$.
+
+Combine two such functions: first $f(x) = k x + b$, then $g(x) = k' x + b'$. We get
+\[ g(f(x)) = k'(k x + b) + b' = (k' k)\, x + (k' b + b'), \]
+which has the same form, so two numbers per node are enough. The neutral element is $x \mapsto 1 \cdot x + 0$.
+
+The order matters. Let $f(x) = 2x + 1$ and $g(x) = 3x$. First $f$ then $g$ gives $6x + 3$; first $g$ then $f$ gives $6x + 1$.
+
+\cppfile{segment-tree/affine.hpp}{Composition of linear functions modulo a prime}
+
+This struct contains only the monoid. The tree below takes it as a template parameter.
+
+\section{The iterative version}
+
+There is a version without recursion that is shorter and usually several times faster. Round the number of leaves up to a power of two, called \code{size}, and fill the unused leaves with the neutral element. Now all leaves are on one level, leaf $i$ is node $\code{size} + i$, and the parent of any node $v$ is $\lfloor v/2 \rfloor$.
+
+\textbf{Update.} Write the leaf, then go to the parent repeatedly and recompute it from its two children.
+
+\textbf{Query.} Start on the leaf level with the nodes $[l, r)$, given as node numbers. The goal is to replace pairs of brothers by their parent and climb.
+\begin{itemize}
+\item If $l$ is odd, it is a right child. Its parent also covers the left brother, which is outside the range. So take node $l$ on its own now, and move $l$ one to the right.
+\item If $r$ is odd, then the last node $r - 1$ is even, so it is a left child whose brother is outside. Take node $r-1$ on its own and move $r$ one to the left.
+\item Now both $l$ and $r$ are even, so the nodes in $[l, r)$ are complete pairs of brothers. The parents are $[l/2, r/2)$, and they cover exactly the same elements.
+\end{itemize}
+Repeat until the range is empty. Each level costs at most two combinations.
+
+\begin{center}
+\begin{tikzpicture}[nd/.style={draw=ink!50,minimum height=0.55cm,font=\small},mid/.style={nd,fill=soft},hit/.style={nd,fill=mint,draw=leaf,thick}]
+\newcommand{\bx}[5]{\node[#5,minimum width=#3cm-0.1cm] at (#2,#4){#1};}
+\bx{2}{2.4}{4.8}{2}{nd}\bx{3}{7.2}{4.8}{2}{nd}
+\bx{4}{1.2}{2.4}{1}{nd}\bx{5}{3.6}{2.4}{1}{hit}\bx{6}{6}{2.4}{1}{hit}\bx{7}{8.4}{2.4}{1}{nd}
+\foreach \i/\s in {8/nd,9/hit,10/mid,11/mid,12/mid,13/mid,14/hit,15/nd} {\bx{\i}{{(\i-8)*1.2+0.6}}{1.2}{0}{\s}}
+\node[anchor=west,font=\small] at (10,0){$l = 9,\ r = 15$: take 9 and 14};
+\node[anchor=west,font=\small] at (10,1){$l = 5,\ r = 7$: take 5 and 6};
+\node[anchor=west,font=\small] at (10,2){$l = 3,\ r = 3$: stop};
+\end{tikzpicture}
+\end{center}
+This is the query $[1, 7)$ on 8 leaves. The nodes taken on the left are found in the order 9, 5, which is left to right in the array. On the right they are found in the order 14, 6, which is right to left. That is why the code keeps two results. New nodes are joined at the \emph{right} end of \code{left}, but at the \emph{left} end of \code{right}. At the end, $\code{left} \circ \code{right}$ has everything in array order, so operations like function composition work too.
+
+\cppfile{segment-tree/segtree.hpp}{Iterative segment tree for any monoid}
+
+To use it for maxima, write a struct with \code{using T = int}, an \code{e()} returning \code{INT\_MIN}, and an \code{op} returning \code{max(a, b)}. Other chapters in this book reuse this file.
+
+Versions that skip the rounding and use exactly $n$ leaves also exist and give correct queries. But then node 1 is not always the whole array in the right order, and walking down from the root (\chref{segment-tree-descent}) breaks. Rounding up costs a little memory and avoids the trouble.
+
+\section{Best subarray inside a range}
+
+Which consecutive elements inside $[l, r)$ have the largest sum, if we may also choose no elements (sum 0)? Elements may be negative, and they may change.
+
+Let a node keep \code{best}, the answer for its piece. Join a left piece $A$ and a right piece $B$. The best subarray of the joined piece lies inside $A$, or inside $B$, or crosses the border. A crossing one consists of a \emph{suffix} of $A$ (elements at its right end) and a \emph{prefix} of $B$ (elements at its left end). The two choices are independent, so each should be as large as possible.
+
+So a node also has to know its best prefix sum \code{pre} and its best suffix sum \code{suf}. How do we get those for the joined piece? A prefix of the joined piece is a prefix of $A$, or all of $A$ followed by a prefix of $B$. So we need the total \code{sum} as well. The total of the joined piece is the sum of the totals, and we have everything:
+\begin{align*}
+\text{sum} &= A.\text{sum} + B.\text{sum}\\
+\text{pre} &= \max(A.\text{pre},\ A.\text{sum} + B.\text{pre})\\
+\text{suf} &= \max(B.\text{suf},\ B.\text{sum} + A.\text{suf})\\
+\text{best} &= \max(A.\text{best},\ B.\text{best},\ A.\text{suf} + B.\text{pre})
+\end{align*}
+
+\begin{example}[Joining two pieces]
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum size=0.75cm,font=\small},h/.style={c,fill=mint}]
+\foreach \v/\s [count=\i from 0] in {3/c,-5/c,4/h,-1/h,6/h,-2/c} \node[\s] (e\i) at ({\i*0.75+0.5*int(\i/3)},0){$\v$};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}] (-0.35,-0.5)--node[below=4pt,font=\small]{$A$}(1.85,-0.5);
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}] (2.4,-0.5)--node[below=4pt,font=\small]{$B$}(4.6,-0.5);
+\end{tikzpicture}
+\end{center}
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & sum & pre & suf & best\\\midrule
+$A = [3,-5,4]$ & 2 & 3 & 4 & 4\\
+$B = [-1,6,-2]$ & 3 & 5 & 4 & 6\\
+joined & $2+3=5$ & $\max(3,\ 2+5)=7$ & $\max(4,\ 3+4)=7$ & $\max(4,\ 6,\ 4+5)=9$\\\bottomrule
+\end{tabular}
+\end{center}
+The 9 comes from $4 - 1 + 6$, which crosses the border.
+\end{example}
+
+We never proved that this operation is associative, and we do not need a calculation for it. Each of the four numbers has a meaning that depends only on the elements of the piece, and the formulas compute the correct four numbers for the joined piece. However the elements are grouped, the result is the true four numbers of the same piece. This argument works for every node that is a correct summary of its elements. (Nodes built from real arrays are the only ones we ever use.)
+
+\cppfile{segment-tree/max_subarray.hpp}{The best subarray monoid}
+
+If the chosen subarray must not be empty, a leaf stores $x$ in all four fields. The neutral element then needs $\text{sum} = 0$ and a very negative number, such as $-10^{18}$, in the other three fields. It must not be so negative that adding two of them overflows.
+
+\section{Designing your own node}
+
+When a problem asks about ranges with changes, try these steps.
+\begin{enumerate}
+\item Write down what the answer for a piece is.
+\item Imagine two neighbouring pieces with known answers. What could happen across the border? Add the fields you need to handle it.
+\item Check that each new field can itself be computed for the joined piece. If not, repeat step 2 for it.
+\item Decide what a leaf looks like, and what the summary of zero elements is.
+\end{enumerate}
+The number of fields must stay constant, or at least small. If a node holds a $c \times c$ matrix that is combined by matrix multiplication (\chref{matrix-exponentiation}), each operation costs an extra factor of $c^3$. This is fine for $c = 2$ or $3$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Combining in the wrong order.} For operations like composition, writing \code{op(right, t[r])} in place of \code{op(t[r], right)} still passes tests with sums and maxima. Test your tree with an operation where order matters.
+\item \textbf{A wrong neutral element.} Using 0 for maxima fails as soon as all values in a range are negative.
+\item \textbf{Mixing range conventions.} Half-open here means that the query for positions 3 to 5 inclusive is \code{query(3, 6)}.
+\item \textbf{Array of size $2n$ with the recursive version.} Node numbers can go beyond $2n$ when $n$ is not a power of two. Use $4n$.
+\item \textbf{Large nodes.} \code{vector} or \code{string} inside a node allocates memory on every combination. Use fixed-size arrays.
+\end{itemize}
+\end{pitfall}
+
+Changing a whole range at once is the topic of \chref{lazy-propagation}. If the positions go up to $10^9$ and only few are used, see \chref{dynamic-segment-tree}. To keep old versions of the tree, see \chref{persistent-segment-tree}.
+
+\begin{problems}
+\prob{CSES}{Dynamic Range Minimum Queries}{https://cses.fi/problemset/task/1649}{Easy}
+\prob{AtCoder}{Range Xor Query}{https://atcoder.jp/contests/abc185/tasks/abc185_f}{Easy}
+\prob{Codeforces}{Distinct Characters Queries}{https://codeforces.com/problemset/problem/1234/D}{1600}
+\prob{Codeforces}{Xenia and Bit Operations}{https://codeforces.com/problemset/problem/339/D}{1700}
+\prob{AtCoder}{Rectangle GCD}{https://atcoder.jp/contests/abc254/tasks/abc254_f}{Medium}
+\prob{Codeforces}{Sereja and Brackets}{https://codeforces.com/problemset/problem/380/C}{2000}
+\prob{Codeforces}{Ant colony}{https://codeforces.com/problemset/problem/474/F}{2100}
+\prob{Codeforces}{Non-Decreasing Dilemma}{https://codeforces.com/problemset/problem/1567/E}{2200}
+\prob{oj.uz}{Horses}{https://oj.uz/problem/view/IOI15_horses}{Hard}
+\prob{Codeforces}{New Year and Old Subsequence}{https://codeforces.com/problemset/problem/750/E}{2600}
+\prob{oj.uz}{Bulldozer}{https://oj.uz/problem/view/JOI17_bulldozer}{Very hard}
+\end{problems}

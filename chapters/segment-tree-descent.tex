@@ -1,0 +1,256 @@
+\chapter{Segment Tree Searching Tricks}\label{ch:segment-tree-descent}
+\chapterinfo{3}{\chref{segment-tree}, \chref{binary-search}, \chref{lazy-propagation}}{$O(\log n)$ per search, $O(\log^2 n)$ for updates that recount prefix maxima}
+
+So far a segment tree answered ``what is the value of this range?'' Many problems ask the reverse: ``\emph{where} is the first element that is at least $x$?'' or ``how far can I go before the sum exceeds a limit?'' This chapter is about finding positions by walking down the tree, and about two further uses of the tree: nodes whose summaries need a search to combine, and trees that record the state of a sweep.
+
+Throughout, the array $a$ has $n$ elements numbered from 0, and $[l, r)$ means positions $l, \dots, r-1$. The number \code{size} is $n$ rounded up to a power of two, and leaf $i$ is node $\code{size}+i$, as in \chref{segment-tree}.
+
+\section{Walking down instead of binary searching}
+
+Let the array hold counters, all at least 0. We want the position of the $k$-th item, where a counter of 3 at position $p$ means three items at $p$, and items are numbered from 1 in order of position.
+
+Binary search over the position, with one range sum for each guess, costs $O(\log n) \cdot O(\log n)$. But each guess starts again from the root and throws away what the previous guess learned. Notice that the root's left child already holds the number of items in the left half. One look at it tells us which half the $k$-th item is in. That is one step of binary search for the price of one memory access.
+
+\begin{idea}
+Stand at the root. If the left child holds at least $k$ items, the answer is on the left, so go there. Otherwise all items on the left come before ours. Subtract their number from $k$ and go right. One step per level leads to the leaf.
+\end{idea}
+
+\begin{example}
+The counters are $[1, 0, 2, 0, 1, 3, 0, 1]$ and $k = 5$.
+\begin{center}
+\begin{tikzpicture}[nd/.style={draw=ink!60,fill=white,circle,minimum size=0.65cm,inner sep=1pt,font=\small},hit/.style={nd,fill=mint,draw=leaf,thick},no/.style={nd,fill=black!10}]
+\node[hit] (n1) at (5.25,3.3){8};
+\node[no] (n2) at (2.25,2.2){3};\node[hit] (n3) at (8.25,2.2){5};
+\node[nd] (n4) at (0.75,1.1){1};\node[nd] (n5) at (3.75,1.1){2};\node[hit] (n6) at (6.75,1.1){4};\node[nd] (n7) at (9.75,1.1){1};
+\foreach \v/\s [count=\i from 8] in {1/nd,0/nd,2/nd,0/nd,1/no,3/hit,0/nd,1/nd} \node[\s] (n\i) at ({(\i-8)*1.5},0){\v};
+\foreach \a/\b in {1/2,2/4,2/5,3/7,4/8,4/9,5/10,5/11,6/12,7/14,7/15} \draw[ink!50] (n\a)--(n\b);
+\foreach \a/\b in {1/3,3/6,6/13} \draw[leaf,very thick,-{Stealth}] (n\a)--(n\b);
+\node[anchor=west,font=\small] at (11.1,2.75){$3<5$: right, $k=2$};
+\node[anchor=west,font=\small] at (11.1,1.65){$4\ge 2$: left};
+\node[anchor=west,font=\small] at (11.1,0.55){$1<2$: right, $k=1$};
+\foreach \i in {0,...,7} \node[font=\scriptsize,text=ink!70] at (\i*1.5,-0.6){\i};
+\end{tikzpicture}
+\end{center}
+We end at position 5. Counting by hand: the items sit at positions 0, 2, 2, 4, 5, 5, 5, 7, and the fifth is at 5.
+\end{example}
+
+The walk is correct because of one fact that stays true at each node: the item we look for is the $k$-th item \emph{of the current node}, with the current $k$. Both moves keep it true.
+
+\cppfile{segment-tree-descent/kth.hpp}{Position of the $k$-th item}
+
+A set of numbers with insertion, deletion and ``$k$-th smallest'' is this structure with a counter for each value, after compressing the values if they are large.
+
+\section{The first large element from a given position}
+
+Given $l$ and $x$, find the smallest position $p \ge l$ with $a_p \ge x$. Keep the maximum in each node. A node whose maximum is below $x$ contains no answer. Otherwise it contains at least one element that is large enough, though perhaps only to the left of $l$.
+
+If $l = 0$, the walk is as before: go left if the left child's maximum is at least $x$, else go right. For general $l$ the walk can fail. The left child may have a large maximum that lies before position $l$, and then we must come back and try the right child. The recursive function does this:
+
+\begin{enumerate}
+\item If the node ends at or before $l$, or its maximum is below $x$, report failure.
+\item If the node is a leaf, it is the answer.
+\item Otherwise try the left child. If that fails, try the right child.
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}[nd/.style={draw=ink!60,fill=white,minimum height=0.6cm,font=\small},hit/.style={nd,fill=mint,draw=leaf,thick},bd/.style={nd,fill=warm},no/.style={nd,fill=black!10}]
+\newcommand{\bx}[5]{\node[#5,minimum width=#2cm-0.12cm] at (#1,#3){#4};}
+\bx{5.2}{10.4}{0}{9}{bd}
+\bx{2.6}{5.2}{-0.8}{9}{bd}\bx{7.8}{5.2}{-0.8}{8}{hit}
+\bx{1.3}{2.6}{-1.6}{9}{no}\bx{3.9}{2.6}{-1.6}{5}{no}\bx{6.5}{2.6}{-1.6}{7}{hit}\bx{9.1}{2.6}{-1.6}{8}{nd}
+\foreach \v/\s [count=\i from 0] in {9/nd,4/nd,5/nd,3/nd,2/no,7/hit,8/nd,1/nd} {\bx{\i*1.3+0.65}{1.3}{-2.4}{\v}{\s}\node[font=\scriptsize,text=ink!70] at (\i*1.3+0.65,-3){\i};}
+\draw[accent,very thick,dashed] (2.6,0.5)--(2.6,-0.55) (2.6,-1.05)--(2.6,-3.2);\node[accent,font=\small] at (2.6,0.75){$l=2$};
+\end{tikzpicture}
+\end{center}
+Here $x = 6$. The orange nodes contain positions on both sides of $l$. Their maximum 9 is no guarantee, because it sits before $l$. Grey nodes fail at once. The first green node lies completely to the right of $l$ and has a maximum of at least 6, so from there on the walk cannot fail, and it ends at position 5.
+
+\begin{claim}
+The search visits $O(\log n)$ nodes.
+\end{claim}
+\begin{proof}
+Consider the visited nodes that do not fail at once. They are of two kinds.
+
+\emph{Nodes with positions on both sides of $l$.} The cut before position $l$ is strictly inside at most one node per level, so there is at most one of these per level.
+
+\emph{Nodes completely at or after $l$ with maximum at least $x$.} Such a node contains an answer, so the search inside it succeeds, and once it succeeds nothing else is opened. Inside it, one child per level is opened further: the left one if it has a large element, else the right one. So there is at most one of these per level.
+
+Each of these nodes opens at most two children, so at most $4$ nodes are visited on any level.
+\end{proof}
+
+\cppfile{segment-tree-descent/first_from.hpp}{First element at least $x$, starting from $l$}
+
+The same shape works for any test of the form ``does this node contain an element that\dots'' that can be answered from the node's summary. For the \emph{last} position before $r$, mirror everything and try the right child first.
+
+\section{How far can a range be extended?}
+
+Now the condition is about a whole range. Fix $l$. We are given a test \code{ok} on range values, for example ``the sum is at most 10'' or ``the gcd is greater than 1''. We want the largest $r$ for which the range $[l, r)$ passes.
+
+Searching makes sense only if the test is \emph{monotone}: once $[l, r)$ fails, all longer ranges $[l, r+1), [l, r+2), \dots$ fail too. ``Sum at most 10'' is monotone when no element is negative. The empty range must pass.
+
+Walk with a running value \code{acc}, the combination of everything accepted so far. In the first phase the pieces grow. In the second they shrink.
+
+\begin{enumerate}
+\item \textbf{Going up.} Stand at the leaf of position $l$. While the current node is a left child, its parent starts at the same position and is twice as long, so move to the parent. Now test \code{acc} combined with this node. If it passes, accept the node and move to its right neighbour, which starts where the accepted part ends. Then repeat.
+\item \textbf{Going down.} If the test fails, the end lies inside this node. Go to its left child. If \code{acc} combined with it passes, accept it and move on to the right child. Continue down from there to a leaf. That leaf is the first element that cannot be included.
+\end{enumerate}
+
+\begin{example}
+Let $a = [2, 1, 4, 3, 1, 2, 6, 1]$, $l = 1$, and the test ``sum at most 10''.
+\begin{center}
+\begin{tikzpicture}[nd/.style={draw=ink!50,fill=white,minimum height=0.55cm,font=\small},ok/.style={nd,fill=mint,draw=leaf,thick},bad/.style={nd,fill=warm,draw=accent,thick}]
+\newcommand{\bx}[5]{\node[#5,minimum width=#2cm-0.1cm] at (#1,#3){#4};}
+\bx{4}{8}{3}{20}{nd}\bx{2}{4}{2.25}{10}{nd}\bx{6}{4}{2.25}{10}{bad}
+\bx{1}{2}{1.5}{3}{nd}\bx{3}{2}{1.5}{7}{ok}\bx{5}{2}{1.5}{3}{bad}\bx{7}{2}{1.5}{7}{nd}
+\foreach \v/\s [count=\i from 0] in {2/nd,1/ok,4/nd,3/nd,1/ok,2/bad,6/nd,1/nd} {\bx{\i+0.5}{1}{0.75}{\v}{\s}\node[font=\scriptsize,text=ink!70] at (\i+0.5,0.25){\i};}
+\node[anchor=west,font=\small,align=left] at (8.6,1.7){green: accepted\\orange: tested, too much};
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}
+\item Leaf 1 holds 1 and is a right child, so we cannot go up from it. $0 + 1 = 1$ passes. Move to leaf 2.
+\item Leaf 2 is a left child. Go up to the node for positions 2 and 3, which is a right child. $1 + 7 = 8$ passes. The next node covers 4 and 5.
+\item That is a left child, so go up to the node for positions 4 to 7, with sum 10. $8 + 10 = 18$ fails, so the end is in here.
+\item Go down. Positions 4 and 5: $8 + 3 = 11$ fails. Position 4 alone: $8 + 1 = 9$ passes. Position 5 is a leaf, and it is where we stop.
+\end{enumerate}
+So $r = 5$: the sum of $[1, 5)$ is $1+4+3+1 = 9$, and including position 5 would give 11.
+\end{example}
+
+\cppfile{segment-tree-descent/max_right.hpp}{Longest range from $l$ that passes a test}
+
+The tree positions after $n$ hold the neutral element, so they never make the test fail, and the last line cuts the answer back to $n$. The check \code{(v \& -v) == v} says that $v$ is a power of two. The first node of each level is a power of two, so if $v$ has become one after \code{v++}, we have run past the right end of the array.
+
+Going up, every accepted node is a right child after climbing, so the next node starts at least one level higher after its own climb. Each phase therefore takes $O(\log n)$ steps. The combination is always \code{op(acc, node)}, in array order, so operations like function composition are allowed.
+
+On a lazy tree the walks are the same, except that every node must push its tag before we look at its children.
+
+\section{A node that needs a search: counting prefix maxima}
+
+Imagine a row of buildings with heights $a_0, \dots, a_{n-1}$, seen from the far left. A building is visible if it is strictly higher than all buildings before it. Such an element is called a \emph{prefix maximum}. Heights change one at a time, and after each change we want the number of visible buildings.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.24cm]
+\foreach \v/\c [count=\i from 0] in {2/mint,5/mint,3/black!10,1/black!10,4/black!10,6/mint,2/black!10,9/mint}
+ \draw[fill=\c,draw=ink!60] (\i,0) rectangle node[font=\small]{\v} (\i+0.85,\v);
+\draw[dashed,accent,thick] (3.93,-0.8)--(3.93,9.5);
+\draw[dashed,ink!60] (1.85,5)--(4.95,5);
+\node[font=\small] at (1.9,-1.6){left half};\node[font=\small] at (5.9,-1.6){right half};
+\end{tikzpicture}
+\end{center}
+
+Try to build a node. For a piece, let \code{cnt} be its number of prefix maxima when the piece stands alone, and \code{mx} its largest value. Join a left piece $L$ and a right piece $R$. All prefix maxima of $L$ stay. Those of $R$ stay only if they are higher than \code{mx} of $L$. In the picture the right half alone has three, namely 4, 6 and 9. Behind the left half, whose maximum is 5, the 4 is hidden and two remain.
+
+So we need a function $\operatorname{above}(R, h)$: how many prefix maxima of the piece $R$ are higher than $h$? The number $h$ can be anything, so we cannot store the results. But we can compute one by walking down. Let $R$ have children $R_1$ (left) and $R_2$ (right).
+\begin{itemize}
+\item If the maximum of $R_1$ is at most $h$, all of $R_1$ is hidden and has no effect on $R_2$ beyond what $h$ does. The answer is $\operatorname{above}(R_2, h)$.
+\item Otherwise $R_1$ contains something higher than $h$. For $R_2$, what counts is the maximum of $R_1$, and $h$ is irrelevant because it is lower. So $R_2$ contributes as many as it does when $R$ stands alone. The answer is $\operatorname{above}(R_1, h)$ plus that number.
+\end{itemize}
+
+How many does $R_2$ contribute when $R$ stands alone? It is \code{cnt[$R$] - cnt[$R_1$]}, a difference of two stored numbers. (It is \emph{not} \code{cnt[$R_2$]}, which counts $R_2$ standing alone.) So in both cases there is only one recursive call, and $\operatorname{above}$ costs $O(\log n)$.
+
+\begin{example}
+Heights $[2, 5, 3, 1, 4, 6, 2, 9]$. The left half has \code{cnt} 2 and \code{mx} 5. We need $\operatorname{above}([4,6,2,9],\, 5)$.
+
+Its children are $[4,6]$ and $[2,9]$. Alone, $[4,6,2,9]$ has \code{cnt} 3 and $[4,6]$ has \code{cnt} 2, so the right child contributes $3 - 2 = 1$, which is the 9.
+
+The maximum of $[4,6]$ is $6 > 5$, so this is the second case: $\operatorname{above}([4,6], 5) + 1$. In $[4,6]$ the left leaf 4 is hidden, so go right: the leaf 6 is higher than 5 and gives 1. In total $1 + 1 = 2$, and the whole row has $2 + 2 = 4$ visible buildings: 2, 5, 6 and 9.
+\end{example}
+
+An update recomputes $O(\log n)$ nodes, each with one call of $\operatorname{above}$, so it costs $O(\log^2 n)$. The build costs $O(n)$: a node with $m$ leaves pays $O(\log m)$, there are about $n/2^j$ nodes with $2^j$ leaves, and the sum of $j / 2^j$ over all $j$ stays below 2.
+
+A query for a range $[l, r)$ takes the $O(\log n)$ nodes that form it from left to right, carrying the maximum height $h$ seen so far, and calls $\operatorname{above}$ on each. That is $O(\log^2 n)$ again.
+
+\cppfile{segment-tree-descent/prefix_maxima.hpp}{Counting prefix maxima with changes}
+
+The idea is more general than buildings. A node may store something that is not enough to join two pieces in $O(1)$, as long as joining can be done with a walk down one path. The price is an extra $\log n$ on updates.
+
+\section{A tree that follows a sweep}
+
+Suppose all queries are known in advance and nothing changes. A query is a range $[l, r)$ and asks for a value $f(l, r)$. There are about $n^2/2$ possible ranges, too many to tabulate.
+
+Sort the queries by their right end and move the right end from left to right. At each moment, let the tree hold in position $l$ (some form of) the answers for all left ends $l$ \emph{with the current right end}. When the right end moves by one, the tree has to be updated. If those updates are few point or range operations, the problem is solved.
+
+\begin{idea}[Recipe]
+Fix the right end. Ask what each left end $l$ should store, and how the stored values change when one more element enters on the right.
+\end{idea}
+
+\subsection{Example 1: the closest equal pair}
+
+For each query $[l, r)$ we want the smallest distance $j - i$ between two positions $l \le i < j < r$ with $a_i = a_j$.
+
+Only pairs of \emph{consecutive} equal elements matter, that is, pairs with no third copy between them. If there is a copy at $k$ with $i < k < j$, then $(i, k)$ is also inside the range and closer. So each position $j$ matters for one pair only: the pair with the previous occurrence of its value. There are at most $n - 1$ such pairs.
+
+A pair counts for the query if $i \ge l$ and $j < r$. The sweep takes care of $j < r$, because we add a pair when the right end passes $j$. Store the distance $j - i$ at position $i$. Then $i \ge l$ is a range condition, and the answer is the minimum over $[l, r)$.
+
+For $a = [1, 2, 1, 2, 2]$, the stored array changes like this. A dot means ``no pair yet''.
+\begin{center}\small
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+after element & \multicolumn{5}{c}{stored at position 0, 1, 2, 3, 4} & pair added\\\midrule
+$a_0, a_1$ & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & \\
+$a_2 = 1$ & 2 & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & $(0,2)$\\
+$a_3 = 2$ & 2 & 2 & $\cdot$ & $\cdot$ & $\cdot$ & $(1,3)$\\
+$a_4 = 2$ & 2 & 2 & $\cdot$ & 1 & $\cdot$ & $(3,4)$\\\bottomrule
+\end{tabular}
+\end{center}
+The query $[1, 4)$ is answered after $a_3$: the minimum over positions 1 to 3 is 2. The query $[1, 5)$ is answered one step later and gets 1. With $q$ queries the total is $O((n+q)\log n)$.
+
+\cppfile{segment-tree-descent/closest_equal.hpp}{Closest equal pair in each range}
+
+\subsection{Example 2: counting subarrays of consecutive values}
+
+Let $p$ be a permutation of $0, \dots, n-1$. How many subarrays consist of consecutive integers in some order? In $[1, 0, 2]$ there are five: the three single elements, $[1, 0]$ and the whole array. The subarray $[0, 2]$ is not one, since the 1 is missing.
+
+All values are different. So a subarray from $l$ to $r$, both included, has $r - l + 1$ different values, and its values are consecutive exactly when $\max - \min = r - l$. In every case $\max - \min \ge r - l$, because that many different integers need that much room.
+
+Fix the right end $r$ and store for each left end $l \le r$ the number
+\[ \text{slack}(l) = \max(p_l, \dots, p_r) - \min(p_l, \dots, p_r) + l . \]
+It is always at least $r$, and it equals $r$ exactly for the subarrays we want. For $l = r$ it is $0 + r = r$, so the minimum over $[0, r+1)$ always \emph{is} $r$. We need the minimum and how often it occurs, which the struct \code{AddMinCount} from \chref{lazy-propagation} gives us.
+
+What changes when $r$ moves one to the right? The maximum changes for those $l$ whose old maximum was below the new element $p_r$. We keep a stack of positions with falling values: the positions of the suffix maxima, as in \chref{monotonic-stack-queue}. Each stack entry $i$ is the position of the maximum for a whole block of left ends, from just after the previous entry up to $i$. When $p_r$ pops the entry $i$, the maximum for that block rises from $p_i$ to $p_r$. That is one range add of $p_r - p_i$. The minimum is handled by a second stack in the same way.
+
+Each position is pushed once and popped at most once per stack, so there are at most $2n$ range adds in total, and the algorithm is $O(n \log n)$.
+
+\begin{example}
+Let $p = [1, 0, 2]$ and look at $r = 2$.
+\begin{center}\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$l$ & subarray & max & min & slack & equals $r = 2$?\\\midrule
+0 & $[1,0,2]$ & 2 & 0 & $2 - 0 + 0 = 2$ & yes\\
+1 & $[0,2]$ & 2 & 0 & $2 - 0 + 1 = 3$ & no\\
+2 & $[2]$ & 2 & 2 & $2 - 2 + 2 = 2$ & yes\\\bottomrule
+\end{tabular}
+\end{center}
+So two subarrays end at position 2. One ends at position 0 and two end at position 1, which makes 5 in total.
+\end{example}
+
+\cppfile{segment-tree-descent/consecutive_blocks.hpp}{Counting subarrays of consecutive values}
+
+Left ends beyond $r$ hold $l$, which is larger than $r$, and the query does not include them anyway.
+
+Sweeps can also ask about the past, such as ``the largest value position $l$ had at any time''. That needs stronger tags and is treated in \chref{offline-range-advanced}. If the queries must be answered online, one can keep every version of the tree (\chref{persistent-segment-tree}).
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A test that is not monotone.} With negative elements, the sum can go above the limit and come back. \code{maxRight} then returns a position without any useful meaning.
+\item \textbf{Ignoring \code{acc} on the way down.} The test must be applied to everything from $l$ on, not to the child alone.
+\item \textbf{Descending in a tree that was not rounded to a power of two.} In that case node 1 may not represent the array in order.
+\item \textbf{Off by one with $k$.} Decide whether items are numbered from 0 or 1. Here $k$ starts at 1.
+\item \textbf{Strict or not.} For prefix maxima, equal heights are not visible here. If they should be, all three comparisons with $h$ must change together.
+\item \textbf{Queries at the wrong moment of a sweep.} A query $[l, r)$ is answered after element $r - 1$ was added and before element $r$ is.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Hotel Queries}{https://cses.fi/problemset/task/1143}{Easy}
+\prob{CSES}{List Removals}{https://cses.fi/problemset/task/1749}{Easy}
+\prob{oj.uz}{Deda}{https://oj.uz/problem/view/COCI17_deda}{Medium}
+\prob{Codeforces}{Bash and a Tough Math Puzzle}{https://codeforces.com/problemset/problem/914/D}{1900}
+\prob{Codeforces}{Restore Permutation}{https://codeforces.com/problemset/problem/1208/D}{1900}
+\prob{Codeforces}{Serge and Dining Room}{https://codeforces.com/problemset/problem/1179/C}{2200}
+\prob{Codeforces}{Fixed Point Removal}{https://codeforces.com/problemset/problem/1404/C}{2300}
+\prob{Codeforces}{One Occurrence}{https://codeforces.com/problemset/problem/1000/F}{2400}
+\prob{oj.uz}{Jousting tournament}{https://oj.uz/problem/view/IOI12_tournament}{Hard}
+\prob{Codeforces}{Greedy Shopping}{https://codeforces.com/problemset/problem/1439/C}{2600}
+\prob{Codeforces}{Interesting Sections}{https://codeforces.com/problemset/problem/1609/F}{2800}
+\prob{Codeforces}{Organizing a Race}{https://codeforces.com/problemset/problem/671/E}{3300}
+\end{problems}

@@ -1,0 +1,211 @@
+\chapter{Square Root Decomposition}\label{ch:sqrt-decomposition}
+\chapterinfo{2}{\chref{complexity}, \chref{prefix-sums}, \chref{lazy-propagation}}{typically $O(\sqrt n)$ or $O(\sqrt n\,\log n)$ per operation}
+
+Often there are two simple ways to do something. One makes updates cheap and queries expensive, and the other does the opposite. Square root decomposition mixes them. It cuts the data (or the list of operations, or the vertices of a graph) into parts, uses one method inside a part and the other between parts, and picks the size of a part so that both costs are equal. The result is slower than a good segment tree, but it is easier to invent and it handles questions for which no segment tree node works.
+
+\section{Blocks}
+
+We have an array $a$ of $n$ numbers at positions $0, \dots, n-1$. There are two operations on a range $[l, r)$, which means positions $l, \dots, r-1$: add $x$ to every element, and report the sum. We already know trees that do this in $O(\log n)$, which makes it a good first example.
+
+Doing it directly costs up to $n$ steps for each operation. The waste is that a long range is handled one element at a time although most of it is treated in exactly the same way. So choose a block size $B$ and cut the array into blocks: block $b$ holds the positions $bB, bB+1, \dots, bB+B-1$. Position $i$ is in block $\lfloor i/B \rfloor$, which is \code{i / B} in C++. If $n$ is not a multiple of $B$, the last block is shorter.
+
+A range consists of some whole blocks in the middle and at most two partly covered blocks at the ends.
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum size=0.72cm,font=\small,inner sep=0pt}]
+\foreach \v/\f [count=\i from 0] in {3/white,1/white,4/warm,1/warm,5/mint,9/mint,2/mint,6/mint,5/mint,3/mint,5/mint,8/mint,9/warm,7/white,9/white,3/white}
+ {\node[c,fill=\f] at (\i*0.78,0){\v};\node[font=\scriptsize,text=ink!70] at (\i*0.78,-0.58){\i};}
+\foreach \b in {0,...,3} \draw[ink,very thick] (\b*3.12-0.39,-0.36) rectangle (\b*3.12+2.73,0.36);
+\foreach \b/\s in {0/9,1/22,2/21,3/28} \node[font=\small] at (\b*3.12+1.17,0.7){block \b, sum \s};
+\draw[decorate,decoration={brace,mirror,amplitude=5pt},accent,thick] (1.2,-0.85)--(9.72,-0.85) node[midway,below=6pt,font=\small]{range $[2, 13)$};
+\end{tikzpicture}
+\end{center}
+
+For each block $b$ we store two numbers:
+\begin{itemize}
+\item \code{add[b]}, an amount that every element of the block should be increased by but that has not been written into the elements. The true value of position $i$ is \code{a[i] + add[i / B]}.
+\item \code{sum[b]}, the true sum of the block, with everything included.
+\end{itemize}
+
+For a whole block, an update changes only these two numbers, and a query reads only \code{sum[b]}. In a partly covered block we go through the elements.
+
+\begin{example}
+Take the 16 numbers of the picture with $B = 4$. The sums of the blocks are 9, 22, 21, 28, and all \code{add} are 0.
+
+\textbf{Add 2 to $[2, 13)$.} Positions 2 and 3 are single elements: they become 6 and 3, and \code{sum[0]} becomes $9 + 2 \cdot 2 = 13$. Blocks 1 and 2 are whole: \code{add[1]} and \code{add[2]} become 2, and the sums become $22 + 4 \cdot 2 = 30$ and $21 + 8 = 29$. Position 12 is a single element: it becomes 11, and \code{sum[3]} becomes 30.
+
+\textbf{Sum of $[3, 9)$.} Position 3 gives $3 + 0 = 3$. Block 1 gives 30. Position 8 gives $5 + \code{add[2]} = 7$. The total is 40. Check with the original array: $1 + 5 + 9 + 2 + 6 + 5 = 28$, and six elements were increased by 2, so $28 + 12 = 40$.
+\end{example}
+
+\textbf{Correctness.} Both statements above, about \code{add} and \code{sum}, hold at the start. A whole-block update keeps them true, since all $B$ true values rise by $x$ and the sum by $xB$. A single-element update raises one true value and the sum by $x$. A query adds up true values and true sums over pieces that do not overlap and together form the range.
+
+\textbf{Cost.} There are at most $n/B$ whole blocks. A partly covered block has at most $B - 1$ elements of the range, and there are at most two such blocks. So an operation takes at most $n/B + 2B$ steps. For large $B$ the second part grows, for small $B$ the first. With $B$ near $\sqrt n$ both are of order $\sqrt n$, and the operation costs $O(\sqrt n)$.
+
+\cppfile{sqrt-decomposition/block_sum.hpp}{Range add and range sum with blocks}
+
+A short last block is never treated as whole in this code, because \code{l + B} is larger than $n$. Its elements are handled one at a time. This avoids adding $xB$ for a block that does not have $B$ elements.
+
+\section{Blocks that a tree cannot replace}
+
+Now change the query: how many elements in $[l, r)$ are smaller than $x$? Range additions stay.
+
+A segment tree node would need its elements in sorted order. Adding the same number to a whole node is no problem. But if half of a node changes, its sorted order changes, and it must be merged again. An update that touches one end of the range goes through the root, so it would cost $O(n)$ at the root alone.
+
+With blocks there is no root. An update changes the inner order of at most two blocks. Keep for each block a sorted copy of its elements, without \code{add[b]}.
+\begin{itemize}
+\item \textbf{Update.} A whole block gets \code{add[b] += x}. All its elements move together, so the sorted copy stays sorted. In a partly covered block, change the elements and sort the block again.
+\item \textbf{Query.} In a whole block, an element $v$ of the copy has true value $v + \code{add[b]}$. It is smaller than $x$ exactly if $v < x - \code{add[b]}$, so one binary search counts them. In a partly covered block, check the elements one at a time.
+\end{itemize}
+
+\begin{example}
+A block holds $[4, 9, 1, 6]$, its sorted copy is $[1, 4, 6, 9]$, and \code{add} is 3. How many are smaller than 8? We search the copy for values below $8 - 3 = 5$ and find 2 of them. The true values are $7, 12, 4, 9$, and indeed 7 and 4 are smaller than 8.
+\end{example}
+
+\cppfile{sqrt-decomposition/block_count.hpp}{Counting small elements in a range, with range additions}
+
+An update costs $O(B \log B + n/B)$ and a query costs $O(B + (n/B) \log B)$. With $B$ near $\sqrt n$ both are $O(\sqrt n \log n)$. The next section shows how to choose more carefully.
+
+\section{Choosing the block size}
+
+Suppose an operation costs $\alpha B + \beta \cdot n/B$, where $\alpha$ is the price for each element of a block and $\beta$ the price for each block. Let $s = \alpha B$ and $t = \beta n / B$. Their product $st = \alpha\beta n$ does not depend on $B$. For two positive numbers with a fixed product, the sum is smallest when they are equal, because $(s+t)^2 = (s-t)^2 + 4st$. Therefore the best choice satisfies
+\[ \alpha B = \beta\,\frac nB, \qquad\text{that is}\qquad B = \sqrt{\frac{\beta n}{\alpha}}, \qquad\text{with cost } 2\sqrt{\alpha\beta n}. \]
+
+\begin{idea}
+Write down both costs with $B$ in them, set them equal, and solve for $B$. If one side carries a factor $\log n$, the block size moves so that the cheaper side does more of the work.
+\end{idea}
+
+As an example, improve the counting structure. The block does not have to be sorted from nothing. In its sorted order, separate the elements that are changed from those that are not. Both groups are still sorted, since all changed elements move by the same $x$. Merging the two groups takes $O(B)$. Now updates cost $O(B + n/B)$ and queries $O(B + (n/B)\log n)$. For the query, $\alpha = 1$ and $\beta = \log n$, so $B = \sqrt{n \log n}$, and both operations cost $O(\sqrt{n \log n})$ instead of $O(\sqrt n \log n)$. For $n = 200\,000$ we have $\log_2 n \approx 17.6$. The block size becomes about 1900 instead of 450. The two bounds are $\sqrt{n \log_2 n} \approx 1900$ and $\sqrt n \log_2 n \approx 7900$.
+
+If updates and queries are not equally frequent, minimise the total. With $u$ updates of cost $B$ and $q$ queries of cost $n/B$, the equation is $uB = qn/B$, so $B = \sqrt{qn/u}$. With many more queries than updates, large blocks are better.
+
+These formulas ignore constant factors. Going through 1000 neighbouring array elements is much faster than 1000 binary searches or 1000 jumps in memory. So make $B$ a parameter, and try a few values on a large test. A block size that is a power of two and known at compile time also turns the division \code{i / B} into a shift.
+
+\section{Cutting time instead of space}
+
+Blocks can also be made of \emph{operations}. This helps when a slow method can rebuild everything after any number of updates, and one update is easy to take into account for one query.
+
+Here is a grid with $h$ rows and $w$ columns, so $S = hw$ cells. At the start it is dark. Two operations come in any order: put a lamp in a cell, or ask for the number of steps from a cell to the nearest lamp, where one step goes up, down, left or right. From $(r, c)$ to $(r', c')$ takes $|r - r'| + |c - c'|$ steps.
+
+There are two direct ways.
+\begin{itemize}
+\item \textbf{Lazy.} Keep a list of lamps, and let a query try them all. With $q$ operations, this can cost $q^2/4$ in total.
+\item \textbf{Eager.} Store for each cell its distance to the nearest lamp, and run a breadth-first search (BFS, \chref{graph-traversal}) after each new lamp. A query is one lookup, but a lamp costs $O(S)$.
+\end{itemize}
+
+Mix them. Keep the distances correct for all \emph{old} lamps, and keep a waiting list for at most $K$ \emph{new} lamps. A query takes the stored distance and also tries the waiting lamps. When the list has $K$ lamps, one BFS brings the distances up to date and the list is emptied.
+
+\begin{center}
+\begin{tikzpicture}[b/.style={draw=ink!50,minimum height=0.6cm,minimum width=0.48cm,inner sep=0pt,font=\small}]
+\node[b,fill=warm] at (0.00,0){L};
+\node[b,fill=mint] at (0.55,0){?};
+\node[b,fill=warm] at (1.10,0){L};
+\node[b,fill=warm] at (1.65,0){L};
+\draw[accent,very thick] (2.45,-0.45)--(2.45,0.45);\node[accent,font=\small] at (2.45,0.7){BFS};
+\node[b,fill=mint] at (3.20,0){?};
+\node[b,fill=mint] at (3.75,0){?};
+\node[b,fill=warm] at (4.30,0){L};
+\node[b,fill=warm] at (4.85,0){L};
+\node[b,fill=mint] at (5.40,0){?};
+\node[b,fill=warm] at (5.95,0){L};
+\draw[accent,very thick] (6.75,-0.45)--(6.75,0.45);\node[accent,font=\small] at (6.75,0.7){BFS};
+\node[b,fill=warm] at (7.50,0){L};
+\node[b,fill=mint] at (8.05,0){?};
+\node[b,fill=warm] at (8.60,0){L};
+\node[b,fill=mint] at (9.15,0){?};
+\node[b,fill=mint] at (9.70,0){?};
+\end{tikzpicture}
+
+{\small Operations over time with $K = 3$: L is a new lamp, ? is a query. A query looks at no more than two waiting lamps.}
+\end{center}
+
+\textbf{Cost.} Let there be $q$ operations. At most $q/K$ searches happen, each $O(S)$, and each query looks at fewer than $K$ lamps. In total this is $O(qS/K + qK)$. The two parts are equal for $K = \sqrt S$, which gives $O(q\sqrt S)$. For $S = q = 10^5$ that is about $6 \cdot 10^7$ steps, compared with billions for either direct way.
+
+\textbf{The search.} The BFS does not have to start from all lamps. Start from the new ones only and enter a cell only if its stored distance gets smaller. Is it safe to stop at a cell that does not improve? Suppose the best way from a new lamp to a cell $v$ goes through a cell $u$ that did not improve. So $u$ has an old lamp that is at least as close as the new one. The steps from $u$ to $v$ are the same for both lamps, so that old lamp is at least as close to $v$ too. Hence $v$ needs no improvement either, and nothing is missed. Since all new lamps enter the queue with distance 0, cells leave it in order of distance, and each cell is improved at most once.
+
+\begin{example}
+A grid has 3 rows and 5 columns, with an old lamp at $(0,0)$. A new lamp is placed at $(1,4)$.
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum size=0.6cm,inner sep=0pt,font=\small}]
+\foreach \r/\row in {0/{0,1,2,3,4},1/{1,2,3,4,5},2/{2,3,4,5,6}} \foreach \v [count=\k from 0] in \row \node[c,fill=white] at (\k*0.6,-\r*0.6){\v};
+\foreach \r/\row in {0/{0/white,1/white,2/white,2/mint,1/mint},1/{1/white,2/white,2/mint,1/mint,0/mint},2/{2/white,3/white,3/mint,2/mint,1/mint}} \foreach \v/\f [count=\k from 0] in \row \node[c,fill=\f] at (6+\k*0.6,-\r*0.6){\v};
+\draw[-{Stealth},thick,ink] (3.1,-0.6)--(5.2,-0.6);
+\node[font=\small] at (1.2,-1.85){before};\node[font=\small] at (7.2,-1.85){after};
+\end{tikzpicture}
+\end{center}
+Eight cells improve. The search tries $(1,1)$ from its neighbour $(1,2)$ with distance 3, sees that 2 is already stored, and goes no further there. While the new lamp was still on the waiting list, a query at $(2,3)$ took the minimum of the stored 5 and $|2-1| + |3-4| = 2$.
+\end{example}
+
+\cppfile{sqrt-decomposition/nearest_lamp.hpp}{Nearest lamp, with the new lamps in batches}
+
+The same plan has an offline version. Read all operations first and process them in groups of $K$. Only a few elements are touched by the updates of one group. Prepare a structure for everything that stays unchanged during the group, which may take linear time, and treat the at most $K$ touched elements separately in each query.
+
+\section{Heavy and light}
+
+The third kind of cut is by size. We have a graph with $n$ vertices and $m$ edges that never change. Each vertex $v$ has a number $\text{val}(v)$. Operations: add $x$ to one vertex, or ask for the sum of the numbers of all neighbours of a vertex.
+
+Let the \emph{degree} of a vertex be its number of neighbours. The lazy way goes through all neighbours at each query. That is fast except at vertices with a large degree, and one vertex may have degree $n - 1$. The eager way stores the sum for every vertex and tells all neighbours about each change. That has the same problem with changes at large vertices.
+
+But there cannot be many large vertices. Every edge adds 1 to the degree of both its ends, so all degrees together sum to $2m$. Fix a threshold $T$ and call a vertex \emph{heavy} if its degree is larger than $T$, and \emph{light} otherwise. If there are $H$ heavy vertices, then $H \cdot T < 2m$ (for $H \ge 1$), so $H < 2m/T$.
+
+\begin{idea}
+A light vertex can afford to look at all its neighbours. The heavy ones cannot, but there are so few of them that every change can be reported to all heavy neighbours.
+\end{idea}
+
+\begin{itemize}
+\item Each vertex $v$ has a list of its heavy neighbours. When $\text{val}(v)$ changes by $x$, add $x$ to the stored sum of each of them. This takes at most $H < 2m/T$ steps.
+\item A query at a heavy vertex returns its stored sum. A query at a light vertex goes through at most $T$ neighbours.
+\end{itemize}
+Setting $T = 2m/T$ gives $T = \sqrt{2m}$, and every operation costs $O(\sqrt m)$.
+
+\begin{example}
+This graph has $m = 7$ edges, so $T = \lfloor\sqrt{14}\rfloor = 3$. Vertex 0 has degree 5 and is heavy. All others are light. The small numbers are the values.
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink!60,fill=mint,minimum size=0.7cm,inner sep=0pt,font=\small},h/.style={v,fill=warm,draw=accent,thick,minimum size=0.95cm}]
+\node[h] (0) at (0,0){0};
+\foreach \i/\a/\d/\l in {1/160/2.5/1,2/200/2.5/2,3/20/2.5/3,4/-20/2.5/4,5/90/1.3/5} {\node[v] (\i) at (\a:\d){\i};\draw[ink!60] (0)--(\i);\node[font=\scriptsize,accent] at (\a:\d+0.75){val \l};}
+\draw[ink!60] (1)--(2)(3)--(4);
+\node[font=\scriptsize,accent] at (0,-0.75){val 10, stored sum 15};
+\end{tikzpicture}
+\end{center}
+The stored sum of vertex 0 is $1+2+3+4+5 = 15$. Add 7 to vertex 3: its value becomes 10, and its only heavy neighbour, vertex 0, gets the stored sum 22. A query at vertex 0 returns 22 at once. A query at vertex 3 goes through its neighbours 0 and 4 and returns $10 + 4 = 14$.
+\end{example}
+
+\cppfile{sqrt-decomposition/neighbour_sum.hpp}{Sum over the neighbours of a vertex}
+
+Two counting facts of this type are worth knowing. Let some positive integers have sum $N$.
+\begin{itemize}
+\item Fewer than $N/T$ of them are larger than $T$. This is what we just used. The integers can be degrees, sizes of sets, lengths of strings, or how often each value occurs in an array.
+\item If the integers take $k$ \emph{different} values, then $N \ge 1 + 2 + \dots + k = k(k+1)/2$, so $k < \sqrt{2N}$. Any table that depends only on the size of a set then needs only $O(\sqrt N)$ versions.
+\end{itemize}
+
+A split by a \emph{parameter} works in the same way. If large values of the parameter make a direct solution fast, and small values allow a table for each value, treat the two cases with different algorithms and place the border where the costs meet.
+
+\section{When to use it}
+
+If two halves of a range can be combined quickly, a segment tree is faster and hardly longer. Square root methods are useful when combining is expensive, when rebuilding everything at once is easy but single updates are hard, or when the total size of many objects is bounded. For limits around $10^5$ with several seconds, $10^5 \cdot \sqrt{10^5} \approx 3 \cdot 10^7$ simple steps are comfortable, and even an additional factor of 10 may pass. With limits of $10^6$, one usually needs something else.
+
+If all queries on an array are known in advance, blocks can also be used to put the \emph{queries} in a good order. That is Mo's algorithm (\chref{mos-algorithm}).
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Forgetting \code{add[b]} for single elements.} The true value is always \code{a[i] + add[i / B]}, also in partly covered blocks.
+\item \textbf{A range inside one block.} Code that handles ``left part, middle, right part'' separately counts elements twice if $l$ and $r$ are in the same block. The loops above go from block to block and have no special case.
+\item \textbf{Block size 0.} \code{(int)sqrt(n)} is 0 for $n = 0$. Take the maximum with 1.
+\item \textbf{Threshold per test.} With several test cases, compute $B$ or $T$ from the current input, not from the largest limit. Otherwise many small tests may each pay for the large one.
+\item \textbf{Queries on waiting updates.} After a rebuild, empty the waiting list. If the updates are additions, not minimums, a forgotten entry is counted twice.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Array Queries}{https://codeforces.com/problemset/problem/797/E}{2000}
+\prob{AtCoder}{Hop Sugoroku}{https://atcoder.jp/contests/abc335/tasks/abc335_f}{Medium}
+\prob{Codeforces}{Tree Master}{https://codeforces.com/problemset/problem/1806/E}{2200}
+\prob{oj.uz}{Bitaro's Party}{https://oj.uz/problem/view/JOI18_bitaro}{Medium}
+\prob{oj.uz}{Jakarta Skyscrapers}{https://oj.uz/problem/view/APIO15_skyscraper}{Medium}
+\prob{Codeforces}{Similar Sets}{https://codeforces.com/problemset/problem/1468/M}{2300}
+\prob{Codeforces}{Permutation and Queries}{https://codeforces.com/problemset/problem/1619/H}{2400}
+\prob{Codeforces}{Subset Sums}{https://codeforces.com/problemset/problem/348/C}{2500}
+\prob{Codeforces}{Serega and Fun}{https://codeforces.com/problemset/problem/455/D}{2700}
+\prob{oj.uz}{Bridges}{https://oj.uz/problem/view/APIO19_bridges}{Hard}
+\prob{oj.uz}{Dancing Elephants}{https://oj.uz/problem/view/IOI11_elephants}{Hard}
+\end{problems}

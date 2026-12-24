@@ -1,0 +1,182 @@
+\chapter{Lazy Propagation}\label{ch:lazy-propagation}
+\chapterinfo{3}{\chref{segment-tree}}{$O(\log n)$ per range update and per range query, $O(n)$ to build}
+
+A segment tree changes one element in $O(\log n)$. Now we want to change a whole range at once: add 5 to every element of $[l, r)$, or set them all to 0. Here $a$ is an array of $n$ elements numbered from 0, and $[l, r)$ means positions $l, \dots, r-1$.
+
+Changing the elements one at a time costs $O(\log n)$ for each, so a single update of the whole array costs $O(n \log n)$. That is worse than using no tree at all. Even visiting each leaf once is too slow, because $10^5$ updates on $10^5$ elements would make $10^{10}$ visits.
+
+\section{Leaving a note}
+
+A \emph{query} for a long range is fast because it stops at nodes that lie completely inside the range. Updates should stop at the same nodes. If a node covers 4 elements and all of them grow by 5, its sum grows by $4 \cdot 5 = 20$. We can work that out without looking below the node.
+
+The nodes below it are now wrong. We leave a note at the node: ``everything below here still has to grow by 5''. The note is called a \emph{tag}. If nobody ever looks below, we never pay for it. If a later operation does go below, it first delivers the note to the two children, each of which updates its own sum and keeps the note for \emph{its} children.
+
+\begin{idea}
+An update changes the values of the $O(\log n)$ nodes that make up its range and leaves a tag at each. A tag moves down one level only when an operation is about to walk through that node.
+\end{idea}
+
+\begin{example}
+Four elements $[1, 2, 3, 4]$, range add, range sum. Each node shows its sum, and its tag in orange if the tag is not 0. (Tags at leaves are omitted, since leaves have no children.)
+
+\begin{center}
+\begin{tikzpicture}[nd/.style={draw=ink!60,fill=white,minimum width=0.85cm,minimum height=0.55cm,font=\small},t/.style={font=\scriptsize\bfseries,text=accent,inner sep=1pt}]
+\newcommand{\tree}[9]{\begin{scope}[xshift=#1cm]
+\node[nd] (r) at (1.5,2.2){#2};\node[nd] (a) at (0.5,1.1){#3};\node[nd] (b) at (2.5,1.1){#4};
+\node[nd,minimum width=0.7cm] (c) at (0.08,0){#5};\node[nd,minimum width=0.7cm] (d) at (0.95,0){#6};
+\node[nd,minimum width=0.7cm] (e) at (2.05,0){#7};\node[nd,minimum width=0.7cm] (f) at (2.92,0){#8};
+\draw[ink!60] (r)--(a)(r)--(b)(a)--(c)(a)--(d)(b)--(e)(b)--(f);\node[font=\small,align=center] at (1.5,-0.9){#9};\end{scope}}
+\tree{0}{10}{3}{7}{1}{2}{3}{4}{start}
+\tree{3.85}{16}{9}{7}{1}{2}{3}{4}{add 3 to $[0,2)$}
+\node[t] at (3.85+0.5,1.55){$+3$};
+\tree{7.7}{16}{9}{7}{4}{5}{3}{4}{going through the\\left node: push}
+\tree{11.55}{22}{11}{11}{4}{7}{3}{4}{add 2 to $[1,4)$}
+\node[t] at (11.55+2.5,1.55){$+2$};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Add 3 to $[0,2)$.} The left node lies inside the range. Its sum becomes $3 + 2 \cdot 3 = 9$ and it gets the tag $+3$. Its leaves still show 1 and 2, which are out of date. The root becomes $9 + 7 = 16$.
+
+\textbf{Add 2 to $[1,4)$.} The left node is only partly inside, so we must go through it. First its tag is delivered: the leaves become 4 and 5. Then the second leaf gets $+2$ and becomes 7, and the left node becomes $4 + 7 = 11$. The right node is completely inside: its sum becomes $7 + 2 \cdot 2 = 11$, with tag $+2$. The root is $11 + 11 = 22$.
+
+The true array is $[4, 7, 5, 6]$, whose sum is 22. The two leaves on the right still show 3 and 4, but the tag above them knows that.
+\end{example}
+
+\subsection{What exactly is stored}
+
+There are two possible conventions, and mixing them is the most common bug. In this book:
+\begin{itemize}
+\item \code{s[v]} \textbf{already includes} the tag of $v$ itself;
+\item \code{tag[v]} is what the \emph{children} of $v$ have not been told yet.
+\end{itemize}
+So the true sum of a node is \code{s[v]} changed by the tags of all nodes strictly above it. When we stand at a node having pushed the tags of all its ancestors on the way down, there are none left, and \code{s[v]} is the true value.
+
+\cppfile{lazy-propagation/range_add_sum.hpp}{Range add, range sum}
+
+Two lines deserve attention. \code{push} happens \emph{before} going to the children, both in updates and in queries. And after an update returns from the children, \code{s[v]} is recomputed from them. At that point \code{tag[v]} is 0, so the sum of the children is the right value.
+
+The set of nodes visited is the same as for a query in an ordinary segment tree, at most 4 per level, and each push costs $O(1)$. So everything is $O(\log n)$.
+
+\section{Two kinds of updates}
+
+Now let there be two updates: ``add $x$ to a range'' and ``set a range to $x$''. We still want sums. What should a tag look like?
+
+A first idea is to keep two tags per node, one for add and one for assign. But the order in which they arrived matters. Adding 3 and then assigning 5 gives 5. Assigning 5 and then adding 3 gives 8. With two separate tags one has to invent rules for which goes first.
+
+It is simpler to look at what each update does to a single element. Adding $x$ is the function $y \mapsto y + x$. Assigning $x$ is the function $y \mapsto x$, which ignores its input. Both have the form
+\[ y \;\mapsto\; k\,y + b, \]
+with $k = 1, b = x$ for adding and $k = 0, b = x$ for assigning. A tag is a pair $(k, b)$: one function that is still to be applied to every element below.
+
+Suppose a node has the tag $(k, b)$ waiting and a new update $(k', b')$ arrives. An element $y$ below must first go through the old function, then through the new one:
+\[ y \;\mapsto\; k'(k\,y + b) + b' = (k'k)\,y + (k'b + b'). \]
+The result has the same form, so the two notes merge into one: $(k'k,\ k'b + b')$.
+
+What happens to the sum of a node that covers $m$ elements $y_1, \dots, y_m$? The new sum is
+\[ (k y_1 + b) + \dots + (k y_m + b) = k\,(y_1 + \dots + y_m) + b\,m. \]
+So we need the number of elements $m$, and we store it in the node.
+
+\begin{example}[Three updates on the same node]
+A node covers 3 elements with sum 10. The updates are ``add 4'', ``assign 2'', ``add 3''.
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+update & new function $(k', b')$ & sum & waiting tag $(k'k,\ k'b+b')$\\\midrule
+start & & 10 & $(1, 0)$\\
+add 4 & $(1, 4)$ & $1\cdot 10 + 4 \cdot 3 = 22$ & $(1,\ 1\cdot 0+4) = (1, 4)$\\
+assign 2 & $(0, 2)$ & $0\cdot 22 + 2 \cdot 3 = 6$ & $(0\cdot 1,\ 0\cdot 4+2) = (0, 2)$\\
+add 3 & $(1, 3)$ & $1\cdot 6 + 3 \cdot 3 = 15$ & $(1\cdot 0,\ 1\cdot 2+3) = (0, 5)$\\\bottomrule
+\end{tabular}
+\end{center}
+The final tag says ``every element below becomes 5''. That is right, and $3 \cdot 5 = 15$. If we merge the last two in the wrong order, we get $(0 \cdot 1,\ 0 \cdot 3 + 2) = (0, 2)$, and the ``add 3'' is lost.
+\end{example}
+
+\section{The general recipe}
+
+Everything above can be described by two kinds of objects. \textbf{Values} (type $S$) are the summaries stored in nodes, with an operation $\circ$ that joins two neighbouring pieces, exactly as in \chref{segment-tree}. \textbf{Tags} (type $F$) are functions that change elements. We write $f(s)$ for the summary of a piece after $f$ has been applied to each of its elements, where $s$ was the summary before. For this to work, four things must hold.
+
+\begin{enumerate}
+\item \textbf{A tag can act on a summary.} From $f$ and $s$ alone we can compute $f(s)$ quickly, without the elements.
+\item \textbf{Acting fits with joining.} $f(s_1 \circ s_2) = f(s_1) \circ f(s_2)$. Applying $f$ to a joined piece gives the same as applying it to both halves and then joining.
+\item \textbf{Tags can be merged.} For an older $f$ and a newer $g$ there is a tag $g \cdot f$ meaning ``first $f$, then $g$'', so $(g \cdot f)(s) = g(f(s))$. It must be as small as the tags we started with.
+\item \textbf{There is a tag that does nothing}, called the identity.
+\end{enumerate}
+
+Point 2 holds automatically when $s$ is an honest summary of a list of elements and $f(s)$ is computed correctly. It is still the point to check when you invent something new, because it is where wrong formulas show up. The function ``add 1 to every element'' with the summary ``gcd of the elements'' already fails at point 1: from the gcd alone we cannot tell the gcd after adding 1. The lists $[2, 4]$ and $[2, 2]$ both have gcd 2, but after adding 1 they are $[3, 5]$ with gcd 1 and $[3, 3]$ with gcd 3.
+
+\cppfile{lazy-propagation/lazy_segtree.hpp}{Lazy segment tree for any values and tags}
+
+\cppfile{lazy-propagation/affine_sum.hpp}{Values and tags for add, assign and sum}
+
+To use the pair, write \code{LazySegTree<AffineSum>} with leaves \code{\{a[i], 1\}} and call \code{update(l, r, AffineSum::add(5))} or \code{update(l, r, AffineSum::assign(0))}. The results stay in \code{long long} as long as the true values do, because $k$ is always 0 or 1 here. If you also allow multiplication, the numbers explode, and problems then ask for results modulo a prime. In that case reduce inside \code{apply} and \code{compose}.
+
+\subsection{Why the template is correct}
+
+\begin{claim}
+Call $\operatorname{true}(v)$ the correct summary of node $v$ after all updates so far. At any moment between operations,
+\[ \operatorname{true}(v) = f_1(f_2(\dots f_d(\code{s[}v\code{]}))), \]
+where $f_d$ is the tag of the parent of $v$, $f_{d-1}$ that of its grandparent, and so on up to $f_1$, the tag of the root.
+\end{claim}
+\begin{proof}
+At the start all tags are the identity and every \code{s[v]} is correct. We check that each action keeps the statement.
+
+\emph{Push at $v$}, when all tags above $v$ are already the identity. Before the push, the true value of a child $c$ is $\code{tag[}v\code{]}(\code{s[}c\code{]})$. Push replaces \code{s[c]} by this value and \code{tag[v]} by the identity, so the statement holds for $c$. For a node $w$ below $c$, the tags above it included \code{tag[c]} and then \code{tag[v]} outside it. Now \code{tag[c]} is replaced by the merged tag ``first \code{tag[c]}, then \code{tag[v]}'', and point 3 says the result is the same. This is also why older tags are always deeper: \code{tag[c]} has to act before \code{tag[v]}.
+
+\emph{Hitting $v$ with a new $f$}, when all tags above $v$ are the identity. The true value of $v$ becomes $f(\code{s[}v\code{]})$, which is what \code{hit} stores. For nodes below, $f$ must act after everything already waiting. Since the tags above $v$ are the identity, ``after \code{tag[v]}'' is the outermost place, and that is what \code{compose(f, tag[v])} does.
+
+\emph{Recomputing $v$ from its children} happens when \code{tag[v]} and the tags above are the identity. Then both children hold their true values, and joining them gives the true value of $v$. The push before going down guarantees that no old tag is left at $v$. Nodes outside the path are not changed, and the tags above them were only moved down by push.
+\end{proof}
+
+The order in which tags are applied is therefore decided by their position: deeper is older. Without the push on the way down, an old tag could sit above a newer one and be applied after it. For additions this makes no difference, because addition does not care about order. For assignments it does.
+
+\section{More useful pairs}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Update & Value in the node & Action and merging\\\midrule
+add $x$ & maximum & maximum $+\,x$; tags add up\\
+assign $x$ & anything you can build & value becomes that of $m$ copies of $x$; the newer tag wins, and ``no tag'' needs its own mark\\
+flip bits (0 to 1 and back) & number of zeros and ones & swap the two; two flips cancel\\
+add an arithmetic progression & sum & tag $(p, q)$ adds $p + q\,i$ to the $i$-th element of the node; tags add up, but the right child gets a shifted $p$\\
+replace $y$ by $\min(y, x)$ & maximum & $\min(\text{maximum}, x)$; keep the smaller $x$\\
+replace $y$ by $\min(y, x)$ & sum & does not work, see below\\\bottomrule
+\end{tabularx}
+\end{center}
+
+In the progression row the tag means something different for the two children, because positions inside the node are counted from its left end. The elements of the right child start $m'$ places later, where $m'$ is the length of the left child, so it receives $(p + q\,m',\ q)$. The template above gives the same tag to both children. One way out is to store the leftmost \emph{absolute} position in the value and let the tag speak about absolute positions. Then \code{apply} has all it needs: the sum of all positions in the node, the number of elements and the sum of the elements.
+
+The last row fails because the new sum depends on how many elements are above $x$ and by how much, which the old sum does not tell. There is a clever way around this, the subject of \chref{segment-tree-beats}.
+
+\subsection{Minimum and how often it occurs}
+
+This pair looks odd but is very useful. It answers questions such as ``how many positions are not covered by any interval?'' Keep for each position the number of intervals covering it. Adding an interval is a range add of $+1$, removing it is $-1$. No position is ever below 0, so the number of uncovered positions is the count of the minimum if the minimum is 0, and none otherwise. \chref{segment-tree-descent} uses the same struct for counting subarrays.
+
+\cppfile{lazy-propagation/add_min_count.hpp}{Range add with minimum and its count}
+
+Adding $x$ to every element shifts the minimum by $x$ and leaves the set of positions that attain it unchanged. That is why the count survives.
+
+\section{Tags that stay where they are}
+
+For updates whose order does not matter, such as add, there is a variant that never pushes. Each tag stays at its node for ever, and a query adds up the tags it passes on its way down, each multiplied by the number of queried elements below. This saves writes, and it helps when nodes are shared between versions and must not be modified (\chref{persistent-segment-tree}). It does not work for assignments, since the order would be lost.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Arguments of \code{compose} swapped.} With pure adding you will not notice. Say aloud ``newer after older'' when you write it, and test with assign and add mixed.
+\item \textbf{No push in the query.} Queries walk through nodes too, so they must push. That is why \code{query} is not \code{const}.
+\item \textbf{0 as ``no tag'' for assignment.} Then ``assign 0'' does nothing. The pair $(1, 0)$ has no such problem, because assigning 0 is $(0, 0)$.
+\item \textbf{Forgetting the length.} Adding $x$ to a node changes the sum by $x$ times the number of elements, not by $x$.
+\item \textbf{Neutral values.} Applying a tag to the summary of zero elements must give the summary of zero elements. In the last listing, \code{LLONG\_MAX + x} would overflow without the check.
+\item \textbf{Speed.} A lazy tree is several times slower than a plain segment tree. For range add with range sum only, two Fenwick trees (\chref{fenwick-tree}) are faster.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Replace Digits}{https://atcoder.jp/contests/abl/tasks/abl_e}{Medium}
+\prob{AtCoder}{Lazy Segment Tree}{https://atcoder.jp/contests/practice2/tasks/practice2_l}{Medium}
+\prob{Codeforces}{XOR on Segment}{https://codeforces.com/problemset/problem/242/E}{2000}
+\prob{AtCoder}{Vacation Query}{https://atcoder.jp/contests/abc322/tasks/abc322_f}{Medium}
+\prob{Codeforces}{Circular RMQ}{https://codeforces.com/problemset/problem/52/C}{2200}
+\prob{Codeforces}{A Simple Task}{https://codeforces.com/problemset/problem/558/E}{2300}
+\prob{Codeforces}{Lucky Queries}{https://codeforces.com/problemset/problem/145/E}{2400}
+\prob{Codeforces}{DZY Loves Fibonacci Numbers}{https://codeforces.com/problemset/problem/446/C}{2400}
+\prob{oj.uz}{Wall}{https://oj.uz/problem/view/IOI14_wall}{Hard}
+\end{problems}
