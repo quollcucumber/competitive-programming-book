@@ -1,0 +1,234 @@
+\chapter{Probability and Expectation}\label{ch:probability-expectation-dp}
+\chapterinfo{3}{\chref{dp-introduction}, \chref{modular-arithmetic}}{One pass over the states when they have an order, $O(n^3)$ for $n$ states with arbitrary cycles}
+
+Some problems contain dice, shuffled cards or a robot that moves at random, and ask for the average result. Listing every possible course of events is hopeless, since 100 rolls of a die already have $6^{100}$ outcomes. Two tools replace the listing. One splits a random quantity into simple parts and averages each part alone. The other writes an equation for each state of the process.
+
+\section{The words we need}
+
+An \emph{outcome} is one complete result of the random process, for example one particular sequence of rolls. Every outcome $\omega$ has a probability $P(\omega)\ge 0$, and these sum to $1$. An \emph{event} is a set of outcomes. Its probability $P(A)$ is the sum over the outcomes in $A$. A \emph{random variable} $X$ assigns a number $X(\omega)$ to each outcome, for example the total of all rolls. Its \emph{expected value}, or mean, is
+\[ E[X]=\sum_{\omega}P(\omega)X(\omega). \]
+Grouping the outcomes by their value gives a second form, $E[X]=\sum_x x\cdot P(X=x)$. For one roll of a fair die it is $(1+2+3+4+5+6)/6=3.5$. The expected value need not be a possible result.
+
+Two events are \emph{independent} if knowing that one happened does not change the probability of the other. In formulas, $P(A\text{ and }B)=P(A)P(B)$.
+
+\subsection{Answers modulo a prime}
+
+An answer such as $11/6$ is often requested ``modulo $M$'', where $M$ is a prime such as $998244353$. This means the number $x$ with $6x\equiv 11\pmod M$. It is computed as $11\cdot 6^{-1}$, where $6^{-1}=6^{M-2}$ modulo $M$, as shown in \chref{modular-arithmetic}. Every rule for adding, multiplying and dividing fractions still holds, as long as no denominator is divisible by $M$. What we lose is order: two residues cannot be compared to see which fraction is larger. Decisions that need a comparison must use real numbers.
+
+\cppfile{probability-expectation-dp/inverse.hpp}{Division modulo a prime}
+
+\section{Linearity: split, then average}
+
+\begin{theorem}[Linearity of expectation]
+For any random variables $X$ and $Y$ on the same outcomes, and any number $c$, $E[X+Y]=E[X]+E[Y]$ and $E[cX]=cE[X]$.
+\end{theorem}
+\begin{proof}
+$\sum_\omega P(\omega)\bigl(X(\omega)+Y(\omega)\bigr)=\sum_\omega P(\omega)X(\omega)+\sum_\omega P(\omega)Y(\omega)$. The second statement follows by taking $c$ out of the sum.
+\end{proof}
+
+The proof never asks whether $X$ and $Y$ influence each other. They may depend on each other in the most complicated way, and the rule still holds. That is what makes it so useful.
+
+The usual way to apply it is through \emph{indicator variables}. The indicator $I_A$ of an event $A$ is $1$ if $A$ happens and $0$ otherwise, so
+\[ E[I_A]=1\cdot P(A)+0\cdot(1-P(A))=P(A). \]
+If $X$ counts how many of the events $A_1,\dots,A_m$ happen, then $X=I_{A_1}+\dots+I_{A_m}$ and
+\[ E[X]=P(A_1)+\dots+P(A_m). \]
+A question about a whole random object becomes many small questions, each about one element or one pair.
+
+\begin{example}[Worked example: records in a shuffled list]
+Shuffle the numbers $1,\dots,n$ uniformly. A position is a \emph{record} if its number is larger than all numbers before it. How many records do we expect?
+
+Let $A_i$ be the event that position $i$ is a record, for $i=1,\dots,n$. Look only at the first $i$ numbers. The largest of them is equally likely to be at any of the $i$ positions, so $P(A_i)=1/i$. The expected number of records is
+\[ 1+\tfrac12+\tfrac13+\dots+\tfrac1n, \]
+which grows like $\ln n$. For $n=3$ this is $\frac{11}{6}$. To check it, list the six orders: $123$ has 3 records, $132$, $213$ and $231$ have 2, and $312$ and $321$ have 1. The average is $\frac{3+2+2+2+1+1}{6}=\frac{11}{6}$.
+\end{example}
+
+\subsection{Squares and pairs}
+
+Products do not split like sums. $E[XY]=E[X]E[Y]$ is true for \emph{independent} variables but false in general: for one fair coin with $X=Y\in\{0,1\}$, $E[XY]=\frac12$ but $E[X]E[Y]=\frac14$.
+
+We can still handle $X^2$ when $X$ is a sum of indicators, by expanding the square:
+\[ X^2=\sum_{i}\sum_{j}I_{A_i}I_{A_j},\qquad E[X^2]=\sum_i P(A_i)+\sum_{i\ne j}P(A_i\text{ and }A_j). \]
+The terms with $i=j$ use $I^2=I$. The product of two indicators is $1$ exactly when both events happen.
+
+For example, throw $k$ balls into $n$ boxes, each ball into a uniformly random box, independently. Let $X$ be the number of empty boxes. One particular box is empty with probability $(\frac{n-1}{n})^k$, because each ball must avoid it. Two particular boxes are both empty with probability $(\frac{n-2}{n})^k$. So
+\[ E[X]=n\Bigl(\frac{n-1}{n}\Bigr)^k,\qquad E[X^2]=E[X]+n(n-1)\Bigl(\frac{n-2}{n}\Bigr)^k. \]
+With $n=3$ boxes and $k=2$ balls these are $\frac43$ and $\frac43+6\cdot\frac19=2$. Direct check: with probability $\frac13$ both balls share a box and $X=2$, otherwise $X=1$. This gives $\frac23+\frac23=\frac43$ and $\frac43+\frac23=2$.
+
+\cppfile{probability-expectation-dp/empty_boxes.hpp}{Mean and mean square of the number of empty boxes}
+
+\section{Processes with states}
+
+Suppose a process moves from state to state, and the next step depends only on the current state. The chance of moving from $i$ to $j$ is written $p_{ij}$, and for each $i$ the numbers $p_{ij}$ sum to $1$. Such a process is called a \emph{Markov chain}. For now assume that no state can be visited twice, so the states can be put in order. There are two directions to choose from.
+
+\textbf{Forward: probability of being somewhere.} Let $P_i$ be the probability that state $i$ is ever visited. The start has $P=1$. Each state passes its probability on: add $P_i\,p_{ij}$ to $P_j$. Different ways of arriving at $j$ are different outcomes, so their probabilities add up. This works because no state is visited twice.
+
+\textbf{Backward: expected remaining cost.} Let $E_i$ be the expected cost from now on, given that we are in state $i$, and let $c_i$ be the cost of making a move from $i$. Then
+\[ E_i=c_i+\sum_j p_{ij}E_j, \]
+and $E_i=0$ in final states. This is the rule of \emph{conditional expectation}: split the outcomes by the first move, and weight the mean of each group by the probability of that group.
+
+The backward form is usually easier. It needs no probabilities of reaching a state, and it gives answers for all starting states.
+
+\begin{example}[Worked example: rolling until the total is large enough]
+Roll a fair die with faces $1,2,3$ until the total is at least $4$. Let $E_s$ be the expected number of further rolls when the total is $s$. For $s\ge4$ it is $0$. For smaller $s$, $E_s=1+\frac{1}{3}(E_{s+1}+E_{s+2}+E_{s+3})$.
+\begin{align*}
+E_3&=1, & E_2&=1+\tfrac13(1)=\tfrac43,\\
+E_1&=1+\tfrac13\bigl(\tfrac43+1\bigr)=\tfrac{16}{9}, & E_0&=1+\tfrac13\bigl(\tfrac{16}{9}+\tfrac43+1\bigr)=\tfrac{64}{27}.
+\end{align*}
+\end{example}
+
+\subsection{When we may choose}
+
+If the player decides something, first compute the value of each choice as an expectation, and then take the best. The order matters: the maximum is taken at the moment when the player knows the current state but not the future.
+
+Say we may roll a die at most $k$ times, may stop after any roll, and get the value of the last roll. Let $V_k$ be the best expected value before rolling. After seeing $x$ we choose between $x$ and $V_{k-1}$, the value of going on. So
+\[ V_0=0,\qquad V_k=\frac16\sum_{x=1}^{6}\max(x,V_{k-1}). \]
+This gives $V_1=3.5$. With two rolls, keep $4,5,6$ and roll again otherwise: $V_2=\frac{4+5+6+3\cdot3.5}{6}=4.25$. With three rolls, keep only $5$ and $6$ at first: $V_3=\frac{5+6+4\cdot4.25}{6}=\frac{14}{3}$.
+
+\cppfile{probability-expectation-dp/best_stop.hpp}{Choosing when to stop}
+
+\section{Waiting for a success}
+
+Try something repeatedly. Each try succeeds with probability $p>0$, independently of the others. Let $W$ be the number of tries up to and including the first success. The equation for $E[W]$ mentions itself: one try is always made, and with probability $1-p$ we are back where we started. So
+\[ E[W]=1+(1-p)E[W]\quad\Longrightarrow\quad E[W]=\frac1p. \]
+
+This calculation assumes that $E[W]$ is a finite number. Otherwise we would be subtracting infinity from both sides. A second derivation avoids the assumption and is useful by itself.
+
+\begin{lemma}[Tail sum]
+If $X$ only takes the values $0,1,2,\dots$, then $E[X]=\sum_{t\ge1}P(X\ge t)$.
+\end{lemma}
+\begin{proof}
+A value $X=x$ equals the number of $t\in\{1,\dots,x\}$, which is $\sum_{t\ge1}I_{X\ge t}$. Take expectations. (The sum may be infinite. Its terms are never negative, so exchanging the sums is allowed.)
+\end{proof}
+
+For the waiting time, $W\ge t$ means that the first $t-1$ tries failed, so $E[W]=\sum_{t\ge1}(1-p)^{t-1}$. This is a geometric series with sum $\frac{1}{1-(1-p)}=\frac1p$.
+
+\textbf{Staying in place.} If a state $i$ has a loop, meaning $p_{ii}>0$, the same step solves its equation. Move the term $p_{ii}E_i$ to the left:
+\[ E_i=\frac{c_i+\sum_{j\ne i}p_{ij}E_j}{1-p_{ii}}. \]
+So a chain in which states may repeat, but never return after being left, still needs only one pass.
+
+\textbf{Collecting.} Each packet contains one of $n$ kinds of card, uniformly at random. How many packets do we need until we own all kinds? When $k$ kinds are missing, a packet helps with probability $\frac kn$, so the wait for the next new kind is $\frac nk$ on average. By linearity the total is $n\bigl(1+\frac12+\dots+\frac1n\bigr)$. For $n=6$ it is $14.7$.
+
+\section{States that fall back}
+
+Now consider a process that can really go back. There are levels $0,1,\dots,n$. A try at level $i$ succeeds with probability $u_i$ and takes us to level $i+1$. A failure takes us to some level $r_i\le i$. How many tries are needed to get from $0$ to $n$?
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,x=2.3cm,every node/.style={font=\small}]
+\foreach \i in {0,...,4}\node[circle,draw=ink,fill=soft,minimum size=7mm,inner sep=0pt] (l\i) at (\i,0) {\i};
+\foreach \i/\j in {0/1,1/2,2/3,3/4}\draw[->,ink,thick] (l\i)--node[below]{$u_{\i}$}(l\j);
+\draw[->,accent,thick] (l0) to[out=125,in=55,looseness=6] (l0);
+\draw[->,accent,thick] (l1) to[bend right=45] (l0);
+\draw[->,accent,thick] (l2) to[out=125,in=55,looseness=6] (l2);
+\draw[->,accent,thick] (l3) to[bend right=42] (l1);
+\end{tikzpicture}
+
+{\small Failures (upper arrows) lead to $r_0=0$, $r_1=0$, $r_2=2$, $r_3=1$.}
+\end{center}
+
+Writing $E_i$ in terms of $E_{i+1}$ and $E_{r_i}$ gives equations that depend on each other in a circle. A better choice of unknown removes the circle. Let $t_i$ be the expected number of tries to get from level $i$ to level $i+1$ for the first time. We cannot skip levels upwards, so getting from $r_i$ back to $i$ takes $t_{r_i}+\dots+t_{i-1}$ on average. Hence
+\[ t_i=1+(1-u_i)\bigl(t_{r_i}+\dots+t_{i-1}+t_i\bigr). \]
+Only $t_i$ appears on both sides, and solving for it gives
+\[ t_i=\frac{1+(1-u_i)(t_{r_i}+\dots+t_{i-1})}{u_i}. \]
+Prefix sums $T_i=t_0+\dots+t_{i-1}$ make each step constant time, apart from one modular division.
+
+With $u_i=\frac12$ and $r_i=0$ for all $i$, we are waiting for $n$ heads in a row. We get $t_0=2$, $t_1=\frac{1+1}{1/2}=4$ and $t_2=\frac{1+3}{1/2}=8$, so three heads in a row take $14$ flips on average.
+
+\cppfile{probability-expectation-dp/climb.hpp}{Expected tries when a failure sends us back}
+
+\section{Arbitrary cycles: a system of equations}
+
+When moves can go anywhere, the equations
+\[ E_i=1+\sum_j p_{ij}E_j\ \text{ for ordinary states},\qquad E_i=0\ \text{ for stop states} \]
+form a linear system with one equation and one unknown per state. (We count moves here, so each costs $1$. Other costs go in place of the $1$.) Gaussian elimination, described in \chref{gaussian-elimination}, solves it in $O(n^3)$ for $n$ states.
+
+\begin{example}[Worked example: a random walk on a line]
+The positions are $0,1,2,3,4$. From $1$, $2$ and $3$ we step left or right with probability $\frac12$ each, and we stop at $0$ or $4$. The equations are
+\[ E_1=1+\tfrac12E_2,\qquad E_2=1+\tfrac12(E_1+E_3),\qquad E_3=1+\tfrac12E_2. \]
+Put the first and third into the second: $E_2=1+\frac12(2+E_2)=2+\frac12E_2$, so $E_2=4$. Then $E_1=E_3=3$. In general, on $0,\dots,n$ the answer is $E_i=i(n-i)$. You can check it by substitution: the average of $(i-1)(n-i+1)$ and $(i+1)(n-i-1)$ is $i(n-i)-1$.
+\end{example}
+
+\subsection{Does the system have one solution, and is it the right one?}
+
+\begin{theorem}
+Suppose that from every state it is possible to reach a stop state. Then all $E_i$ are finite, and they are the only solution of the system.
+\end{theorem}
+\begin{proof}
+\emph{Finite.} A shortest route to a stop state has at most $n$ moves, so from any state there is a positive chance of stopping within $n$ moves. Let $q>0$ be the smallest of these chances over all states. In each block of $n$ moves the process survives with probability at most $1-q$, whatever happened before. So it is still running after $kn$ moves with probability at most $(1-q)^k$. The tail sum is therefore at most $n+n(1-q)+n(1-q)^2+\dots=\frac nq$.
+
+\emph{Solution.} The expected values satisfy the system, by splitting according to the first move. All quantities are finite, so this is legitimate.
+
+\emph{Only one.} Let $D_i$ be the difference of two solutions. Then $D_i=\sum_jp_{ij}D_j$ for ordinary states and $D_i=0$ for stop states. Let $M=\max_i|D_i|$ and suppose $M>0$. Take a state $i$ with $|D_i|=M$. It is an ordinary state, and $D_i$ is a weighted average of numbers whose absolute value is at most $M$. An average can only have absolute value $M$ if every $D_j$ with $p_{ij}>0$ equals $D_i$. Repeating the argument along a route to a stop state shows that $D$ is $\pm M$ there too. But $D$ is $0$ at stop states, a contradiction. So $M=0$.
+\end{proof}
+
+If some state cannot reach a stop state, its expectation is infinite and the system may be singular. Remove such states with a graph search before solving. If a state you care about can move into one of them with positive probability, its answer is infinite as well.
+
+Working modulo $M$ has one more danger: a determinant that is non-zero as a fraction may happen to be divisible by $M$. Problem statements normally promise that this does not occur. With real numbers, swap in the row with the largest entry in absolute value before each elimination step.
+
+\cppfile{probability-expectation-dp/hitting_time.hpp}{Expected moves until a stop state, for any chain}
+
+\subsection{Counting visits}
+
+Sometimes we want the expected number of times $V_j$ that each state is visited, starting from state $s$. Every visit to $j$ is either the start or follows a visit to some $i$, so
+\[ V_j=[j=s]+\sum_{i\text{ ordinary}}V_i\,p_{ij}, \]
+where $[j=s]$ is $1$ if $j=s$ and $0$ otherwise. This is a system for the forward direction, again with one equation per state. The probability of ending in a stop state $j$ is $V_j$, because a stop state is visited at most once. Any cost collected on states or edges then follows by linearity: the edge $i\to j$ is used $V_ip_{ij}$ times on average.
+
+\section{Using the shape of the equations}
+
+$O(n^3)$ allows about 500 states. Many processes have more, but their equations have few unknowns each.
+
+\textbf{Cycles inside layers.} If the process moves between layers and never returns to an earlier layer, solve the last layer first, then the one before it, and so on. With $L$ layers of $w$ states this costs $O(Lw^3)$. The layers can be found as strongly connected components, see \chref{scc}.
+
+\textbf{Neighbours at distance at most $w$.} If $p_{ij}>0$ only for $|i-j|\le w$, elimination in order touches only $w$ rows and about $w$ columns per step, for a cost of $O(nw^2)$. (Swapping rows doubles the width at most.) On a line, where $w=1$, this is linear time. On a grid with rows of length $w$ and $n$ cells, number the cells row by row and use the same method.
+
+\textbf{Trees.} Eliminate from the leaves upwards. Let us do this case in full.
+
+Consider a tree. In vertex $v$ the walk stops with probability $h_v$. Otherwise it moves to a uniformly random neighbour. Write $d_v$ for the number of neighbours of $v$. Root the tree at vertex $0$. For $v$ with parent $u$ and children $c$,
+\[ E_v=(1-h_v)+\frac{1-h_v}{d_v}\Bigl(E_u+\sum_cE_c\Bigr). \]
+The equation for a leaf mentions only the leaf and its parent. So it says $E_v=a_v+b_vE_u$ for two known numbers. Suppose this form is known for all children of $v$, that is, $E_c=a_c+b_cE_v$. Substitute, and write $q=\frac{1-h_v}{d_v}$:
+\[ E_v\Bigl(1-q\sum_cb_c\Bigr)=(1-h_v)+q\sum_ca_c+qE_u. \]
+Divide by the bracket on the left, and $E_v$ has the same form.
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,every node/.style={font=\small},v/.style={circle,draw=ink,fill=soft,minimum size=7mm,inner sep=0pt}]
+\node[v] (u) at (0,2) {$u$};\node[v,fill=warm] (v) at (0,0.8) {$v$};
+\node[v] (c) at (-1,-0.5) {$c_1$};\node[v] (d) at (1,-0.5) {$c_2$};
+\draw[ink] (u)--(v)--(c) (v)--(d);
+\draw[->,accent,thick] (c) to[bend left=35] node[left]{$a_{c_1},b_{c_1}$} (v);
+\draw[->,accent,thick] (d) to[bend right=35] node[right]{$a_{c_2},b_{c_2}$} (v);
+\draw[->,accent,thick] (v) to[bend right=40] node[right]{$a_v,b_v$} (u);
+\node[align=left,anchor=west] at (3.4,1.5) {Up: each vertex tells its parent\\how its value depends on the parent's.};
+\node[align=left,anchor=west] at (3.4,0) {Down: the root has no parent, so $E_0=a_0$.\\Then $E_c=a_c+b_cE_v$ from top to bottom.};
+\end{tikzpicture}
+\end{center}
+
+As a small check, take the path $0-1-2$ with $h_0=1$ and $h_1=h_2=0$. Vertex $2$ always moves to $1$, so $E_2=1+E_1$. For vertex $1$, $q=\frac12$ and $E_1(1-\frac12)=1+\frac12\cdot1+\frac12E_0$, so $E_1=3+E_0$. With $E_0=0$ we get $E_1=3$ and $E_2=4$.
+
+Can the bracket be zero? In real numbers, every $b_v\le1$ below the root. For a leaf, $b_v=1-h_v$. For a vertex with $d_v-1$ children whose $b_c\le1$, we have $b_v\le q/(1-q(d_v-1))$, and since $q\le1/d_v$ this is at most $1$. So the bracket is at least $1/d_v$ below the root. At the root it is zero only if no vertex ever stops the walk, and then the expectation is infinite anyway. Modulo a prime, we again rely on the problem's promise.
+
+\cppfile{probability-expectation-dp/tree_walk.hpp}{A random walk on a tree in linear time, plus divisions}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Multiplying expectations of dependent variables.} Sums always split. Products split only under independence.
+\item \textbf{Functions of the mean.} $E[X^2]\ne E[X]^2$ and $E[\max(X,Y)]\ne\max(E[X],E[Y])$ in general. For a maximum, use $P(\max(X,Y)\le t)=P(X\le t)P(Y\le t)$ for independent $X,Y$, together with the tail sum.
+\item \textbf{Greedy choices modulo $M$.} Residues have no order. If the process involves a choice, find out which option is best by reasoning or with real numbers.
+\item \textbf{Loops that are not removed.} A state that depends on itself gives infinite recursion with memoisation. Move the term to the other side first.
+\item \textbf{Adding small to large.} Forward DP with doubles is accurate when all terms are positive. Subtracting nearly equal numbers loses digits, so prefer formulas without subtraction.
+\item \textbf{States of probability zero.} A state that is never reached can have an infinite expectation. Leave it out of the system.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{CSES}{Inversion Probability}{https://cses.fi/problemset/task/1728}{Easy}
+\prob{CSES}{Moving Robots}{https://cses.fi/problemset/task/1726}{Medium}
+\prob{AtCoder}{Sushi}{https://atcoder.jp/contests/dp/tasks/dp_j}{Medium}
+\prob{Codeforces}{Wish I Knew How to Sort}{https://codeforces.com/problemset/problem/1753/C}{2000}
+\prob{Codeforces}{Makoto and a Blackboard}{https://codeforces.com/problemset/problem/1097/D}{2200}
+\prob{Codeforces}{New Year and Arbitrary Arrangement}{https://codeforces.com/problemset/problem/908/D}{2200}
+\prob{Codeforces}{Broken robot}{https://codeforces.com/problemset/problem/24/D}{2400}
+\prob{Codeforces}{Random Walk}{https://codeforces.com/problemset/problem/1823/F}{2600}
+\prob{Codeforces}{Museum}{https://codeforces.com/problemset/problem/113/D}{2700}
+\prob{Codeforces}{Tenzing and Random Operations}{https://codeforces.com/problemset/problem/1842/G}{2800}
+\prob{Codeforces}{Circles of Waiting}{https://codeforces.com/problemset/problem/963/E}{3100}
+\end{problems}
