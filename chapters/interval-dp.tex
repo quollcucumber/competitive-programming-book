@@ -1,0 +1,203 @@
+\chapter{Interval DP}\label{ch:interval-dp}
+\chapterinfo{3}{\chref{dp-introduction}, \chref{prefix-sums}}{usually $O(n^2)$ states and $O(n^3)$ time}
+
+In many problems the elements stand in a row and only neighbours can interact. You merge two neighbouring piles, or you remove an element and its neighbours move together. At each moment the elements that have been combined form a contiguous block. That suggests a DP whose states are blocks.
+
+A block, or \emph{interval}, of a row of $n$ elements is given by its two ends. In this chapter the elements are numbered $0, \dots, n-1$, and $[l, r)$ means the elements $l, l+1, \dots, r-1$. The right end is not included, so the block has $r - l$ elements, and $[l, m)$ and $[m, r)$ fit together without gap or overlap to form $[l, r)$.
+
+\section{Merging piles}
+
+There are $n$ piles of stones in a row, and pile $i$ has $a_i$ stones. One move merges two neighbouring piles into one pile, and costs the number of stones in the new pile. After $n - 1$ moves one pile is left. What is the smallest total cost?
+
+Always merging the cheapest pair looks sensible, and it is wrong. With piles $4, 3, 3, 4$ it starts with $3 + 3$:
+\begin{center}
+\begin{tikzpicture}[p/.style={draw=ink!60,fill=soft,circle,minimum size=0.72cm,inner sep=0pt,font=\small},m/.style={p,fill=mint},edge/.style={ink!70,thick},x=1cm,y=0.95cm]
+\begin{scope}
+\foreach \v [count=\i from 0] in {4,3,3,4}{\node[p] (a\i) at (\i,0) {\v};}
+\node[m] (b) at (1.5,1) {6};\node[m] (c) at (0.9,2) {10};\node[m] (d) at (1.8,3) {14};
+\draw[edge] (a1)--(b)--(a2) (a0)--(c)--(b) (c)--(d)--(a3);
+\node[font=\small] at (1.5,-0.8) {cheapest pair first: $6 + 10 + 14 = 30$};
+\end{scope}
+\begin{scope}[xshift=7cm]
+\foreach \v [count=\i from 0] in {4,3,3,4}{\node[p] (a\i) at (\i,0) {\v};}
+\node[m] (b) at (0.5,1) {7};\node[m] (c) at (2.5,1) {7};\node[m] (d) at (1.5,2.2) {14};
+\draw[edge] (a0)--(b)--(a1) (a2)--(c)--(a3) (b)--(d)--(c);
+\node[font=\small] at (1.5,-0.8) {best: $7 + 7 + 14 = 28$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\subsection{Look at the last move}
+
+What do we know about the \emph{first} move? It turns the row into a different row with new numbers, and we would have to remember what the row looks like now. There are exponentially many possible rows.
+
+The \emph{last} move is much friendlier. Before it there are two piles. Every pile consists of a contiguous block of original piles, because only neighbours are merged. So the two piles are $[0, m)$ and $[m, n)$ for some $m$, and no earlier move combined stones from both sides. The moves on the left and the moves on the right do not influence each other. Each side is the same problem for a smaller block.
+
+\begin{idea}
+Decide what happens \emph{last} in a block. It cuts the block into two smaller blocks that can be solved separately.
+\end{idea}
+
+Let $C(l, r)$ be the smallest cost of merging $[l, r)$ into one pile. The last move costs $a_l + \dots + a_{r-1}$ no matter where the cut is. So
+\[ C(l, l+1) = 0, \qquad C(l, r) = (a_l + \dots + a_{r-1}) + \min_{l < m < r} \bigl(C(l, m) + C(m, r)\bigr). \]
+Both parts have to be merged as cheaply as possible, since any saving on one side can be used without changing the other side. The sum comes from prefix sums in $O(1)$.
+
+\subsection{The order of computation}
+
+$C(l, r)$ needs only shorter blocks. So compute all blocks of length 2, then all of length 3, and so on. In a table with $l$ as the row and $r$ as the column, this goes diagonal by diagonal.
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!35,minimum width=1cm,minimum height=0.68cm,font=\small},x=1cm,y=0.68cm]
+\foreach \l/\r/\v in {0/1/0,1/2/0,2/3/0,3/4/0,1/3/6,1/4/16}{\node[c] at (\r,-\l) {\v};}
+\foreach \l/\r/\v in {0/2/7,0/3/16}{\node[c,fill=soft] at (\r,-\l) {\v};}
+\node[c,fill=soft] at (1,0) {0};
+\node[c,fill=mint] at (4,-1) {16};\node[c,fill=mint] at (4,-2) {7};\node[c,fill=mint] at (4,-3) {0};
+\node[c,fill=warm,font=\small\bfseries] at (4,0) {28};
+\foreach \r in {1,...,4}{\node[font=\small,text=gray] at (\r,0.85) {$r=\r$};}
+\foreach \l in {0,...,3}{\node[font=\small,text=gray] at (-0.2,-\l) {$l=\l$};}
+\node[anchor=west,font=\small,align=left] at (5.1,-1.5) {$C(0,4)$ combines a cell to its left\\with a cell below it:\\$0+16$, \ $7+7$, \ $16+0$.\\The smallest is 14, and $14 + 14 = 28$.};
+\end{tikzpicture}
+\end{center}
+
+\begin{example}
+The piles are $4, 3, 3, 4$ and the table is the one above.
+\begin{itemize}
+\item Length 2: $C(0,2) = 7$, $C(1,3) = 6$, $C(2,4) = 7$.
+\item Length 3: $C(0,3) = 10 + \min(0 + 6,\ 7 + 0) = 16$ and $C(1,4) = 10 + \min(0 + 7,\ 6 + 0) = 16$.
+\item Length 4: $C(0,4) = 14 + \min(0 + 16,\ 7 + 7,\ 16 + 0) = 28$, with the cut in the middle.
+\end{itemize}
+\end{example}
+
+\cppfile{interval-dp/merge_piles.hpp}{Merging piles in a row}
+
+There are about $n^2/2$ blocks, and each tries fewer than $n$ cuts, so the time is $O(n^3)$. The exact number of (block, cut) pairs is the number of ways to choose $l < m < r$ from $n + 1$ values, which is about $n^3/6$. For $n = 500$ that is only 21 million steps. Even $n = 2000$, with $1.3 \cdot 10^9$ simple steps, can be possible in a few seconds.
+
+For this particular cost there is a faster method, which limits where the best cut can be. It is the subject of \chref{knuth-optimisation}.
+
+\section{Matrix chain multiplication}
+
+Multiplying a matrix with $p$ rows and $q$ columns by one with $q$ rows and $s$ columns takes $p \cdot q \cdot s$ multiplications in the usual way. A product of several matrices can be bracketed in any way without changing the result, but the work changes. Matrix number $i$ has $d_i$ rows and $d_{i+1}$ columns, so $n$ matrices are described by the $n + 1$ numbers $d_0, \dots, d_n$.
+
+Take three matrices with $d = 10, 30, 5, 60$. Multiplying the first two first costs $10 \cdot 30 \cdot 5 + 10 \cdot 5 \cdot 60 = 4500$. Multiplying the last two first costs $30 \cdot 5 \cdot 60 + 10 \cdot 30 \cdot 60 = 27\,000$.
+
+Again look at the last multiplication. It combines the product of $[l, m)$, which has $d_l$ rows and $d_m$ columns, with the product of $[m, r)$, which has $d_m$ rows and $d_r$ columns:
+\[ C(l, r) = \min_{l < m < r} \bigl(C(l, m) + C(m, r) + d_l\, d_m\, d_r\bigr). \]
+Now the price of the last step depends on the cut, so it stays inside the minimum.
+
+The code uses another valid order: $l$ from high to low, and $r$ from low to high. When we compute block $[l, r)$, the block $[l, m)$ has the same $l$ and a smaller right end, and $[m, r)$ has a larger $l$. Both are finished. This order is a little shorter to write than going by length. To reconstruct the solution, store the best cut for each block and recurse.
+
+\cppfile{interval-dp/matrix_chain.hpp}{Matrix chain with the best bracketing}
+
+\subsection{The same problem as removals}\label{interval-dp:removals}
+
+Write down the row of numbers $d_0, d_1, \dots, d_n$. Multiplying two neighbouring matrices $d_{i-1} \times d_i$ and $d_i \times d_{i+1}$ gives a matrix $d_{i-1} \times d_{i+1}$. So the number $d_i$ disappears from the row, at the cost of $d_i$ times its two current neighbours. The chain problem is therefore: \emph{remove all inner numbers, where each removal costs the product of the number and its neighbours at that time}.
+
+In this form it is easy to go wrong. If you decide which number is removed \emph{first}, the numbers left and right of it become neighbours and the two sides influence each other. If you decide which number $d_m$ is removed \emph{last}, then it stands there all the time and separates the two sides. When it goes, its neighbours are exactly $d_l$ and $d_r$. That is our recurrence. Whenever a removal joins two neighbours, try the last removal first.
+
+\section{Following the first element}
+
+Sometimes the last step is not a natural idea, but the first element of the block has only a few possible fates. Go through them.
+
+Take a string of brackets \code{()[]\{\}}. We want the longest subsequence that is correctly nested, meaning that every opening bracket is closed by one of the same type and that pairs do not cross. In \code{([)]} the answer is 2, since the two pairs cross.
+
+Let $B(l, r)$ be the answer for the letters $[l, r)$, with $B = 0$ for an empty block. What happens to letter $l$?
+\begin{itemize}
+\item It is not used. Then $B(l+1, r)$ remains.
+\item It is an opening bracket and is closed by some letter $k$ with $l < k < r$. Pairs cannot cross, so everything used between them is nested inside, and everything after $k$ is separate. This gives $B(l+1, k) + 2 + B(k+1, r)$.
+\end{itemize}
+\begin{center}
+\begin{tikzpicture}[x=0.85cm]
+\draw[ink!50,fill=warm] (0,0) rectangle (0.8,0.6);\draw[ink!50,fill=soft] (0.8,0) rectangle (4,0.6);
+\draw[ink!50,fill=warm] (4,0) rectangle (4.8,0.6);\draw[ink!50,fill=mint] (4.8,0) rectangle (9,0.6);
+\node at (0.4,0.3) {\code{(}};\node at (4.4,0.3) {\code{)}};
+\node[font=\small] at (2.4,0.3) {$B(l+1,k)$};\node[font=\small] at (6.9,0.3) {$B(k+1,r)$};
+\draw[accent,thick] (0.4,0.65) to[bend left=22] (4.4,0.65);
+\node[font=\small,below] at (0.4,-0.02) {$l$};\node[font=\small,below] at (4.4,-0.02) {$k$};\node[font=\small,below] at (9,-0.02) {$r$};
+\end{tikzpicture}
+\end{center}
+The maximum of all these options is correct because each valid subsequence falls under exactly one of them.
+
+\cppfile{interval-dp/bracket_subsequence.hpp}{Longest correctly nested subsequence}
+
+The time is again $O(n^3)$. This pattern also counts well: since the options do not overlap, sums in place of maxima count each arrangement once. Splitting at an arbitrary $m$ instead would count a string such as \code{()()()} several times, because it can be cut in two places.
+
+\section{Palindromes}
+
+A \emph{palindrome} reads the same forwards and backwards. If the first and last letters of a palindrome are removed, a palindrome is left. So here the natural step goes from a block to the block without its ends, and we only need $O(1)$ time per block.
+
+\subsection{Longest palindromic subsequence}
+
+Let $P(l, r)$ be the length of the longest palindrome that is a subsequence of the letters $[l, r)$. A block of length 0 has value 0 and a block of length 1 has value 1. For longer blocks:
+\[ P(l, r) = \begin{cases}
+P(l+1, r-1) + 2 & \text{if the first and last letters are equal,}\\
+\max\bigl(P(l+1, r),\ P(l, r-1)\bigr) & \text{otherwise.}
+\end{cases} \]
+In the second case, a palindrome that used both ends would have them as its first and last letters, which would have to be equal. So at least one end is unused and can be dropped.
+
+In the first case, call the common letter $x$. If a best palindrome uses neither end, we could put $x$ around it, which would be longer. If it uses exactly one end, that end has a partner further inside (or is alone in the middle, which is worse than using both ends). Move the partner to the other end. So using both ends is always at least as good.
+
+For \code{CHARACTER} the answer is 5, for example \code{CARAC}. A related question asks for the smallest number of letters to insert so that the string becomes a palindrome. The answer is $n$ minus the length of the longest palindromic subsequence, here $9 - 5 = 4$: each letter outside the chosen palindrome gets a new partner, and fewer insertions cannot be enough, because the letters whose partners are original letters (and an original middle letter) form a palindromic subsequence.
+
+\subsection{Cutting into palindromes}
+
+Now we want to cut the string into as few contiguous palindromes as possible. \code{CHARACTER} needs seven pieces: \code{C}, \code{H}, \code{ARA}, \code{C}, \code{T}, \code{E}, \code{R}.
+
+One could use blocks as states and try all cuts, in $O(n^3)$. But the pieces simply stand one after another. So a prefix is enough as the state: the last piece starts somewhere, and before it is a shorter prefix. The interval DP is only needed to know which blocks \emph{are} palindromes: $[l, r)$ is one if its end letters are equal and $[l+1, r-1)$ is one. Both parts take $O(n^2)$.
+
+\cppfile{interval-dp/palindromes.hpp}{Longest palindromic subsequence, and fewest palindromic pieces}
+
+Check this whenever you have an interval DP: if the block is only ever extended on one side, a prefix DP will do and saves a factor of $n$. For finding all palindromic substrings of long strings, see \chref{manacher} and \chref{palindromic-tree}.
+
+\section{When the interval is what remains}
+
+Suppose cards are taken away one at a time, each time from the left or right end of a row. The cards that are \emph{still there} form a block $[l, r)$. The number already taken is $n - (r - l)$, so quantities such as the day number do not need their own index.
+
+As an example, card $i$ has value $a_i$, and taking it on day $t$ (counted from 1) earns $t \cdot a_i$. Let $V(l, r)$ be the most we can still earn from the block $[l, r)$. The current day is $t = n - (r - l) + 1$, and
+\[ V(l, r) = \max\bigl(t\, a_l + V(l+1, r),\ \ t\, a_{r-1} + V(l, r-1)\bigr), \qquad V(l, l) = 0. \]
+For cards $2, 5, 1$ the best is to take $1$, then $2$, then $5$: $1 + 4 + 15 = 20$. Taking the smaller end each time happens to work here. It does not in general.
+
+If the ends alone are not enough to describe the situation, add a small extra index. For example, if the price of a move depends on whether the previous card came from the left or the right, one extra bit stores that.
+
+\section{Circles}
+
+Put the piles in a circle, so that the last pile is also next to the first. There are $n$ places where two neighbours touch, and only $n - 1$ merges. Each merge removes one of these places. So one place is never merged across. If we knew it, we could cut the circle there and solve a row.
+
+Trying all $n$ cuts separately takes $O(n^4)$. But the rows overlap a lot. Write the circle down twice in a row, $a_0, \dots, a_{n-1}, a_0, \dots, a_{n-1}$. Every cut circle is a block of length $n$ in this double row:
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!45,minimum size=0.75cm,font=\small,fill=white},x=0.75cm]
+\foreach \v [count=\i from 0] in {1,5,5,1,1,5,5,1}{\node[c] at (\i,0) {\v};}
+\foreach \i/\v in {2/5,3/1,4/1,5/5}{\node[c,fill=mint] at (\i,0) {\v};}
+\draw[ink,very thick] (3.5,-0.42) -- (3.5,0.42);
+\foreach \i in {0,...,7}{\node[font=\scriptsize,text=gray] at (\i,-0.65) {\i};}
+\node[anchor=west,font=\small,align=left] at (8,0) {The circle $1, 5, 5, 1$, cut between\\the two fives, is the block $[2, 6)$.};
+\end{tikzpicture}
+\end{center}
+So one interval DP on $2n$ elements, using only blocks of length up to $n$, solves all cuts together. The answer is the smallest $C(s, s + n)$ for $s = 0, \dots, n-1$. The work is about $\frac{2}{3} n^3$ steps, four times as much as for one row.
+
+For $1, 5, 5, 1$ in a row, the best cost is $6 + 6 + 12 = 24$. In the circle, the ones can be merged with each other: $2 + 7 + 12 = 21$.
+
+\cppfile{interval-dp/merge_circle.hpp}{Merging piles in a circle}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{The wrong loop order.} The loops \code{for l} upwards, then \code{for r}, read blocks that are not ready. Go by length, or let $l$ run downwards.
+\item \textbf{First instead of last.} If the two sides influence each other after your split, you probably split at the first operation. Try the last one.
+\item \textbf{Forgotten base cases.} Decide what an empty block and a block of one element are worth, and make sure that the recurrence never reads something like $l + 1 > r$.
+\item \textbf{Circle too long.} On the doubled row, blocks longer than $n$ use an element twice. Do not compute them.
+\item \textbf{Counting twice.} When counting, each object must have exactly one split. Follow the first element, or the first complete piece.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Removal Game}{https://cses.fi/problemset/task/1097}{Easy}
+\prob{Codeforces}{XOR-pyramid}{https://codeforces.com/problemset/problem/983/B}{1800}
+\prob{Codeforces}{The Sports Festival}{https://codeforces.com/problemset/problem/1509/C}{1800}
+\prob{USACO}{248}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=647}{Medium}
+\prob{AtCoder}{Make Pair}{https://atcoder.jp/contests/abc217/tasks/abc217_f}{Medium}
+\prob{Codeforces}{Zuma}{https://codeforces.com/problemset/problem/607/B}{1900}
+\prob{Codeforces}{Coloring Brackets}{https://codeforces.com/problemset/problem/149/D}{1900}
+\prob{Codeforces}{Clear the String}{https://codeforces.com/problemset/problem/1132/F}{2000}
+\prob{oj.uz}{Collecting Stamps 3}{https://oj.uz/problem/view/JOI20_ho_t3}{Hard}
+\prob{USACO}{Greedy Pie Eaters}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=972}{Hard}
+\prob{Codeforces}{Vasya and Binary String}{https://codeforces.com/problemset/problem/1107/E}{2400}
+\prob{Codeforces}{Paint}{https://codeforces.com/problemset/problem/1572/C}{2700}
+\end{problems}
