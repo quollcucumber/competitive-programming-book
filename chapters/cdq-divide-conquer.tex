@@ -1,0 +1,249 @@
+\chapter{CDQ Divide and Conquer}\label{ch:cdq-divide-conquer}
+\chapterinfo{4}{\chref{divide-and-conquer}, \chref{sorting}, \chref{fenwick-tree}}{$O(n \log^2 n)$ time and $O(n)$ memory for $n$ points in three dimensions, or $n$ operations on points in the plane}
+
+Many counting problems ask, for every element, how many others are ``smaller'' in several ways at once. With one condition we sort. With two we sort by the first and keep a Fenwick tree over the second. With three, the usual answer is a tree of trees, which is long to write and heavy on memory. This chapter gives a way to remove one condition with a recursion of a few lines.
+
+The same recursion can treat \emph{time} as a condition. That lets us answer questions about a changing set of points using only tools for a set that does not change. The method is named after Chen Danqi, who wrote it up in 2008 for the Chinese national team.
+
+\section{The problem}
+
+There are $n$ points. Point $i$ has coordinates $(a_i, b_i, c_i)$. For each $j$ we want the number of points $i \ne j$ with
+\[ a_i \le a_j, \qquad b_i \le b_j, \qquad c_i \le c_j. \]
+We say that point $i$ is \emph{dominated by} point $j$. This is called the 3D partial order problem. Comparing all pairs takes $O(n^2)$ time, about $4 \cdot 10^{10}$ comparisons for $n = 200\,000$.
+
+First recall the case of two coordinates. Sort the points by $a$ and go through them in this order. All points with a smaller $a$ have been passed already, so the first condition is settled by the order. Keep the $b$ values of passed points in a Fenwick tree and ask how many are $\le b_j$. This costs $O(n \log n)$.
+
+With three coordinates, sorting by $a$ again settles the first condition. The remaining question, ``among passed points, how many have $b_i \le b_j$ and $c_i \le c_j$?'', has two conditions on a set that grows. That is what the tree of trees was for.
+
+\section{Splitting the pairs}
+
+Assume for now that all $a_i$ are different, and sort the points by $a$. Number them $0, 1, \dots, n-1$ in the new order. The condition $a_i \le a_j$ becomes $i < j$.
+
+We need the pairs $(i, j)$ with $i < j$ and the two other conditions. Cut the array in the middle, at position $m$. Every pair is of one of three kinds:
+\begin{enumerate}
+\item both $i$ and $j$ in the left half,
+\item both in the right half,
+\item $i$ in the left half and $j$ in the right half.
+\end{enumerate}
+The first two kinds are the same problem on half the points, so recursion handles them. Look at the third kind. There $i < j$ holds automatically. The first condition is \emph{gone}, and what is left has two conditions between two fixed sets. We know how to do that with sorting and a Fenwick tree.
+
+The picture shows every pair $i < j$ for $n = 8$ as a cell. Each square is the third kind for one call of the recursion. Together the squares cover every pair exactly once.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.52]
+\foreach \j in {0,...,7}{\node[font=\small] at (\j+0.5,0.45){\j};\node[font=\small] at (-0.45,-\j-0.5){\j};}
+\foreach \a/\s/\col in {0/4/soft,0/2/mint,4/2/mint,0/1/warm,2/1/warm,4/1/warm,6/1/warm}{
+ \fill[\col] (\a+\s,-\a) rectangle ++(\s,-\s);}
+\draw[black!25] (0,0) grid (8,-8);
+\foreach \a/\s in {0/4,0/2,4/2,0/1,2/1,4/1,6/1}{\draw[ink,thick] (\a+\s,-\a) rectangle ++(\s,-\s);}
+\node at (4,1.15){right index $j$};\node[rotate=90] at (-1.15,-4){left index $i$};
+\node[anchor=west,font=\small] at (8.8,-1.5){\tikz\draw[ink,fill=soft](0,0)rectangle(0.3,0.3); first cut: $i \in [0,4)$, $j \in [4, 8)$};
+\node[anchor=west,font=\small] at (8.8,-2.7){\tikz\draw[ink,fill=mint](0,0)rectangle(0.3,0.3); the two calls below it};
+\node[anchor=west,font=\small] at (8.8,-3.9){\tikz\draw[ink,fill=warm](0,0)rectangle(0.3,0.3); the four calls below those};
+\end{tikzpicture}
+\end{center}
+
+\begin{idea}
+Sort by the first condition and split in the middle. For pairs that cross the middle the first condition is always true, so only the other conditions remain. Pairs on one side are left to the recursion.
+\end{idea}
+
+This is merge sort's way to count inversions (\chref{sorting}) with one more condition on top.
+
+\section{The crossing step}
+
+We have a left half $L$ and a right half $R$, and for each $j \in R$ we want the number of $i \in L$ with $b_i \le b_j$ and $c_i \le c_j$.
+
+Sort $L$ by $b$ and sort $R$ by $b$. Go through $R$ in increasing $b$ with a pointer into $L$. Before treating $j$, move the pointer over all $i$ with $b_i \le b_j$ and add each $c_i$ to a Fenwick tree. Then the tree holds exactly the points of $L$ that satisfy the $b$ condition, and a prefix sum gives how many have $c_i \le c_j$. The pointer never goes back, since the values $b_j$ increase.
+
+\begin{example}[Worked example: one crossing step]
+Six points, sorted by $a$, so $a$ is just the position.
+
+\begin{center}\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+point & P & Q & R & S & T & U\\\midrule
+$a$ & 1 & 2 & 3 & 4 & 5 & 6\\
+$b$ & 3 & 1 & 4 & 2 & 5 & 3\\
+$c$ & 2 & 4 & 1 & 3 & 5 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+
+The left half is P, Q, R and the right half is S, T, U. Sorted by $b$ they are Q(1), P(3), R(4) and S(2), U(3), T(5).
+
+\begin{center}\small
+\begin{tabular}{@{}lllc@{}}
+\toprule
+right point & left points added before it & values $c$ in the tree & how many $\le c$ of the right point\\\midrule
+S: $b = 2$, $c = 3$ & Q & $\{4\}$ & 0\\
+U: $b = 3$, $c = 4$ & P & $\{2, 4\}$ & 2\\
+T: $b = 5$, $c = 5$ & R & $\{1, 2, 4\}$ & 3\\\bottomrule
+\end{tabular}
+\end{center}
+
+The recursion on the right half adds the pairs (S, T) and (S, U). The recursion on the left half finds nothing: for each of the pairs (P, Q), (P, R), (Q, R) one coordinate goes down. The final counts are U: $3$ and T: $4$, and $0$ for the others. As a check, U $= (6, 3, 4)$ dominates P, Q and S; it does not dominate R and T, whose $b$ is larger.
+\end{example}
+
+\subsection*{Emptying the tree}
+After the crossing step the tree must be empty for the next call. Do not refill the whole array with zeros. There are about $n$ calls and the tree has up to $n$ entries, so that alone would cost $O(n^2)$. Subtract what you added instead, which costs as much as adding it did.
+
+\subsection*{Sorting by the second coordinate for free}
+Sorting inside every call works, and costs $O(n \log n)$ per level of the recursion, the same as the Fenwick operations. But we can do better by running merge sort at the same time: let each call finish by leaving its part sorted by $b$. When both halves have returned they are sorted by $b$, we do the crossing step, and then merge them.
+
+Is it allowed to change the order inside a half? The crossing step uses the $a$ condition only in the form ``everything in the left half comes before everything in the right half''. Reordering \emph{inside} a half does not change that. It would be wrong to reorder a half \emph{before} its own recursive call.
+
+\section{Equal values}
+
+If $a$ values can be equal, then $a_i \le a_j$ can hold with $i > j$ in the sorted order, and such pairs are missed. Sort by $a$, break ties by $b$, and break remaining ties by $c$. Suppose now that $a_i \le a_j$, $b_i \le b_j$, $c_i \le c_j$, and the points are not identical. Then at the first coordinate where they differ, $i$ is smaller. So $i$ comes first, and the pair is counted.
+
+What remains are identical points. Each should count the others, but the sweep only counts copies that come earlier. In a group of $k$ identical points the first one misses $k - 1$ copies, the second misses $k - 2$, and so on. The code adds these at the start.
+
+If the problem has strict inequalities, $a_i < a_j$ and so on, you need the reverse: equal $a$ must \emph{not} be counted. Sort by $a$ and break ties by \emph{decreasing} $b$. Then for equal $a$, an earlier point never has a smaller $b$, and the strict test $b_i < b_j$ in the crossing step rejects the pair.
+
+\cppfile{cdq-divide-conquer/dominance3d.hpp}{For every point, how many points it dominates}
+
+\begin{claim}
+The algorithm counts every pair of dominated and dominating points exactly once.
+\end{claim}
+\begin{proof}
+After sorting, take a pair $i < j$. Follow the recursion from the full range. As long as both positions are in the same half, go into that half. Ranges shrink to size one, so at some call the two are separated, with $i$ on the left and $j$ on the right. That call is unique: calls above it have both in one half, and calls below or elsewhere do not contain both. In its crossing step the pair is counted exactly if $b_i \le b_j$ and $c_i \le c_j$. Pairs with $i > j$ in sorted order are dominations only for identical points, and those were added separately.
+\end{proof}
+
+\subsection*{Cost}
+A call on $k$ points does $O(k)$ pointer steps and $O(k)$ Fenwick operations of $O(\log n)$ each. On each level of the recursion the calls together have $n$ points, and there are $O(\log n)$ levels. The total is $O(n \log^2 n)$. The memory is $O(n)$, compared with $O(n \log n)$ or more for a tree of trees, and the Fenwick tree has a very small constant. On a normal machine $n = 200\,000$ takes around a tenth of a second.
+
+\section{Time as a coordinate}
+
+Now the points arrive one by one, mixed with questions. There are $q$ operations in total:
+\begin{itemize}
+\item \emph{add} a point $(x, y)$ with weight $w$;
+\item \emph{ask} for the total weight of the points now inside a rectangle.
+\end{itemize}
+If all points were there from the start, we could sort by $x$, sweep, and keep a Fenwick tree over $y$. The trouble is that the set changes. But look at which additions matter to a given question. An addition counts if
+\begin{itemize}
+\item its time is before the time of the question,
+\item its $x$ is in the right range,
+\item its $y$ is in the right range.
+\end{itemize}
+Time is one more coordinate. If we may read all operations before answering (this is what \emph{offline} means), then the problem is a 3D partial order, and it is already sorted by the first coordinate, because operations are given in time order.
+
+One adjustment makes the conditions one-sided. Let $S(x, y)$ be the weight of the points with $x' < x$ and $y' < y$. The rectangle $[x_1, x_2) \times [y_1, y_2)$ has weight
+\[ S(x_2, y_2) - S(x_1, y_2) - S(x_2, y_1) + S(x_1, y_1), \]
+the same inclusion and exclusion of corners as for 2D prefix sums (\chref{prefix-sums}). So each question turns into four prefix questions with signs.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.95]
+\foreach \i/\t/\c in {0/add/soft,1/ask/warm,2/add/soft,3/add/soft,4/ask/warm,5/add/soft,6/ask/warm,7/ask/warm}{
+ \node[draw=ink,fill=\c,minimum width=1.1cm,minimum height=0.6cm,font=\small] (n\i) at (\i*1.3,0){\t};
+ \node[font=\scriptsize] at (\i*1.3,0.5){\i};}
+\draw[accent,dashed,thick] (4.55,0.8)--(4.55,-1.75);
+\foreach \i/\j in {0/4,2/4,3/4}\draw[-{Stealth},ink] (n\i.south) to[bend right=32] (n\j.south);
+\foreach \i/\j in {0/7,2/7,3/7}\draw[-{Stealth},black!35] (n\i.south) to[bend right=28] (n\j.south);
+\node[font=\small,anchor=east] at (4.4,1.0){left half: only its additions act};
+\node[font=\small,anchor=west] at (4.7,1.0){right half: only its questions listen};
+\end{tikzpicture}
+\end{center}
+
+In a crossing step, all additions of the left half happened before all questions of the right half. So during that step the left half is a \emph{fixed} set of points, and the right half is a batch of questions about it. Additions in the right half and questions in the left half are ignored. The arrows in the picture show some of the pairs that are treated at the first cut (the question at time $6$ is left out to keep it readable).
+
+\begin{example}[Worked example: a changing set]
+Operations at times $0$ to $4$:
+\begin{center}\small
+\begin{tabular}{@{}cl@{}}
+\toprule
+time & operation\\\midrule
+0 & add weight 5 at $(2, 3)$\\
+1 & ask $S(4, 4)$\\
+2 & add weight 2 at $(3, 1)$\\
+3 & add weight 7 at $(6, 2)$\\
+4 & ask $S(5, 4)$\\\bottomrule
+\end{tabular}
+\end{center}
+The first cut separates times $0, 1$ from $2, 3, 4$. The only question on the right is at time $4$, and the only addition on the left is at time $0$. It has $2 < 5$ and $3 < 4$, so it gives $5$. Inside the left part, the cut between $0$ and $1$ gives $5$ to the question at time $1$. Inside the right part, with $2$ on one side and $3, 4$ on the other, the addition at time $2$ gives $2$ to the question at time $4$. Finally the addition at time $3$ has $x = 6 \ge 5$ and gives nothing. The answers are $5$ and $5 + 2 = 7$.
+\end{example}
+
+Each question collects its answer in pieces, at most one piece per level of the recursion. This works because a total can be put together from the totals of disjoint sets.
+
+\cppfile{cdq-divide-conquer/dynamic_rectangle_sum.hpp}{Rectangle sums with points added over time}
+
+Removing a point is the same as adding it again with weight $-w$. Changing a weight adds the difference. With $q$ operations this runs in $O(q \log^2 q)$.
+
+\section{Turning updates into something static}
+
+Nothing in the last section was special to rectangles. Here is the general recipe. Suppose you can solve this \emph{static} problem: given a fixed set of $k$ objects and $k$ questions, answer all questions in time $F(k)$. Suppose also that
+\begin{itemize}
+\item objects are only added (or a removal can be written as adding an opposite), and
+\item the answer to a question about a union of two disjoint sets can be computed from the two answers. Examples are a sum, a count, a minimum, a maximum.
+\end{itemize}
+Then questions mixed with additions can be answered in $O(F(q) \log q)$ time, if $F(k)/k$ does not decrease as $k$ grows: call the static solver on ``left additions, right questions'' at every node of the recursion. On each level the sizes add up to $q$, so the cost of a level is at most of order $F(q)$.
+
+For example, let the objects be lines $y = s x + t$ and the question ``what is the largest value at $x$?''. In the static case, sort the lines by slope, build the upper envelope, sort the questions by $x$ and walk along it (\chref{convex-hull-trick}). With the recursion, lines and questions can come in any order.
+
+A minimum has no opposite, so for ``smallest value'' with removals the subtraction trick fails. In that case give each object the \emph{interval} of time during which it exists, and use a segment tree over time, as in \chref{offline-dynamic-connectivity}.
+
+\section{When later answers depend on earlier ones}
+
+So far all contributions were known in advance and the crossing step could run at any moment. In a dynamic program, the value that the left half contributes is itself something to compute. Then the order of the three steps matters.
+
+Here is a clean example. Given pairs $(x_0, y_0), \dots, (x_{n-1}, y_{n-1})$, find the longest chain of indices $i_1 < i_2 < \dots$ in which both $x$ and $y$ strictly increase. Let $\mathit{best}_j$ be the length of the longest chain that ends at $j$:
+\[ \mathit{best}_j = 1 + \max\bigl(0,\ \max \{ \mathit{best}_i : i < j,\ x_i < x_j,\ y_i < y_j \}\bigr). \]
+Three conditions again: index, $x$, and $y$. This time a Fenwick tree for prefix \emph{maximum} replaces the counting tree. For an element $j$ in the right half, the left half offers the largest $\mathit{best}_i$ among those with smaller $x$ and $y$.
+
+These offers are only right if every $\mathit{best}_i$ in the left half is final. And the right half may start its own recursion only when it has received what the left half offers. So the order is fixed:
+\begin{enumerate}
+\item solve the left half completely;
+\item crossing step from left to right;
+\item solve the right half.
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}[box/.style={draw=ink,minimum height=0.55cm,font=\small,inner sep=2pt},num/.style={circle,fill=accent,text=white,font=\scriptsize\bfseries,inner sep=1.5pt}]
+\node[box,minimum width=8cm] (r) at (0,0){indices $0..7$};
+\node[box,minimum width=3.7cm,fill=mint] (a) at (-2.15,-1.4){$0..3$: all final};
+\node[box,minimum width=3.7cm,fill=soft] (b) at (2.15,-1.4){$4..7$: waits};
+\draw[-{Stealth},thick] (r.south -| a)--(a);\draw[-{Stealth},thick] (r.south -| b)--(b);
+\draw[-{Stealth},thick,accent] (a)--(b);
+\node[num] at (-2.5,-0.7){1};\node[num] at (0,-1.02){2};\node[num] at (2.5,-0.7){3};
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}
+When the call on a range $[l, r)$ begins, suppose every element in it has already received the offers of all indices below $l$. Then when the call ends, all $\mathit{best}$ values in the range are final.
+\end{claim}
+\begin{proof}
+Induction on the length. For length $1$ the element has received the offers of all smaller indices, so it is final. For a longer range, the left half satisfies the assumption and is final after step 1. In step 2 every element of the right half receives the offers of the left half, so it now has the offers of all indices below $m$. That is the assumption for the right half, and step 3 makes it final.
+\end{proof}
+
+The merge sort trick needs care here. In step 2 the right half must be sorted by $x$, but step 3 needs it in index order. So we sort it for the crossing step and then restore it. This costs another $O(\log n)$ per element and level, which does not change the total of $O(n \log^2 n)$.
+
+\cppfile{cdq-divide-conquer/chain_dp.hpp}{Longest chain increasing in two values}
+
+A maximum cannot be undone by subtracting, so the entries that were touched are set back to $0$. This is safe because the tree was empty at the start of the step.
+
+\section{More conditions}
+
+For a fourth coordinate, apply the trick twice. The outer recursion removes the first condition: mark each element as ``left'' or ``right''. Then run a second recursion on the marked elements, sorted by the second coordinate, which counts only pairs with a left element as $i$ and a right element as $j$. Each extra dimension costs another factor $O(\log n)$. For five or more conditions a bitset with $O(n^2 / 64)$ work is usually faster; see \chref{bitset-tricks}.
+
+If the task forces you to answer each question before you see the next one, offline methods are out, and you need a structure from \chref{two-dimensional-trees}.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Clearing the whole tree in each call.} This turns $O(n \log^2 n)$ into $O(n^2)$. Undo your additions.
+\item \textbf{Undoing too much.} Remove only the elements that the pointer passed, not the whole left half.
+\item \textbf{Ties.} Decide for each condition whether it is $<$ or $\le$, and test with many equal values. Most wrong answers come from here.
+\item \textbf{Wrong order in a DP.} If values depend on each other, it must be left, crossing, right. If nothing depends on anything, any order works.
+\item \textbf{Sorting before the recursion.} Reordering by $b$ before the recursive calls destroys the order by $a$.
+\item \textbf{Overflow of the event list.} Each rectangle makes four events, so arrays need room for four times the number of questions.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Point Add Rectangle Sum}{https://judge.yosupo.jp/problem/point_add_rectangle_sum}{Medium}
+\prob{Codeforces}{Little Artem and Time Machine}{https://codeforces.com/problemset/problem/641/E}{2000}
+\prob{Codeforces}{Radio stations}{https://codeforces.com/problemset/problem/762/E}{2200}
+\prob{Codeforces}{AI robots}{https://codeforces.com/problemset/problem/1045/G}{2200}
+\prob{oj.uz}{Examination}{https://oj.uz/problem/view/JOI19_examination}{Medium}
+\prob{Codeforces}{Ball}{https://codeforces.com/problemset/problem/12/D}{2400}
+\prob{Codeforces}{Intersection of Permutations}{https://codeforces.com/problemset/problem/1093/E}{2400}
+\prob{Codeforces}{Goodbye Souvenir}{https://codeforces.com/problemset/problem/848/C}{2600}
+\prob{oj.uz}{Street Lamps}{https://oj.uz/problem/view/APIO19_street_lamps}{Hard}
+\end{problems}
