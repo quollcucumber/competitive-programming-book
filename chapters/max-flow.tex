@@ -1,0 +1,291 @@
+\chapter{Maximum Flow}\label{ch:max-flow}
+\chapterinfo{4}{\chref{graph-traversal}, \chref{complexity}}{Dinic: $O(V^2E)$ in general, $O(E\sqrt V)$ for bipartite matching networks, usually far faster than the bound}
+
+\tikzset{mfv/.style={circle,draw=ink,fill=white,minimum size=0.72cm,inner sep=0pt,font=\small},
+ mfe/.style={-{Stealth[length=2mm]},draw=ink!75},mfl/.style={font=\scriptsize,fill=white,inner sep=1.2pt},
+ mfhot/.style={mfe,draw=accent,very thick},mfback/.style={mfe,draw=leaf,dashed}}
+
+A pumping station has to push as much water per minute as possible to a town, through a network of one-way pipes. Every pipe has a limit on how much it can carry per minute, and water cannot pile up at a junction. How much can arrive?
+
+The same question turns up in problems with no water in them: pairing people with jobs, routing trains that may not share a track, finding the cheapest set of roads to close. This chapter builds the algorithm. \chref{min-cut-modelling} and \chref{bipartite-matching} are about recognising such problems.
+
+\section{What a flow is}
+
+We are given a directed graph with $V$ vertices and $E$ edges. Every edge $u \to v$ has a \emph{capacity} $c(u,v) \ge 0$, the most it can carry. Two different vertices are special: the \emph{source} $s$, where flow starts, and the \emph{sink} $t$, where it ends.
+
+\begin{definition}
+A \emph{flow} gives every edge a number $f(u,v)$ such that
+\begin{itemize}
+\item $0 \le f(u,v) \le c(u,v)$ for every edge (the capacity rule);
+\item for every vertex other than $s$ and $t$, the total on the edges coming in equals the total on the edges going out (the conservation rule).
+\end{itemize}
+Its \emph{value} is the total leaving $s$ minus the total entering $s$. A \emph{maximum flow} is a flow of the largest possible value.
+\end{definition}
+
+If two edges join the same pair of vertices we treat them separately; writing $f(u,v)$ for ``the flow on this edge'' is only a shorthand.
+
+\begin{center}
+\begin{tikzpicture}[x=2.1cm,y=1.25cm]
+\node[mfv] (s) at (0,0){$s$};\node[mfv] (a) at (1.3,1){$a$};\node[mfv] (b) at (1.3,-1){$b$};\node[mfv] (t) at (2.6,0){$t$};
+\draw[mfe] (s)--node[mfl]{3}(a);\draw[mfe] (s)--node[mfl]{2}(b);\draw[mfe] (a)--node[mfl]{2}(b);\draw[mfe] (a)--node[mfl]{2}(t);\draw[mfe] (b)--node[mfl]{3}(t);
+\node[font=\small] at (1.3,-1.75){capacities};
+\begin{scope}[xshift=7.4cm]
+\node[mfv] (s) at (0,0){$s$};\node[mfv] (a) at (1.3,1){$a$};\node[mfv] (b) at (1.3,-1){$b$};\node[mfv] (t) at (2.6,0){$t$};
+\draw[mfe] (s)--node[mfl]{3/3}(a);\draw[mfe] (s)--node[mfl]{1/2}(b);\draw[mfe] (a)--node[mfl]{2/2}(b);\draw[mfe] (a)--node[mfl]{1/2}(t);\draw[mfe] (b)--node[mfl]{3/3}(t);
+\node[font=\small] at (1.3,-1.75){a flow of value 4, written flow/capacity};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+In the right-hand picture, $a$ receives 3 and passes on $2+1$, while $b$ receives $1+2$ and passes on 3. The rules hold and 4 units reach $t$.
+
+\section{Why the simple greedy gets stuck}
+
+A natural first attempt is to find a path from $s$ to $t$ on which every edge has room left, send as much as fits, and repeat until there is no such path.
+
+The flow of value 4 above is what this can produce: 2 units along $s \to a \to b \to t$, then 1 along $s \to a \to t$, then 1 along $s \to b \to t$. Now try to continue. The only edge out of $s$ with room is $s \to b$, and the only edge out of $b$ is full. The greedy stops at 4.
+
+But 5 is possible: use $s \to a \to b \to t$ for only 1 unit, $s \to a \to t$ for 2, and $s \to b \to t$ for 2. Sending 2 units over $a \to b$ was a mistake, and the greedy has no way to take it back. The repair is to let it.
+
+\begin{idea}[Room to undo]
+If an edge $u \to v$ carries $f$ units, then the total moving from $u$ to $v$ can still go up by $c - f$, and it can also go \emph{down} by $f$. Going down by one unit has the same effect on the two ends as sending one new unit from $v$ to $u$. So record two amounts of room for the edge: $c - f$ in the direction $u \to v$, and $f$ in the direction $v \to u$.
+\end{idea}
+
+These amounts are called \emph{residual capacities}. The \emph{residual graph} has an edge wherever the residual capacity is above $0$. A path from $s$ to $t$ in the residual graph is called an \emph{augmenting path}. Its \emph{bottleneck} is the smallest residual capacity on it. Sending the bottleneck along the path means: on each edge used forwards add it to the flow, on each edge used backwards subtract it.
+
+The result is still a flow. On each edge the residual capacity guarantees $0 \le f \le c$. At a vertex in the middle of the path, one path edge arrives and one leaves. In each of the four combinations of forwards and backwards the change cancels. For instance, if we arrive forwards on $x \to v$ and leave backwards along $y \to v$, then $v$ receives more from $x$ and the same amount less from $y$.
+
+\begin{example}[Undoing a bad choice]
+Here is the residual graph of the flow of value 4. Dashed green edges are the ones that undo existing flow. Edges with residual capacity 0 are not drawn.
+
+\begin{center}
+\begin{tikzpicture}[x=2.4cm,y=1.35cm]
+\node[mfv] (s) at (0,0){$s$};\node[mfv] (a) at (1.3,1){$a$};\node[mfv] (b) at (1.3,-1){$b$};\node[mfv] (t) at (2.6,0){$t$};
+\draw[mfback] (a)--node[mfl]{3}(s);
+\draw[mfhot] (s) to[bend left=14] node[mfl]{1}(b);\draw[mfback] (b) to[bend left=14] node[mfl]{1}(s);
+\draw[mfback,draw=accent,very thick] (b)--node[mfl]{2}(a);
+\draw[mfhot] (a) to[bend left=14] node[mfl]{1}(t);\draw[mfback] (t) to[bend left=14] node[mfl]{1}(a);
+\draw[mfback] (t)--node[mfl]{3}(b);
+\end{tikzpicture}
+\end{center}
+
+The orange path $s \to b \to a \to t$ has bottleneck $\min(1,2,1) = 1$. Sending 1 unit makes $f(s,b) = 2$, lowers $f(a,b)$ from 2 to 1, and makes $f(a,t) = 2$. The value is now 5. In terms of water, one unit that used to go from $a$ to $b$ now goes from $a$ straight to $t$, and a new unit from $s$ takes its place at $b$.
+
+Both edges out of $s$ are full, so no augmenting path is left and no flow can have a larger value.
+\end{example}
+
+The method ``while there is an augmenting path, send its bottleneck'' is due to Ford and Fulkerson. It raises one question straight away: when no augmenting path is left, is the flow really maximum, or could we be stuck again?
+
+\section{Cuts, and the proof that we may stop}
+
+A \emph{cut} is a split of the vertices into a set $A$ containing $s$ and the set $B$ of all other vertices, which must contain $t$. The \emph{capacity of the cut}, written $c(A,B)$, is the total capacity of the edges that go from $A$ to $B$. Edges from $B$ to $A$ do not count. If we delete every edge from $A$ to $B$, there is no path from $s$ to $t$ left, since such a path would have to leave $A$ somewhere.
+
+\begin{lemma}\label{max-flow:crossing}
+For any flow of value $F$ and any cut, $F$ equals the flow on edges from $A$ to $B$ minus the flow on edges from $B$ to $A$. In particular $F \le c(A,B)$.
+\end{lemma}
+\begin{proof}
+For each vertex $v$ in $A$, take its outflow minus its inflow. This is $F$ for $v = s$ and $0$ for the others, so the sum over $A$ is $F$. Now count the same sum edge by edge. An edge with both ends in $A$ is added once and subtracted once. An edge from $A$ to $B$ is only added, and an edge from $B$ to $A$ is only subtracted. That gives the first statement. The added part is at most $c(A,B)$ and the subtracted part is at least 0, which gives the second.
+\end{proof}
+
+So every cut is an upper limit for every flow. If we ever find a flow and a cut with the same number, both must be the best possible.
+
+\begin{theorem}[Max-flow min-cut]\label{max-flow:mfmc}
+For a flow $f$ of value $F$, these three statements are equivalent.
+\begin{enumerate}
+\item $f$ is a maximum flow.
+\item There is no augmenting path for $f$.
+\item Some cut has capacity exactly $F$.
+\end{enumerate}
+Hence the maximum value of a flow equals the minimum capacity of a cut.
+\end{theorem}
+\begin{proof}
+(1) gives (2), because an augmenting path would produce a flow of larger value.
+
+(3) gives (1), because by Lemma~\ref{max-flow:crossing} no flow can have a value above the capacity of that cut.
+
+For (2) gives (3), let $A$ be the set of vertices that can be reached from $s$ in the residual graph. Then $s$ is in $A$, and $t$ is not, since there is no augmenting path. Look at an edge $u \to v$ from $A$ to $B$. If it had room, $v$ would be reachable. So it is full. Look at an edge $v \to u$ from $B$ to $A$. If it carried flow, then its undo edge $u \to v$ would make $v$ reachable. So it carries 0. By Lemma~\ref{max-flow:crossing}, $F = c(A,B) - 0$.
+
+A maximum flow exists: with whole-number capacities the possible values are bounded by the total capacity out of $s$, and Ford-Fulkerson, which adds at least 1 each time, must stop. (For real capacities existence follows from a continuity argument, or from the bounded number of rounds shown for Dinic below.) At that point (2) holds, so the flow value and the cut capacity agree.
+\end{proof}
+
+The proof also hands us a minimum cut for free: run a BFS from $s$ in the final residual graph and let $A$ be what it reaches.
+
+\subsection{Whole numbers stay whole}
+
+If all capacities are integers, every bottleneck is an integer, so the flow on every edge is an integer at all times. Therefore there is a maximum flow that uses whole numbers only. This sounds modest and is the reason flows solve combinatorial problems: with capacity 1, an edge is used or it is not used, never half used.
+
+\subsection{How many rounds?}
+
+One search costs $O(E)$ (assuming $E \ge V - 1$, which we do from now on). Each round adds at least 1, so Ford-Fulkerson costs $O(E \cdot F)$, where $F$ is the final value. This is fine if $F$ is small, and terrible otherwise. In the following network a DFS could use the middle edge every time, alternating between $s \to a \to b \to t$ and $s \to b \to a \to t$, and gain 1 per round. That takes two million rounds, although two rounds suffice.
+
+\begin{center}
+\begin{tikzpicture}[x=2.1cm,y=0.95cm]
+\node[mfv] (s) at (0,0){$s$};\node[mfv] (a) at (1.3,1){$a$};\node[mfv] (b) at (1.3,-1){$b$};\node[mfv] (t) at (2.6,0){$t$};
+\draw[mfe] (s)--node[mfl]{$10^6$}(a);\draw[mfe] (s)--node[mfl]{$10^6$}(b);\draw[mfe] (a)--node[mfl]{1}(b);\draw[mfe] (a)--node[mfl]{$10^6$}(t);\draw[mfe] (b)--node[mfl]{$10^6$}(t);
+\end{tikzpicture}
+\end{center}
+
+With irrational capacities the method can even run forever. The path has to be chosen with some care.
+
+\section{First repair: look for wide paths}
+
+The bad network wastes time on a path with room 1 when there are paths with room $10^6$. So insist on wide paths first. Fix a number \code{step}, and search using only edges whose residual capacity is at least \code{step}. When there is no such path, halve \code{step}. At \code{step} $= 1$ this is ordinary Ford-Fulkerson, so with integer capacities the final flow is maximum.
+
+\begin{claim}
+Each value of \code{step} is used for at most $2E$ successful searches.
+\end{claim}
+\begin{proof}
+Consider the moment when the previous value, $2\cdot\text{\code{step}}$, ran out of paths. Let $A$ be the vertices reachable from $s$ through edges with residual capacity at least $2\cdot\text{\code{step}}$. Every edge of the residual graph that leaves $A$ has residual capacity below $2\cdot\text{\code{step}}$. Each original edge contributes at most one residual edge from $A$ to the rest: its forward version if it leaves $A$, or its undo version if it enters $A$. By Lemma~\ref{max-flow:crossing}, applied to what can still be added, the value can grow by less than $E \cdot 2\cdot\text{\code{step}}$ from now on. Every successful search with the current value adds at least \code{step}, so there are fewer than $2E$ of them. (For the first value of \code{step} that finds a path, no edge has capacity $2\cdot\text{\code{step}}$ or more, or an earlier value was exhausted, so the same argument applies.)
+\end{proof}
+
+If $C$ is the largest capacity, about $\log_2 C$ step values matter, so the cost is $O(E^2 \log C)$. This is called \emph{capacity scaling}. The code is short enough to be useful by itself.
+
+\cppfile{max-flow/ford_fulkerson.hpp}{Ford-Fulkerson with capacity scaling}
+
+Look at how edges are stored. Each edge and its undo edge sit next to each other in one array, at positions $2k$ and $2k+1$. Flipping the last bit with \code{id\^{}1} jumps between them. We never store the flow itself: for a normal edge it equals the residual capacity of its partner.
+
+\section{Dinic's algorithm}
+
+The other repair is to prefer \emph{short} paths, and to handle all paths of the same length together.
+
+\begin{idea}
+Run a BFS from $s$ in the residual graph. The \emph{level} of a vertex is its distance from $s$, counted in edges. Keep only the edges that go from one level to exactly the next one. Every path that remains is a shortest path. Send flow along these until none is left, then rebuild the levels and repeat. One such round is called a \emph{phase}.
+\end{idea}
+
+A flow inside the level graph that leaves no path from $s$ to $t$ with room on every edge is called a \emph{blocking flow}. It need not be a maximum flow of the level graph, because within a phase we do not use undo edges: they go from a level to the one before it.
+
+\needspace{15\baselineskip}
+\begin{example}[Two phases]
+Numbers are residual capacities. The BFS levels are written below the columns.
+
+\begin{center}
+\begin{tikzpicture}[x=2.5cm,y=1.35cm]
+\node[mfv] (s) at (0,0){$s$};\node[mfv] (a) at (1.1,1){$a$};\node[mfv] (b) at (1.1,-1){$b$};\node[mfv] (c) at (2.5,1){$c$};\node[mfv] (d) at (2.5,-1){$d$};\node[mfv] (t) at (3.6,0){$t$};
+\draw[mfe] (s)--node[mfl]{10}(a);\draw[mfe] (s)--node[mfl]{12}(b);\draw[mfe,dotted] (a)--node[mfl]{2}(b);\draw[mfe] (a)--node[mfl]{4}(c);\draw[mfe] (a)--node[mfl]{8}(d);\draw[mfe] (b)--node[mfl]{9}(d);\draw[mfe,dotted] (d)--node[mfl]{6}(c);\draw[mfe] (c)--node[mfl]{10}(t);\draw[mfe] (d)--node[mfl]{9}(t);
+\foreach \x/\k in {0/0,1.1/1,2.5/2,3.6/3}\node[font=\scriptsize,text=accent] at (\x,-1.7){level \k};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Phase 1.} The dotted edges stay inside one level and are ignored. The DFS arrives at $a$ with at most 10 units. It sends 4 through $c$, and the remaining 6 through $d$. Then it arrives at $b$ with at most 12 units and goes to $d$, but $d \to t$ has only $9 - 6 = 3$ left, so 3 get through. The phase sends $4+6+3 = 13$.
+
+\textbf{Phase 2.} Now $s \to a$, $a \to c$ and $d \to t$ are full. The new BFS gives $s$ level 0, $b$ level 1, $d$ level 2, $c$ and $a$ level 3 (the latter over the undo edge $d \to a$), and $t$ level 4.
+
+\begin{center}
+\begin{tikzpicture}[x=2.5cm,y=1.35cm]
+\node[mfv] (s) at (0,0){$s$};\node[mfv] (b) at (1,0){$b$};\node[mfv] (d) at (2,0){$d$};\node[mfv] (c) at (3,0.6){$c$};\node[mfv] (a) at (3,-0.6){$a$};\node[mfv] (t) at (4,0){$t$};
+\draw[mfhot] (s)--node[mfl]{9}(b);\draw[mfhot] (b)--node[mfl]{6}(d);\draw[mfhot] (d)--node[mfl]{6}(c);\draw[mfback] (d)--node[mfl]{6}(a);\draw[mfhot] (c)--node[mfl]{6}(t);
+\end{tikzpicture}
+\end{center}
+The only path to $t$ carries $\min(9,6,6,6) = 6$. The total is 19.
+
+\textbf{After phase 2} the BFS from $s$ reaches only $b$, over $s \to b$ with 3 left. Now $b \to d$ is full, and $a \to b$ carries nothing that could be undone. So $A = \{s, b\}$, and the edges leaving $A$ are $s \to a$ (10) and $b \to d$ (9). Their capacities add up to 19, which confirms that 19 is the maximum.
+\end{example}
+
+\cppfile{max-flow/dinic.hpp}{Dinic's algorithm}
+
+The function \code{send} does not look for one path at a time. It receives a limit, spreads it over the outgoing edges, and reports how much arrived. The array \code{nextEdge} remembers, for each vertex, the first outgoing edge that might still be useful in this phase. If \code{send} leaves an edge behind, that edge is full or its other end cannot get anything more to $t$, and neither changes during the phase. Without this memory a phase can take exponential time.
+
+\subsection{The cost of a phase}
+
+There are two kinds of work. An edge that is given up moves a \code{nextEdge} pointer forward, and this happens at most $2E$ times in a phase (each edge and each undo edge once). The other work is walking along edges that do deliver flow. Each time the recursion arrives at $t$, it has come over at most $V-1$ edges. The amount that arrives is the smallest amount of room left on those edges, so one of them is now full. Undo edges are not used in the phase, so it stays full until the phase ends. Different arrivals fill different edges, so $t$ is reached at most $E$ times. In total a phase costs $O(VE)$.
+
+\subsection{The number of phases}
+
+\begin{claim}\label{max-flow:levels}
+The level of $t$ strictly increases from one phase to the next. So there are at most $V - 1$ phases that send anything, and Dinic's algorithm costs $O(V^2 E)$.
+\end{claim}
+\begin{proof}
+Let $d(v)$ be the level of $v$ at the start of a phase. Every residual edge $u \to v$ at that time satisfies $d(v) \le d(u) + 1$, or BFS would have given $v$ a smaller level. The phase sends flow only over edges with $d(v) = d(u) + 1$. The only edges it can add to the residual graph are their undo edges, which go from a level $k+1$ to level $k$.
+
+So at the end of the phase, every residual edge raises $d$ by at most 1. A path from $s$ to $t$ has to raise $d$ from $0$ to $d(t)$, so it has at least $d(t)$ edges. If it had exactly $d(t)$ edges, each of them would raise $d$ by exactly 1. Then none would be an undo edge added in this phase, and the whole path would lie in the old level graph with room on every edge. The blocking flow has ruled that out. Hence every remaining path has at least $d(t)+1$ edges.
+
+The level of $t$ is at least 1 and at most $V-1$.
+\end{proof}
+
+The argument never used that capacities are integers, so Dinic stops for real capacities too. Taking one BFS path at a time instead of a whole blocking flow gives the \emph{Edmonds-Karp} algorithm. The same reasoning shows that the length of its paths never decreases. For one fixed length each path fills an edge that cannot return until the length grows, so there are at most $E$ paths per length, and the cost is $O(VE^2)$.
+
+\subsection{Unit capacities}
+
+Many modelling problems have capacity 1 almost everywhere, and then Dinic is much better than $O(V^2E)$. Suppose first that every edge has capacity 1. An edge that carries flow is full at once, so each edge is walked once and a phase costs $O(E)$.
+
+\begin{claim}
+With unit capacities there are $O(\sqrt E)$ phases, so the total is $O(E\sqrt E)$.
+\end{claim}
+\begin{proof}
+Let $k = \lceil\sqrt E\,\rceil$. After $k$ phases, $t$ has level more than $k$ by Claim~\ref{max-flow:levels}, or we are done. For each $i$ from $0$ to $k-1$ consider the cut that puts the vertices with level at most $i$ into $A$. A residual edge that leaves $A$ goes from level $i$ to level $i+1$, so the $k$ cuts use different residual edges. A unit edge has room in exactly one direction, 1 unit of it, so there are at most $E$ units of room in the whole residual graph. Hence some cut has at most $E/k \le \sqrt E$ units of room. By Lemma~\ref{max-flow:crossing}, the flow can grow by at most $\sqrt E$ more. Every further phase adds at least 1, which allows at most $\sqrt E$ further phases.
+\end{proof}
+
+If in addition every vertex other than $s$ and $t$ has only one edge going in or only one edge going out, as happens in bipartite matching, the bound is $O(\sqrt V)$ phases. \chref{bipartite-matching} proves that version directly.
+
+For general networks, $O(V^2E)$ is a guarantee and a poor prediction. Contest networks with several thousand vertices and tens of thousands of edges usually finish in a handful of phases. Still, there are networks built to make Dinic slow. If you meet one, scaling can be combined with Dinic (send only over edges with residual capacity at least \code{step}, which costs $O(VE\log C)$), or you can use the next method.
+
+\section{Push-relabel in outline}
+
+The algorithms so far keep a legal flow at all times and search for complete paths. Push-relabel, by Goldberg and Tarjan, works locally: it lets water stand at vertices and moves it one edge at a time.
+
+During the run, a vertex may receive more than it sends. The difference is its \emph{excess}. Each vertex $v$ also has a whole number $h(v)$, its \emph{height}. Water only flows one step down: from $u$ to $v$ if the residual edge $u \to v$ has room and $h(u) = h(v) + 1$. The source is held at height $V$ and the sink at 0; all others start at 0.
+
+\begin{enumerate}
+\item Fill every edge out of $s$. The neighbours of $s$ now have excess.
+\item Take a vertex other than $s$ and $t$ with excess. If it has an edge going one step down with room, \emph{push} as much as possible over it. If it has none, \emph{relabel} it: set its height to one more than the lowest vertex that it has a residual edge to.
+\item Stop when no vertex except $s$ and $t$ has excess. The answer is the amount at $t$.
+\end{enumerate}
+
+\begin{example}[Three vertices]
+Let the edges be $s \to a$ with capacity 3 and $a \to t$ with capacity 2, so $V = 3$ and $h(s) = 3$.
+
+\begin{center}\small
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Step & Reason & $h(a)$ & excess of $a$ & at $t$\\\midrule
+fill $s \to a$ & start & 0 & 3 & 0\\
+relabel $a$ & lowest residual neighbour is $t$ at 0 & 1 & 3 & 0\\
+push 2 over $a \to t$ & one step down & 1 & 1 & 2\\
+relabel $a$ & only $a \to s$ has room, and $h(s)=3$ & 4 & 1 & 2\\
+push 1 over $a \to s$ & one step down & 4 & 0 & 2\\\bottomrule
+\end{tabular}
+\end{center}
+The unit that could not get through is lifted above the source and runs back.
+\end{example}
+
+Why is the result maximum? At all times every residual edge $u \to v$ satisfies $h(u) \le h(v) + 1$. It holds after the start, because all edges out of $s$ are full. A push from $u$ to $v$ can add only the residual edge $v \to u$, which goes up. A relabel picks the largest height that respects the rule. Now a simple path from $s$ to $t$ has at most $V - 1$ edges, and each lowers the height by at most 1, so it cannot get from height $V$ down to 0. There is never an augmenting path. When all excess is gone we have a genuine flow, and Theorem~\ref{max-flow:mfmc} says that it is maximum.
+
+Heights stay below $2V$, because every vertex with excess has a residual path back to $s$, and heights fall by at most 1 per edge of that path. This bounds the relabels, and with a more careful count the pushes. We leave out that count. The result is $O(V^2E)$ pushes for any order of choosing vertices, and $O(V^3)$ total time if vertices with excess wait in a first-in first-out queue.
+
+The code adds one practical trick, the \emph{gap heuristic}. If no vertex has height $k$, for some $0 < k < V$, then nothing above height $k$ can reach $t$ any more, since a path down would have to pass height $k$. All vertices with heights between $k$ and $V$ can jump to $V + 1$ at once.
+
+\cppfile{max-flow/push_relabel.hpp}{Push-relabel with a queue and the gap heuristic}
+
+Push-relabel handles dense graphs and nasty tests well. Dinic is simpler to adapt, for example when edges are added later or when you want to continue from an existing flow, so it is the better default.
+
+\section{Using it}
+
+\begin{itemize}
+\item \textbf{Several sources or sinks.} Add a new source with an unlimited edge to each old one, and a new sink in the same manner. If source $i$ can supply only $x_i$ units, give its edge capacity $x_i$.
+\item \textbf{Undirected edges.} An undirected edge with capacity $c$ can carry $c$ either way. Give both directions residual capacity $c$ in one pair, by passing \code{backCap} $= c$, instead of adding two pairs. (Carrying flow both ways at the same time is never needed, because it cancels.)
+\item \textbf{Vertex capacities.} Split the vertex in two; see \chref{min-cut-modelling}.
+\item \textbf{More edges later.} If you raise a capacity or add an edge after computing a maximum flow, keep the flow and call \code{maxFlow} again. It returns only the amount added.
+\end{itemize}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Capacities that overflow.} The sum of many large edges out of $s$ must fit in \code{long long}. For ``unlimited'' edges use something like $10^{18}$ or a bound on the answer plus one, not \code{LLONG\_MAX}, because undoing adds to the residual capacity.
+\item \textbf{Reading the flow of an undirected edge.} The flow of an edge is the residual capacity of its partner only if the partner started at 0. Otherwise compare with the original capacity.
+\item \textbf{Moving the pointer too early.} In \code{send}, an edge that delivered everything it was asked for may still have room. Advancing \code{nextEdge} past it leaves the phase without a blocking flow, and the level of $t$ may fail to grow.
+\item \textbf{A full edge is not always in a minimum cut.} In the network $s \to a \to t$ with capacities 1 and 1, both edges are full, and each minimum cut contains only one of them. Get the cut from reachability, never from fullness.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Download Speed}{https://cses.fi/problemset/task/1694}{Easy}
+\prob{Kattis}{Waif Until Dark}{https://open.kattis.com/problems/waif}{Easy}
+\prob{SPOJ}{FASTFLOW - Fast Maximum Flow}{https://www.spoj.com/problems/FASTFLOW/}{Medium}
+\prob{AtCoder}{Maxflow}{https://atcoder.jp/contests/practice2/tasks/practice2_d}{Medium}
+\prob{Kattis}{Avoiding the Apocalypse}{https://open.kattis.com/problems/avoidingtheapocalypse}{Medium}
+\prob{Codeforces}{Soldier and Traveling}{https://codeforces.com/problemset/problem/546/E}{2100}
+\prob{Codeforces}{Array and Operations}{https://codeforces.com/problemset/problem/498/C}{2100}
+\prob{Codeforces}{Delivery Bears}{https://codeforces.com/problemset/problem/653/D}{2200}
+\prob{Codeforces}{Fox And Dinner}{https://codeforces.com/problemset/problem/510/E}{2300}
+\prob{AtCoder}{Round Robin}{https://atcoder.jp/contests/abc241/tasks/abc241_g}{Hard}
+\prob{Codeforces}{Special Edges}{https://codeforces.com/problemset/problem/1383/F}{3200}
+\end{problems}

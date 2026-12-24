@@ -1,0 +1,192 @@
+\chapter{The Hungarian Algorithm}\label{ch:hungarian}
+\chapterinfo{4}{\chref{bipartite-matching}}{$O(n^2 m)$ time for $n$ rows and $m \ge n$ columns, $O(m)$ extra memory}
+
+\tikzset{huv/.style={circle,draw=ink,fill=white,minimum size=0.66cm,inner sep=0pt,font=\small},huon/.style={huv,fill=soft},
+ hue/.style={draw=ink!60},hum/.style={draw=accent,line width=1.8pt},hup/.style={font=\scriptsize,text=leaf}}
+
+There are $n$ workers and $n$ jobs. Worker $i$ asks for $c_{ij}$ to do job $j$. Give every worker a different job so that the total cost is as small as possible. This is the \emph{assignment problem}. In terms of the table $c$, we choose one entry in each row and each column.
+
+There are $n! = n \cdot (n-1) \cdots 1$ ways to do it. Letting each worker take the cheapest job that is still there fails already for
+\[ c = \begin{pmatrix} 1 & 2\\ 2 & 100 \end{pmatrix}, \]
+where the first worker's greed costs $1 + 100$ and the best is $2 + 2$. The minimum cost flow of \chref{min-cost-flow} solves the problem correctly. The Hungarian algorithm is a version of it made for this one situation. It needs $O(n^3)$ steps with a very small constant and about 30 lines of code.
+
+We allow the table to have more columns than rows: $n$ rows and $m \ge n$ columns. Each row must get its own column, and some columns may stay unused. Costs may be negative.
+
+\section{Prices as a proof}
+
+How could someone convince you that an assignment is the cheapest, without going through all the others? Here is one way. Suppose first that $n = m$. Give each row $i$ a number $u_i$ and each column $j$ a number $v_j$, so that
+\[ u_i + v_j \le c_{ij} \quad \text{for all } i \text{ and } j. \]
+We call these numbers \emph{prices}, and the prices \emph{valid} if all these inequalities hold. They may be negative.
+
+Take any assignment, and let row $i$ have column $\sigma(i)$. Add up the inequalities for the $n$ chosen entries. Each row and each column occurs exactly once, so
+\[ \sum_i c_{i\sigma(i)} \;\ge\; \sum_i u_i + \sum_j v_j. \]
+The right side does not depend on the assignment. It is a lower bound for \emph{all} of them.
+
+\begin{idea}
+Call an entry \emph{tight} if $u_i + v_j = c_{ij}$. If the prices are valid and some assignment uses only tight entries, its cost equals the lower bound, so nothing can be cheaper.
+\end{idea}
+
+\needspace{13\baselineskip}
+\begin{example}[A certificate]
+Take rows $A, B, C$ and columns $1, 2, 3$. The prices stand at the sides of the table, and tight entries are shaded.
+
+\begin{center}
+\begin{tikzpicture}[x=1.05cm,y=0.8cm]
+\foreach \c/\x/\y/\f in {3/0/0/soft,2/1/0/soft,6/2/0/white,3/0/1/soft,8/1/1/white,4/2/1/soft,9/0/2/white,1/1/2/soft,7/2/2/white}
+ \node[draw=ink!50,fill=\f,minimum width=1.05cm,minimum height=0.8cm,font=\small] at (\x,-\y){\c};
+\foreach \r/\p/\y in {A/4/0,B/4/1,C/3/2}{\node[font=\small] at (-1,-\y){$\r$};\node[hup] at (-1.75,-\y){$u_\r = \p$};}
+\foreach \j/\p in {1/-1,2/-2,3/0}{\node[font=\small] at (\j-1,0.85){\j};\node[hup] at (\j-1,1.5){$\p$};}
+\node[hup] at (-1,1.5){$v_j =$};
+\node[anchor=west,text width=7cm,font=\small] at (3.1,-1){All prices are valid. For example, entry $A3$ has $4 + 0 \le 6$, and $C1$ has $3 - 1 \le 9$. They add up to $4 + 4 + 3 - 1 - 2 + 0 = 8$.\\[3pt] The assignment $A1$, $B3$, $C2$ uses tight entries only and costs $3 + 4 + 1 = 8$. So 8 is the minimum.};
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+The algorithm searches for an assignment and such prices at the same time. That good prices always exist follows from the fact that it never fails.
+
+\section{Matching along tight entries}
+
+Keep valid prices and a matching that uses only tight entries. Bring in the rows one at a time. To give the new row $r$ a column, use the method of \chref{bipartite-matching}: look for a path that alternates between tight entries outside the matching and matched entries, and ends in a free column. Then swap along the path. After that, one more row is matched, and all matched entries are still tight.
+
+If there is no such path, the prices have to change. Look at everything that the search has reached from row $r$. Let $P$ be the set of reached rows and $Q$ the set of reached columns. A row other than $r$ is reached only through its own matched column. Each reached column is matched, or we would be done, and leads on to its row. So $P$ consists of $r$ and the partners of $Q$, and $P$ has exactly one element more than $Q$.
+
+No entry in a row of $P$ and a column outside $Q$ is tight, since the search would have used it. Let $\delta$ be the smallest gap there:
+\[ \delta = \min \{\, c_{ij} - u_i - v_j : i \in P,\ j \notin Q \,\} > 0. \]
+Now add $\delta$ to $u_i$ for every row $i$ in $P$, and subtract $\delta$ from $v_j$ for every column $j$ in $Q$. There are four kinds of entries.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
+\toprule
+Entry & $u_i + v_j$ changes by & Consequence\\\midrule
+row in $P$, column in $Q$ & $+\delta - \delta = 0$ & Tight entries used by the search stay tight\\
+row in $P$, column not in $Q$ & $+\delta$ & The gaps shrink but stay at least 0 by the choice of $\delta$, and one becomes 0\\
+row not in $P$, column in $Q$ & $-\delta$ & The gap grows, the entry stays valid\\
+row not in $P$, column not in $Q$ & $0$ & No change\\\bottomrule
+\end{tabularx}
+\end{center}
+
+The prices stay valid. Matched entries stay tight, because the row and the column of a matched entry are both reached or both not reached. Everything the search has reached remains reached. And at least one new column has become reachable. If it is free, we have our path. If not, its row joins $P$ and we go on. There are only $m$ columns, so after at most $m$ such steps a free column is found.
+
+The sum of all prices goes up by $\delta$ with every change, since $P$ is larger than $Q$ by one. The lower bound climbs until it meets the cost of an assignment.
+
+\section{From \texorpdfstring{$n^4$}{n\^{}4} to \texorpdfstring{$n^3$}{n\^{}3}}
+
+Say $n = m$. Adding one row takes up to $n$ price changes. Computing $\delta$ from its definition looks at up to $n^2$ entries, which makes $n^3$ per row and $n^4$ in total.
+
+Most of that work is repeated. For each column $j$ outside $Q$, remember the smallest gap to any reached row:
+\[ \text{slack}_j = \min_{i \in P} \,(c_{ij} - u_i - v_j). \]
+Then $\delta$ is the minimum of at most $n$ numbers. The slacks are cheap to maintain:
+\begin{itemize}
+\item When a new row $i$ joins $P$, compare each $\text{slack}_j$ with $c_{ij} - u_i - v_j$. This costs $O(n)$.
+\item When the prices change by $\delta$, all $u_i$ with $i \in P$ grow by $\delta$, so each slack falls by $\delta$. This costs $O(n)$.
+\end{itemize}
+For every column also store \emph{which} reached column the best row came from, so that the path can be traced back.
+
+Each step reaches one new column and costs $O(n)$. There are at most $n$ steps per row and $n$ rows, so the total is $O(n^3)$. With $m$ columns it is $O(n \cdot n \cdot m)$, because the search for one row reaches at most $n$ columns before it hits a free one.
+
+\section{A run step by step}
+
+\begin{example}[Adding the last row]
+We use the table from before:
+\[ \begin{array}{c|ccc} & 1 & 2 & 3\\\hline A & 3 & 2 & 6\\ B & 3 & 8 & 4\\ C & 9 & 1 & 7 \end{array} \]
+All prices start at 0.
+
+\textbf{Row $A$.} The gaps are $3, 2, 6$. The smallest is $\delta = 2$ in column 2, so $u_A = 2$. Column 2 is free, and $A$ takes it.
+
+\textbf{Row $B$.} The gaps are $3, 8, 4$. With $\delta = 3$ we get $u_B = 3$, and $B$ takes column 1, which is free.
+
+\textbf{Row $C$.} Both cheap columns are now taken, and the search has to work harder. The table shows the slacks before each price change.
+
+\begin{center}\small\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccccl@{}}
+\toprule
+Reached & $\text{slack}_1$ & $\text{slack}_2$ & $\text{slack}_3$ & $\delta$ & New column & Prices afterwards\\\midrule
+$C$ & 9 & 1 & 7 & 1 & 2 (owner $A$) & $u_C = 1$\\
+$C, A$ & 1 & -- & 4 & 1 & 1 (owner $B$) & $u_C = 2$, $u_A = 3$, $v_2 = -1$\\
+$C, A, B$ & -- & -- & 1 & 1 & 3 (free) & $u_C = 3$, $u_A = 4$, $u_B = 4$, $v_2 = -2$, $v_1 = -1$\\\bottomrule
+\end{tabular}
+\end{center}
+
+Look at the second line. After the first change the slacks were $8$ and $6$ in columns 1 and 3. Then row $A$ joined with gaps $3 - 2 - 0 = 1$ and $6 - 2 - 0 = 4$, and both are smaller. In the third line, the slack of column 3 had dropped to $4 - 1 = 3$, and row $B$ offers $4 - 3 - 0 = 1$.
+
+Here is the graph of tight entries at the end. Matched entries are thick, before and after the swap.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=0.9cm]
+\newcommand{\huverts}{\foreach \r/\y in {A/1,B/2,C/3}\node[huon] (\r) at (0,-\y){$\r$};
+ \foreach \j/\st in {1/huon,2/huon,3/huv}\node[\st] (c\j) at (3,-\j){\j};}
+\huverts
+\draw[hue] (A)--(c1) (B)--(c3) (C)--(c2);\draw[hum] (A)--(c2) (B)--(c1);\node[font=\small] at (1.5,-4){before};
+\begin{scope}[xshift=6.5cm]\huverts
+\draw[hue] (A)--(c2) (B)--(c1);\draw[hum] (A)--(c1) (B)--(c3) (C)--(c2);\node[font=\small] at (1.5,-4){after};\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Trace back from the free column: 3 was reached from $B$, whose column 1 was reached from $A$, whose column 2 was reached from $C$. So $B$ moves to 3, $A$ moves to 1, and $C$ gets 2. The cost is $4 + 3 + 1 = 8$, and the prices are the ones of the certificate above.
+\end{example}
+
+\section{The code}
+
+\cppfile{hungarian/hungarian.hpp}{The Hungarian algorithm}
+
+A few details deserve a comment.
+\begin{itemize}
+\item Column $m$ does not exist in the table. It is a place to put the new row $r$, so that the row looks matched, and the search can begin like every later step: ``take the row that owns column $j$''.
+\item \code{from[k]} is the reached column whose row offers the smallest gap to column $k$. The last loop walks back along it and gives each column the row of its predecessor, until the new row leaves column $m$.
+\item If $\delta = 0$, a tight entry was available and nothing changes. The code does not treat this case separately.
+\item The value \code{v[m]} only collects the sum of all $\delta$ and is dropped at the end.
+\end{itemize}
+
+\subsection{More columns than rows}
+
+With $m > n$ the lower bound of the first section needs a second look, because an assignment does not use every column. The prices made by the algorithm have two more properties. Column prices start at 0 and only go down, so $v_j \le 0$. And a column that is still free was never reached, except as the last column of a search, when no price changed any more. So free columns have $v_j = 0$.
+
+Let $\sigma$ be any assignment of all rows. The columns it leaves out have prices of at most 0, so
+\[ \sum_i c_{i\sigma(i)} \;\ge\; \sum_i u_i + \sum_i v_{\sigma(i)} \;\ge\; \sum_i u_i + \sum_{j} v_j. \]
+For the assignment of the algorithm, all chosen entries are tight and the free columns have price 0, so both signs are equalities. It is optimal.
+
+The same argument works after each row. When the first $r$ rows have been added, the matching is a cheapest assignment for these $r$ rows. If you need the best cost for every prefix of the rows, one run gives them all.
+
+If there are more rows than columns, swap the roles of rows and columns.
+
+\section{Variations}
+
+\textbf{Maximum instead of minimum.} Negate all entries, run the algorithm, and negate the result.
+
+\textbf{Forbidden pairs.} Give them a cost $K$ that is larger than any difference between two allowed assignments, for example $2n$ times the largest absolute value plus 1. If the solution contains a forbidden pair, there is no allowed assignment.
+
+\textbf{Not everybody has to be matched.} Sometimes we want a matching of largest total weight in which vertices may stay single. Replace negative weights by 0. A pair of weight 0 then means ``these two stay single''. If there are fewer columns than rows, add columns of zeros until there are as many.
+
+\cppfile{hungarian/max_weight.hpp}{Matching with the largest total weight}
+
+\textbf{All optimal assignments.} Let $n = m$ and take the final prices. An assignment is optimal exactly when all its entries are tight, since its cost exceeds the sum of the prices by the sum of its gaps. So questions such as ``is the optimal assignment unique?'' or ``which pairs occur in some optimal assignment?'' become questions about perfect matchings in the graph of tight entries.
+
+\textbf{Largest entry instead of sum.} To make the most expensive chosen entry as small as possible, no prices are needed. Search for the limit with binary search, and test each limit with an ordinary matching.
+
+\textbf{Sparse tables.} If only few pairs are allowed, minimum cost flow with a heap looks only at the edges that exist and is the better choice.
+
+\subsection{How it relates to minimum cost flow}
+
+Turn the assignment problem into a flow network, with an edge of cost $c_{ij}$ from row $i$ to column $j$. Reduced costs with potentials $\pi$ have the form $c_{ij} + \pi(\text{row } i) - \pi(\text{column } j)$. Set $u_i = -\pi(\text{row } i)$ and $v_j = \pi(\text{column } j)$, and the reduced cost is exactly the gap $c_{ij} - u_i - v_j$. The search with slacks is Dijkstra's algorithm without a heap: the next column reached is the one at the smallest distance, and the sum of the $\delta$ values so far is that distance. Changing the prices during the search, and not at its end, gives the same result. The assignment problem and the problem of finding valid prices with the largest sum are \emph{dual} to each other; \chref{simplex} looks at this kind of pair in general.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{More rows than columns.} The search then runs out of free columns, and the code fails. Transpose the table first.
+\item \textbf{A ``huge'' cost that is too huge.} Forbidden costs enter the prices and are added and subtracted. Keep them near $10^{12}$ to $10^{15}$, not at the largest \code{long long}.
+\item \textbf{Using $u_i + v_j$ in the wrong direction.} For a maximum, valid prices satisfy $u_i + v_j \ge w_{ij}$. Negating the table avoids having two versions of the code.
+\item \textbf{Expecting any structure in ties.} If several assignments are optimal, the algorithm returns one of them, and which one depends on the order of rows and columns.
+\end{itemize}
+\end{pitfall}
+
+\needspace{16\baselineskip}
+\begin{problems}
+\prob{CSES}{Task Assignment}{https://cses.fi/problemset/task/2129}{Easy}
+\prob{Library Checker}{Assignment Problem}{https://judge.yosupo.jp/problem/assignment}{Easy}
+\prob{Codeforces}{Chef Monocarp}{https://codeforces.com/problemset/problem/1437/C}{1800}
+\prob{SPOJ}{SCITIES - Selfish Cities}{https://www.spoj.com/problems/SCITIES/}{Medium}
+\prob{Kattis}{Cordon Bleu}{https://open.kattis.com/problems/cordonbleu}{Medium}
+\prob{Kattis}{Aqueduct Construction}{https://open.kattis.com/problems/aqueducts}{Medium}
+\prob{Codeforces}{Deciphering}{https://codeforces.com/problemset/problem/491/C}{2300}
+\prob{Codeforces}{Summoning Minions}{https://codeforces.com/problemset/problem/1354/F}{2500}
+\prob{Codeforces}{Vasya and Endless Credits}{https://codeforces.com/problemset/problem/1107/F}{2600}
+\end{problems}
