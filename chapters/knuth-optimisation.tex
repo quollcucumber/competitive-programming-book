@@ -1,0 +1,227 @@
+\chapter{Knuth's Optimisation}\label{ch:knuth-optimisation}
+\chapterinfo{4}{\chref{interval-dp}, \chref{divide-conquer-dp}}{$O(n^2)$ for interval DPs that normally take $O(n^3)$}
+
+Many interval DPs cut an interval at the best place and then pay a cost for the interval. Trying every cut takes $O(n^3)$ in total. Under some conditions on the cost, the best cut of an interval lies between the best cuts of two slightly shorter intervals, and that is enough to remove a whole factor of $n$. The change to the code is two loop bounds. Most of this chapter is about why those bounds are right.
+
+\section{Separating a cable}
+
+A cable has $n$ segments joined end to end. The $n+1$ joints, counting the two ends, are at positions $x_0 < x_1 < \dots < x_n$. We want to separate all the segments. A machine takes one piece of cable, unrolls it, and cuts it at one of its inner joints. Handling a piece of length $s$ costs $s^2$. The order of the cuts matters: what is the smallest total cost?
+
+Let $f(l,r)$ be the smallest cost of fully separating the piece between joints $l$ and $r$, where $0 \le l < r \le n$. A single segment needs no work, so $f(l,l+1) = 0$. Otherwise we choose the joint $m$ of the first cut, and then have two independent pieces:
+\begin{equation}\label{knuth-optimisation:rec}
+f(l,r) = w(l,r) + \min_{l<m<r}\bigl(f(l,m) + f(m,r)\bigr), \qquad w(l,r) = (x_r - x_l)^2 .
+\end{equation}
+Here $w(l,r)$ is the cost of the interval itself. Notice that it does not depend on $m$. The whole method relies on that.
+
+There are about $n^2/2$ intervals and up to $n-1$ cuts for each, about $n^3/6$ steps in total. That is fine for $n = 500$. For $n = 5000$ it is $2\cdot10^{10}$.
+
+\section{Where do the best cuts lie?}
+
+Let $\mathrm{opt}(l,r)$ be the best $m$ in \eqref{knuth-optimisation:rec}, taking the smallest one if there is a tie.
+
+\begin{example}
+Let $n = 5$ and $x = [0,1,4,5,7,8]$. Intervals with two segments have only one possible cut. For three segments,
+\[ f(0,3) = 25 + \min(0+16,\; 16+0) = 41, \qquad \mathrm{opt}(0,3) = 1, \]
+because the two cuts tie. Here is the full table. Each cell has $f(l,r)$ in large type and $\mathrm{opt}(l,r)$ below it.
+
+\begin{center}
+\begin{tikzpicture}[x=1.45cm,y=1cm,font=\small]
+\foreach \r in {1,...,5}{\node at (\r,0.75){$r=\r$};}
+\foreach \l in {0,...,4}{\node[anchor=east] at (\l+0.4,-\l){$l=\l$};}
+\foreach \l/\r/\f/\o/\c in {0/1/0/{}/white,1/2/0/{}/white,2/3/0/{}/white,3/4/0/{}/white,4/5/0/{}/white,
+0/2/16/1/white,1/3/16/2/white,2/4/9/3/white,3/5/9/4/white,0/3/41/1/white,1/4/45/2/white,2/5/25/3/white,0/4/74/2/warm,1/5/74/2/warm,0/5/105/2/soft}{
+\node[draw=ink!40,fill=\c,minimum width=1.4cm,minimum height=0.95cm] at (\r,-\l){};
+\node at (\r,-\l+0.14){\f};
+\ifx\o\empty\else\node[font=\scriptsize,text=accent] at (\r,-\l-0.27){\o};\fi}
+\end{tikzpicture}
+\end{center}
+
+Read the orange numbers along a row: they never go down. Read them down a column: they never go down either. For the last interval, $\mathrm{opt}(0,4) = 2$ and $\mathrm{opt}(1,5) = 2$, so if this pattern is reliable the only cut worth trying for $f(0,5)$ is $m = 2$:
+\[ f(0,5) = 64 + f(0,2) + f(2,5) = 64 + 16 + 25 = 105. \]
+Trying all four cuts gives sums $74, 41, 50, 74$ before adding $64$, so $2$ is indeed the best.
+\end{example}
+
+\begin{idea}
+Under the right conditions,
+\begin{equation}\label{knuth-optimisation:window}
+\mathrm{opt}(l,r-1) \;\le\; \mathrm{opt}(l,r) \;\le\; \mathrm{opt}(l+1,r).
+\end{equation}
+Both neighbours are shorter intervals, so their best cuts are already known. Search only between them.
+\end{idea}
+
+\section{Counting the steps}
+
+A single search can still be long. The total is small, and the reason is a telescoping sum. Fix a length $L$ and look at all intervals $(l,\, l+L)$ for $l = 0, 1, \dots, n-L$. The search for one of them tries at most
+\[ \mathrm{opt}(l+1,\,l+L) - \mathrm{opt}(l,\,l+L-1) + 1 \]
+cuts. Both terms are optima of intervals of length $L-1$. Write $q_l = \mathrm{opt}(l,\,l+L-1)$. Then the number of cuts is $q_{l+1} - q_l + 1$, and
+\[ \sum_{l=0}^{n-L} (q_{l+1} - q_l + 1) = q_{n-L+1} - q_0 + (n-L+1) \le n + n . \]
+
+\begin{center}
+\begin{tikzpicture}[x=1.05cm,y=0.62cm,font=\small]
+\draw[-{Stealth},ink!60] (-0.2,0)--(11.3,0) node[right]{$m$};
+\foreach \x/\l in {0.6/q_0,2.8/q_1,3.6/q_2,7/q_3,8.1/q_4,10.4/q_5}{\draw[ink!40,densely dotted] (\x,0)--(\x,4.1);\node[below] at (\x,0){$\l$};}
+\foreach \a/\b/\y/\l in {0.6/2.8/3.6/0,2.8/3.6/2.95/1,3.6/7/2.3/2,7/8.1/1.65/3,8.1/10.4/1/4}{
+\draw[line width=4pt,accent!75] (\a,\y)--(\b,\y);\node[anchor=east,font=\footnotesize] at (-0.2,\y){$l=\l$};}
+\end{tikzpicture}
+\end{center}
+
+The search ranges for one length are laid end to end and share only their endpoints. So each length costs $O(n)$, and all $n$ lengths cost $O(n^2)$.
+
+\section{The code}
+
+\cppfile{knuth-optimisation/interval.hpp}{Interval DP with narrowed cuts}
+
+Indices are joints, from $0$ to $n$. The order of the loops goes with \eqref{knuth-optimisation:window}: the row $l+1$ is complete before row $l$ starts, and inside a row $r$ grows. For intervals of one segment there is no real cut. Setting $\mathrm{opt}(l,l+1) = l$ makes the bounds come out right for two segments: the lower one is raised to $l+1$ by the \code{max}, and the upper one is $\mathrm{opt}(l+1,l+2) = l+1$.
+
+To rebuild the cuts, keep \code{opt} and go down recursively from $(0,n)$: cut at $\mathrm{opt}(l,r)$, then handle both sides. With $n = 5000$ the tables take about $300$ MB. If the limit is lower, store only the half with $l < r$, or use 32-bit costs when they fit.
+
+\section{The conditions}
+
+We need three things from the cost, for all $a \le b \le c \le d$:
+\begin{enumerate}
+\item $w(a,b) \ge 0$;
+\item \emph{Monotone}: $w(b,c) \le w(a,d)$. A larger interval never costs less than an interval inside it.
+\item \emph{Quadrangle inequality}: $w(a,c) + w(b,d) \le w(a,d) + w(b,c)$.
+\end{enumerate}
+The third is the condition from \chref{divide-conquer-dp}, which also lists many costs that satisfy it. Any non-negative weights summed over the elements or over the pairs of elements in the interval satisfy all three. So does a non-negative, increasing convex function of the length, such as our $s^2$.
+
+There is an important difference from that chapter. There, the previous layer could be anything. Here the unknown function $f$ sits on both sides of the cut, so $f$ itself must satisfy the quadrangle inequality. We have to show that the good behaviour of $w$ is passed on.
+
+\begin{lemma}\label{knuth-optimisation:qi}
+Set $f(l,l) = 0$. Under the three conditions, for all $a \le b \le c \le d$,
+\[ f(a,c) + f(b,d) \le f(a,d) + f(b,c). \]
+\end{lemma}
+\begin{proof}
+We use induction on the length $d-a$. If $a = b$ or $c = d$, both sides are the same. In particular this covers $d - a \le 1$. So let $a < b \le c < d$, and let $y = \mathrm{opt}(a,d)$, which gives
+\[ f(a,d) = w(a,d) + f(a,y) + f(y,d). \]
+There are three places $y$ can be.
+
+\textbf{Case 1: $y \le b$.} First suppose $y < c$. Then $a < y < c$, so cutting $(a,c)$ at $y$ is allowed, and it may not be the best cut:
+\[ f(a,c) \le w(a,c) + f(a,y) + f(y,c). \]
+The four points $y \le b \le c \le d$ span a shorter interval, so by induction $f(y,c) + f(b,d) \le f(y,d) + f(b,c)$. Therefore
+\begin{align*}
+f(a,c) + f(b,d) &\le w(a,c) + f(a,y) + \bigl(f(y,c) + f(b,d)\bigr)\\
+&\le w(a,d) + f(a,y) + f(y,d) + f(b,c) = f(a,d) + f(b,c).
+\end{align*}
+We used $w(a,c) \le w(a,d)$. What remains is $y = b = c$. Then $f(b,c) = 0$, and $f(a,d) = w(a,d) + f(a,b) + f(b,d) \ge f(a,b) + f(b,d)$, because $w \ge 0$.
+
+\textbf{Case 2: $y \ge c$.} This is the mirror image of Case 1.
+
+\textbf{Case 3: $b < y < c$.} Now $(b,c)$ has an inner joint, so it has a best cut $z = \mathrm{opt}(b,c)$. Suppose $z \le y$.
+
+\begin{center}
+\begin{tikzpicture}[x=1.05cm,y=0.8cm,font=\small]
+\foreach \x/\l in {0/a,2/b,3.8/z,6/y,8/c,10/d}{\draw[ink!40,densely dotted] (\x,0.35)--(\x,-3.35);\node[above] at (\x,0.35){$\l$};}
+\foreach \a/\m/\b/\y/\t in {0/6/10/0/{$f(a,d)$, best cut $y$},2/3.8/8/-0.8/{$f(b,c)$, best cut $z$},0/3.8/8/-2.2/{$f(a,c)$, try cut $z$},2/6/10/-3/{$f(b,d)$, try cut $y$}}{
+\draw[line width=3.5pt,ink!60] (\a,\y)--(\m-0.05,\y);\draw[line width=3.5pt,accent!80] (\m+0.05,\y)--(\b,\y);
+\node[anchor=west] at (10.4,\y){\t};}
+\end{tikzpicture}
+\end{center}
+
+We are free to choose any allowed cut for the two intervals on the left side. Cut $(a,c)$ at $z$ and $(b,d)$ at $y$:
+\[ f(a,c) + f(b,d) \le w(a,c) + w(b,d) + f(a,z) + f(z,c) + f(b,y) + f(y,d). \]
+The quadrangle inequality for $w$ handles the first two terms. For $f(a,z) + f(b,y)$, use induction on $a \le b \le z \le y$, which is shorter because $y < d$: it is at most $f(a,y) + f(b,z)$. Altogether
+\[ \le \underbrace{w(a,d) + f(a,y) + f(y,d)}_{f(a,d)} + \underbrace{w(b,c) + f(b,z) + f(z,c)}_{f(b,c)}. \]
+If $z > y$, cut $(a,c)$ at $y$ and $(b,d)$ at $z$ instead, and use induction on $y \le z \le c \le d$ in the same way.
+\end{proof}
+
+\begin{theorem}
+Under the three conditions, $\mathrm{opt}(l,r-1) \le \mathrm{opt}(l,r) \le \mathrm{opt}(l+1,r)$ whenever $r - l \ge 3$.
+\end{theorem}
+\begin{proof}
+\textbf{Left inequality.} Fix $l$. The interval $(l,r)$ minimises $f(l,m) + f(m,r)$ over $m$, and the added $w(l,r)$ does not change which $m$ wins. This has the form $g(m) + c(m,r)$ from \chref{divide-conquer-dp}, with $g(m) = f(l,m)$ and the cost $c = f$. By Lemma~\ref{knuth-optimisation:qi} that cost satisfies the quadrangle inequality, so the best $m$ does not move left when $r-1$ grows to $r$.
+
+\textbf{Right inequality.} Let $p = \mathrm{opt}(l,r)$. If $p = l+1$ we are done, since every cut of $(l+1,r)$ is larger. Otherwise take any $j$ with $l+1 < j < p$. As $p$ is the leftmost best cut of $(l,r)$,
+\[ f(l,p) + f(p,r) < f(l,j) + f(j,r). \]
+Lemma~\ref{knuth-optimisation:qi} for $l \le l+1 \le j \le p$ gives
+\[ f(l,j) + f(l+1,p) \le f(l,p) + f(l+1,j). \]
+Add the two and cancel $f(l,p)$ and $f(l,j)$:
+\[ f(l+1,p) + f(p,r) < f(l+1,j) + f(j,r). \]
+So in the interval $(l+1,r)$ no $j < p$ is as good as $p$, and $\mathrm{opt}(l+1,r) \ge p$.
+\end{proof}
+
+The code always keeps the leftmost best cut. The first cut it tries is at least as far left as the true $\mathrm{opt}(l,r)$, and it replaces the best only when the new value is strictly smaller.
+
+\subsection{Small changes that are safe}
+
+Single segments may have any starting cost $f(l,l+1) = e_l$ instead of $0$. Whatever the cuts, each $e_l$ is paid exactly once, so this adds the same constant to every way of separating $(l,r)$ and leaves the best cuts alone.
+
+Some recurrences remove the element at the cut, so the two parts are $(l,m-1)$ and $(m,r)$ in our numbering. The same bounds hold there under suitable conditions, and that is the case Knuth first studied. The proof above does not cover it. Prove it separately or compare the bounds with a brute force before you rely on them.
+
+\subsection{What goes wrong without the conditions}
+
+Here is a small cost with $n = 5$ that is non-negative and monotone, but breaks the quadrangle inequality:
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+$w(l,r)$ & $r=l+2$ & $r=l+3$ & $r=l+4$ & $r=l+5$\\\midrule
+$l=0$ & 0 & 1 & 1 & 2\\
+$l=1$ & 0 & 1 & 2 & \\
+$l=2$ & 0 & 2 & & \\
+$l=3$ & 1 & & & \\\bottomrule
+\end{tabular}
+\end{center}
+The violation is $w(1,4) + w(2,5) = 3$, while $w(1,5) + w(2,4) = 2$. Computing all values gives $\mathrm{opt}(0,4) = 2$ and $\mathrm{opt}(1,5) = 3$, so the narrowed search for $(0,5)$ tries only $m = 2$ and $m = 3$. Both give a sum of $2$, for a total of $4$. The cut $m = 4$ gives $f(0,4) + 0 = 1$ and a total of $3$. The program would print $4$, with no sign that anything went wrong.
+
+\section{The same trick for layers}\label{knuth-optimisation:layers}
+
+\chref{divide-conquer-dp} cuts an array into exactly $k$ blocks with
+\[ f_t(i) = \min_{t-1 \le j < i}\bigl(f_{t-1}(j) + c(j,i)\bigr), \]
+where $f_t(i)$ is the cheapest way to cut the first $i$ elements into $t$ blocks and $c(j,i)$ is the cost of the block $a_j,\dots,a_{i-1}$. Let $\mathrm{opt}_t(i)$ be the leftmost best $j$. That chapter showed $\mathrm{opt}_t(i) \le \mathrm{opt}_t(i+1)$ when $c$ satisfies the quadrangle inequality. There is a matching bound from the other side.
+
+\begin{claim}
+If $c$ satisfies the quadrangle inequality, then $\mathrm{opt}_{t}(i) \le \mathrm{opt}_{t+1}(i)$ for $2 \le t < i$.
+\end{claim}
+\begin{proof}
+Think of a way to cut as a path that jumps from gap to gap. Let $P$ be a cheapest path with $t$ jumps, $0 = u_0 < u_1 < \dots < u_t = i$, with last stop $u_{t-1} = p = \mathrm{opt}_t(i)$. Let $Q$ be a cheapest path with $t+1$ jumps, $0 = v_0 < \dots < v_{t+1} = i$, with last stop $v_t = q = \mathrm{opt}_{t+1}(i)$. Suppose that $q < p$.
+
+Compare $u_s$ with $v_{s+1}$. At $s = 0$ we have $u_0 = 0 < v_1$. At $s = t-1$ we have $u_{t-1} = p > q = v_t$. So somewhere the order switches: there is an $s$ with $0 \le s \le t-2$ and
+\[ u_s < v_{s+1} < v_{s+2} \le u_{s+1}. \]
+A jump of $Q$ lies inside a jump of $P$. Exchange the rest of the two paths at this point:
+
+\begin{center}
+\begin{tikzpicture}[x=1.15cm,y=1cm,font=\small,dot/.style={circle,fill,inner sep=1.3pt}]
+\foreach \x/\l in {0/0,1.7/u_s,6/u_{s+1},8/p,10/i}{\node[dot,ink] at (\x,0){};\node[above=2pt] at (\x,0){$\l$};}
+\foreach \x/\l in {0/0,1.1/v_s,2.9/v_{s+1},4.7/v_{s+2},7/q,10/i}{\node[dot,accent] at (\x,-1.7){};\node[below=2pt] at (\x,-1.7){$\l$};}
+\draw[ink!60,dashed] (0,0)--(1.7,0) (6,0)--(10,0);\draw[ink,very thick] (1.7,0)--(6,0);
+\draw[accent!60,dashed] (0,-1.7)--(1.1,-1.7) (4.7,-1.7)--(10,-1.7);\draw[accent!60] (1.1,-1.7)--(2.9,-1.7);\draw[accent,very thick] (2.9,-1.7)--(4.7,-1.7);
+\draw[leaf,very thick,densely dotted,-{Stealth}] (1.75,-0.07)--(4.62,-1.63);\draw[leaf,very thick,densely dotted,-{Stealth}] (2.97,-1.63)--(5.92,-0.07);
+\node[anchor=east] at (-0.25,0){$P$};\node[anchor=east] at (-0.25,-1.7){$Q$};
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item $P'$ follows $P$ to $u_s$, jumps to $v_{s+2}$, and then follows $Q$. It has $s + 1 + (t-1-s) = t$ jumps, and its last stop is $q$.
+\item $Q'$ follows $Q$ to $v_{s+1}$, jumps to $u_{s+1}$, and then follows $P$. It has $(s+1) + 1 + (t-1-s) = t+1$ jumps.
+\end{itemize}
+By the quadrangle inequality the two new jumps cost no more than the two old ones. So $P'$ and $Q'$ together cost at most as much as $P$ and $Q$ together. But $P$ and $Q$ were cheapest for their numbers of jumps, so $P'$ must cost exactly as much as $P$. Then $P'$ is a cheapest path with $t$ jumps and last stop $q < p$, which contradicts that $p$ is the leftmost best last stop.
+\end{proof}
+
+So $\mathrm{opt}_{t-1}(i) \le \mathrm{opt}_t(i) \le \mathrm{opt}_t(i+1)$. To have both bounds ready, go through the layers in order and through $i$ from right to left.
+
+\cppfile{knuth-optimisation/layers.hpp}{Exactly k blocks without recursion}
+
+For layer $2$ there is no useful older optimum, and \code{opt} starts as all zeros, which allows everything. For later layers, the work for a pair $(t,i)$ is at most $\mathrm{opt}_t(i+1) - \mathrm{opt}_{t-1}(i) + 1$. Follow the pairs along a diagonal, where $t$ and $i$ both grow by one: the terms telescope as before, and each diagonal costs $O(n)$ plus its length. There are at most $n + k$ diagonals, so the total is $O(n(n+k)) = O(n^2)$, since $k \le n$.
+
+Compare that with $O(kn\log n)$ from divide and conquer. For large $k$ this method wins. For small $k$ and large $n$, divide and conquer does. The order in which this method asks for costs also matters: it needs $c(j,i)$ in $O(1)$ from anywhere, so a moving window is a poor fit.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A cost that depends on the cut.} In matrix chain multiplication the cost of a cut contains the dimension at $m$. That is not of the form \eqref{knuth-optimisation:rec}, and the bounds are false in general.
+\item \textbf{Forgetting that $w$ must be monotone.} Divide and conquer needs only the quadrangle inequality. The interval version uses all three conditions in the proof.
+\item \textbf{Ties.} Keep the leftmost best cut everywhere, or the rightmost everywhere (the proof mirrors). Mixing the two can shut out the true optimum.
+\item \textbf{Circular arrays.} Doubling the array to length $2n$ and answering every window of length $n$ still works, and costs four times as much. Stop at intervals of length $n$.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Slimes}{https://atcoder.jp/contests/dp/tasks/dp_n}{Easy}
+\prob{SPOJ}{Breaking String}{https://www.spoj.com/problems/BRKSTRNG/}{Medium}
+\prob{CSES}{Knuth Division}{https://cses.fi/problemset/task/2088}{Medium}
+\prob{UVa}{Cutting Sticks}{https://onlinejudge.org/index.php?option=com\_onlinejudge\&Itemid=8\&page=show\_problem\&problem=944}{Medium}
+\prob{UVa}{Optimal Binary Search Tree}{https://onlinejudge.org/index.php?option=com\_onlinejudge\&Itemid=8\&page=show\_problem\&problem=1245}{Medium}
+\prob{POJ}{Post Office}{http://poj.org/problem?id=1160}{Medium}
+\prob{HDU}{Division}{https://acm.hdu.edu.cn/showproblem.php?pid=3480}{Medium}
+\prob{HDU}{Tree Construction}{https://acm.hdu.edu.cn/showproblem.php?pid=3516}{Hard}
+\prob{Codeforces}{Trucks and Cities}{https://codeforces.com/problemset/problem/1101/F}{2400}
+\end{problems}
