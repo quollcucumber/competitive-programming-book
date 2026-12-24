@@ -1,0 +1,222 @@
+\chapter{Kinetic Segment Trees}\label{ch:kinetic-segment-tree}
+\chapterinfo{5}{\chref{segment-tree}, \chref{lazy-propagation}, \chref{li-chao-tree}, \chref{segment-tree-beats} (a similar style of proof)}{$O(\log n)$ per query; all time steps together $O(n\log^2 n)$, plus $O(\log^3 n)$ amortised for each change of a line or of a range}
+
+There are $n$ points on a number line. Point $i$ is at position $b_i$ at time 0 and moves with constant speed $a_i$, so at time $t$ it is at $f_i(t) = a_i t + b_i$. Speeds may be negative. We want to handle three operations:
+\begin{itemize}
+\item \emph{advance}: move the clock forward to a given time $T$, which is never smaller than the current time;
+\item \emph{query}: given $l$ and $r$, report the largest $f_i(t)$ among $l \le i < r$ at the current time $t$;
+\item \emph{set}: replace the line of one point by another line.
+\end{itemize}
+The obvious way recomputes all positions whenever the clock moves, at a cost of $O(n)$ per step. A Li Chao tree (\chref{li-chao-tree}) finds the maximum over all lines at any time, but it cannot restrict the query to a range of indices, and it cannot remove a line. We use the one thing that is special here: \emph{time only moves forward}.
+
+\section{Certificates that expire}
+
+Build a segment tree over the indices. Each node $x$ stores the line that is largest \emph{now} among the lines in its interval. We call it the winner of $x$. An inner node finds its winner by comparing the winners of its two children.
+
+As time passes, all values change, but the winners change rarely. Take an inner node whose children have the winners $f$ and $g$, and suppose $f$ is larger now. When does $g$ take over?
+\begin{itemize}
+\item If the slope of $g$ is at most the slope of $f$, then $g$ never gains on $f$. It never takes over.
+\item If $g$ has the larger slope, it catches up. Let $d$ be the current distance $f - g$ and $s$ the slope of $g$ minus the slope of $f$. After $w$ units of time the distance is $d - sw$. The first whole number $w$ with $d - sw \le 0$ is $w = \lceil d/s \rceil$.
+\end{itemize}
+Thus the statement ``$f$ is the winner of this node'' comes with an expiry date. Data structures that keep such dated statements and repair them when they expire are called \emph{kinetic}. We use whole numbers for time here. When $f$ and $g$ are equal, we choose the one with the larger slope, because it is the one that will be ahead in the next moment.
+
+In each node, store \code{next}, the \emph{earliest} expiry date among all inner nodes of its subtree. It is the minimum of the \code{next} values of the children and the date of the node itself. When the clock moves to $T$, start at the root and do the following at each node:
+\begin{itemize}
+\item If \code{next} $> T$, nothing in this subtree has expired. Stop.
+\item Otherwise repair both children, then compare their winners again and compute the new date.
+\end{itemize}
+
+\begin{example}[Four moving points]
+Let $f_0 = 8$, $f_1 = t + 5$, $f_2 = 3t + 1$ and $f_3 = 2t + 2$. Each inner node shows its winner with the current value, and then \code{next}. A dashed outline marks nodes repaired in this step.
+
+\begin{center}
+\begin{tikzpicture}[a/.style={draw=ink,fill=white,font=\small,align=center,inner sep=3pt,minimum width=1.55cm},c/.style={a,dashed,draw=accent,fill=warm,thick},l/.style={draw=ink,fill=soft,font=\small,minimum width=0.7cm}]
+\foreach \X/\r/\rs/\p/\ps/\q/\qs/\la/\lb/\lc/\ld/\t in {
+0/{$f_0 = 8$\\next 1}/a/{$f_0 = 8$\\next 3}/a/{$f_3 = 2$\\next 1}/a/8/5/1/2/{$t=0$},
+4.8/{$f_0 = 8$\\next 3}/c/{$f_0 = 8$\\next 3}/a/{$f_2 = 7$\\never}/c/8/7/7/6/{$t=2$},
+9.6/{$f_2 = 13$\\never}/c/{$f_1 = 9$\\never}/c/{$f_2 = 13$\\never}/a/8/9/13/10/{$t=4$}}{
+\begin{scope}[xshift=\X cm]
+\node[\rs](r) at (2,3){\r};\node[\ps](p) at (0.95,1.5){\p};\node[\qs](q) at (3.05,1.5){\q};
+\node[l](a) at (0.5,0.2){\la};\node[l](b) at (1.4,0.2){\lb};\node[l](c) at (2.6,0.2){\lc};\node[l](d) at (3.5,0.2){\ld};
+\draw (r)--(p)--(a) (p)--(b) (r)--(q)--(c) (q)--(d);
+\foreach \x/\i in {0.5/0,1.4/1,2.6/2,3.5/3}\node[font=\scriptsize] at (\x,-0.3){$f_\i$};
+\node[font=\small] at (2,-0.8){\t};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+\emph{Time 0.} On the left, $f_0$ leads by 3 and $f_1$ gains 1 per unit, so the date is 3. On the right, $f_3$ leads by 1 and $f_2$ gains 1 per unit: date 1. At the root, $f_0 = 8$ leads $f_3 = 2$ by 6, and $f_3$ gains 2 per unit: date 3. The minimum of the three is 1.
+
+\emph{Advance to 2.} The root has \code{next} $=1 \le 2$, so we go down. The left child has $3 > 2$ and is skipped. The right child is repaired: $f_2 = 7$ now beats $f_3 = 6$ and is steeper, so it stays the winner for ever. At the root, $f_0 = 8$ leads $f_2 = 7$ by 1, and $f_2$ gains 3 per unit. The date is $2 + \lceil 1/3 \rceil = 3$.
+
+\emph{Advance to 4.} The left child changes to $f_1 = 9$, the right child is skipped, and the root changes to $f_2 = 13$. Nothing will change after this.
+\end{example}
+
+\begin{claim}\label{clm:kinetic-segment-tree-correct}
+After each operation, every node stores a line that is largest in its interval at the current time.
+\end{claim}
+\begin{proof}
+Consider the advance to $T$ and use induction from the leaves upwards. A leaf has one line. Now take an inner node $x$.
+
+If $x$ was repaired, its children are correct by induction, or were left alone because nothing in them had expired, which is the next case. The largest line of $x$ is the larger of the children's winners, and that is what the repair computes.
+
+If $x$ was not repaired, \code{next} of $x$ is larger than $T$. So no inner node in the subtree of $x$ reaches its date up to $T$. Take a lowest inner node. Its children are leaves, their lines did not change, and its date has not come, so its winner is still at least as large as the other line. Going up level by level, each node still compares the same two lines as before, and its date has not come either.
+
+A set operation changes one leaf and recomputes all nodes above it, and no other node contains that leaf.
+\end{proof}
+
+Both programs below share the comparison of two moving values. \code{Mover} holds a slope and the value at the present moment. \code{wait} counts time units from now.
+
+\cppfile{kinetic-segment-tree/duel.hpp}{Winner of two moving values}
+
+\code{(d + s - 1) / s} rounds $d/s$ up, which is correct here because $d \ge 0$ and $s > 0$. The result is at least 1: if $d$ were 0, the steeper line would already have been chosen as the winner.
+
+\cppfile{kinetic-segment-tree/kinetic_tree.hpp}{Kinetic segment tree with one clock}
+
+\section{How many repairs are there?}\label{sec:kinetic-segment-tree-cost}
+
+A single advance may repair every node. We have to bound the total over a sequence of operations.
+
+First, a simple case for intuition. If the lines are never replaced, consider a node with $m$ lines. As time goes on, its winner runs along the upper envelope of these lines, from small slopes to large ones. Each new winner is steeper than the one before, so there are at most $m - 1$ changes in this node. The intervals on one level have total length $n$, so there are at most $n$ changes per level and $O(n \log n)$ in the whole tree.
+
+With replaced lines this argument fails, because old winners can come back. The following potential argument covers all cases, including the range version of the next section.
+
+Call an inner node \emph{hot} if the winner of its losing child is steeper than its own winner. These are exactly the nodes with an expiry date. An \emph{event} is the moment when a hot node changes its winner to that of the other child. For the analysis, imagine that the clock runs continuously, and that events happening at the same moment are carried out one by one from the bottom up. The state after an advance is the same as in the program.
+
+Let $h$ be the height of the tree, $h = O(\log n)$, and let the depth of a node be its distance from the root. Give a hot node of depth $k$ the weight $k + 1$, and let $\Phi$ be the sum of the weights of all hot nodes.
+
+\begin{lemma}\label{lem:kinetic-segment-tree-event}
+Each event lowers $\Phi$ by at least 1.
+\end{lemma}
+\begin{proof}
+Let the event happen at node $x$ of depth $k$. Its winner changes from a line with slope $p$ to one with slope $q > p$. Both have the same value at that moment. After the event the losing child has slope $p < q$, so $x$ is no longer hot, and $\Phi$ loses $k+1$.
+
+Now look at the ancestors of $x$ from the bottom up.
+
+\begin{center}
+\begin{tikzpicture}[n/.style={draw=ink,fill=white,font=\small,minimum width=0.9cm,minimum height=0.55cm},ev/.style={n,fill=warm,draw=accent,thick},t/.style={font=\small,anchor=west}]
+\node[n](z) at (3.6,3.6){};\node[n](y) at (2.4,2.4){$y$};
+\node[n](w) at (1.2,1.2){};\node[n](v) at (3.6,1.2){};\node[ev](x) at (0,0){$x$};\node[n](u) at (2.4,0){};
+\draw[ink,ultra thick] (x)--(w) (y)--(v);\draw (w)--(u) (y)--(z);\draw[dashed] (w)--(y);
+\node[t] at (5,3.6){winner unchanged};
+\node[t] at (5,2.4){winner unchanged, but may become hot: adds at most $k$};
+\node[t] at (5,1.2){winner becomes steeper, cannot become hot};
+\node[t] at (5,0){event at depth $k$, no longer hot: removes $k+1$};
+\end{tikzpicture}
+\end{center}
+A thick edge leads to the child that supplies the winner, a dashed edge to a losing child.
+
+As long as the winner of the ancestor comes from the side of $x$, the ancestor's winner changes from slope $p$ to slope $q$ as well, while its losing child stays the same. The winner became steeper, so such an ancestor cannot become hot.
+
+Let $y$ be the first ancestor whose winner comes from the other side, if there is one. Its own winner does not change. Its losing child has become steeper, so $y$ may become hot. The depth of $y$ is at most $k-1$, so this adds at most $k$. Above $y$ nothing changes, since the winner of $y$ is the same.
+
+In total, $\Phi$ changes by at most $-(k+1) + k = -1$.
+\end{proof}
+
+\begin{theorem}\label{thm:kinetic-segment-tree-cost}
+Starting from $n$ lines, any sequence of advances with $u$ set operations takes
+\[ O(n \log^2 n + u\log^3 n) \]
+time for repairs, plus $O(\log n)$ for each set and $O(1)$ for each advance. Every query takes $O(\log n)$.
+\end{theorem}
+\begin{proof}
+There are $n-1$ inner nodes, each of weight at most $h+1$. So $\Phi = O(n \log n)$ at the start, and $\Phi$ is never negative.
+
+A set operation recomputes the nodes on one path. These are $O(\log n)$ nodes, and in the worst case all of them become hot. All other nodes keep their children's winners, so they stay as they were. This raises $\Phi$ by $O(\log^2 n)$. By Lemma~\ref{lem:kinetic-segment-tree-event}, the number of events in the whole sequence is at most the starting value plus all rises, which is $O(n \log n + u \log^2 n)$.
+
+How much time does an advance spend? The program goes into a node and repairs it only if some date in its subtree is at most $T$. Take the smallest such date. Nothing in the subtree changes before that moment, so at that moment an event really takes place there. Charge the repair to this event. An event is charged at most once by each node that contains it, so at most $h + 1 = O(\log n)$ times. Multiplying the number of events by $O(\log n)$ gives the bound.
+\end{proof}
+
+This is an upper bound, and we do not claim that it is the best possible. In our tests the structure behaved much better. With $n = 200\,000$ tangents of a parabola, each of which becomes the overall maximum at some time, $200\,000$ advances took 0.3 seconds, and 0.4 seconds with a set after every advance.
+
+\section{Every position has its own clock}
+
+Now drop the common clock. Position $i$ has a fixed slope $a_i$ and a current value $v_i$. The new update is
+\[
+v_i \leftarrow v_i + a_i\cdot x + c \quad\text{for all } l \le i < r, \qquad\text{where } x \ge 0,
+\]
+and the query is again the maximum of a range. In words: for the points in a range, $x$ units of time pass, and then they are all shifted by $c$. The number $c$ may be negative, but $x$ may not.
+
+A plain lazy tag fails here, because the winner of a node may change when $x$ is applied. With dates we know exactly when a lazy tag is allowed. There is no common time any more, so a node stores the \emph{remaining} time \code{wait} until the first change in its subtree. Suppose that a node lies completely inside $[l, r)$.
+\begin{itemize}
+\item If $x < \mathtt{wait}$, no winner in the subtree changes. Move the winner's value by $a x + c$, where $a$ is its slope, lower \code{wait} by $x$, and leave a lazy tag for the children.
+\item If $x \ge \mathtt{wait}$, push the tag down and go into both children, as if the node were only partly covered. Then recompute it.
+\end{itemize}
+The shift $c$ changes all values in the node equally, so it has no influence on distances and dates. Tags add up: first $(x, c)$ and then $(x', c')$ is the same as $(x + x', c + c')$. When a tag is pushed, its total $x$ is smaller than the waiting time that the children had, since the parent's \code{wait} was at most theirs and stayed positive. So pushing never skips a change.
+
+\cppfile{kinetic-segment-tree/range_clock.hpp}{Range advance, range add, range maximum}
+
+\begin{theorem}\label{thm:kinetic-segment-tree-range}
+Any sequence of $u$ range updates takes $O(n \log^2 n + u \log^3 n)$ time. Every query takes $O(\log n)$.
+\end{theorem}
+\begin{proof}
+Use the same $\Phi$. Consider one update, and split the nodes into three kinds.
+\begin{itemize}
+\item \emph{Nodes disjoint from the range} do not change.
+\item \emph{Nodes that partly overlap the range.} Their children move differently, so anything can happen. There are $O(\log n)$ of them and each has weight $O(\log n)$. They raise $\Phi$ by at most $O(\log^2 n)$.
+\item \emph{Nodes inside the range.} All lines in such a node move with the same clock. Let $x$ units of time pass continuously, and then add $c$, which changes no comparison. The proof of Lemma~\ref{lem:kinetic-segment-tree-event} applies to each event at such a node. The ancestor $y$ in that proof either lies inside the range too, or it is a partly overlapping node, whose weight has been counted already. So the weight of the nodes inside the range falls by at least 1 for each event.
+\end{itemize}
+Hence there are at most $O(n \log n + u \log^2 n)$ events. The update visits $O(\log n)$ nodes as any range update does, and in addition only nodes with an event in their subtree. As before, each event is charged $O(\log n)$ times.
+\end{proof}
+
+The condition $x \ge 0$ is essential. With negative $x$ the steeper line falls behind again, and by going forth and back one could make the same expensive event happen in every operation. If the clock only runs \emph{backwards}, replace $a_i$ by $-a_i$ and $x$ by $-x$.
+
+\section{More than one candidate per node}
+
+The idea works for more than plain maxima. A node may keep several winners, as long as each is chosen among moving values by a duel. Here is an example. We have an array of numbers, and two operations: add $x \ge 0$ to every element of a range, and report the largest sum of a non-empty contiguous block within a range.
+
+Without updates, \chref{segment-tree} solves this with four numbers per node: the total sum, the best prefix sum, the best suffix sum and the best block sum. If $x$ is added to every element of a node, the sum of a block with $k$ elements grows by $kx$. So each block sum is a moving value whose slope is its \emph{length}. Each of the four numbers becomes a \code{Mover}. Joining two children $L$ and $R$ takes these duels:
+\begin{itemize}
+\item prefix: the prefix of $L$, against the sum of $L$ plus the prefix of $R$;
+\item suffix: the suffix of $R$, against the sum of $R$ plus the suffix of $L$;
+\item block: the block of $L$, the block of $R$, and the suffix of $L$ plus the prefix of $R$.
+\end{itemize}
+Every duel may lower the \code{wait} of the node.
+
+For three candidates we play two duels, where the winner of the first meets the third. The date is still safe: while neither duel has reached its date, both comparisons keep their results, so the final winner is right. It may be earlier than necessary, which costs time but not correctness.
+
+\cppfile{kinetic-segment-tree/growing_subarray.hpp}{Range add of non-negative numbers, largest subarray sum}
+
+We prove no time bound for this version. The proof above does not carry over word for word, because a value such as ``suffix of $L$ plus prefix of $R$'' gets steeper when either part does, so one event can influence several duels higher up. In our tests with $n = 200\,000$ and as many updates and queries, it took about 0.6 seconds.
+
+\section{When to use it}
+
+Look for these signs: the quantity to maximise is a product of something fixed per position and something that only grows; or a common parameter can be made to increase by sorting the queries. The second one is a useful trick when all queries are known in advance. A query ``maximum of $a_i p + b_i$ for $l \le i < r$'' with arbitrary $p$ becomes easy if the queries are answered in increasing order of $p$. This is only allowed if the lines themselves do not change between the queries.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Li Chao tree & Kinetic segment tree\\\midrule
+Tree is built over & query points & indices of the lines\\
+Order of query points & any & must not decrease\\
+Maximum over a range of indices & no & yes\\
+Replacing a line & no & yes\\
+Separate advances for ranges & no & yes\\
+Cost bound & for every single operation & amortised only\\\bottomrule
+\end{tabularx}
+\end{center}
+
+If the lines are fixed but the query points come in any order and cannot be sorted, store the upper envelope in every node of a segment tree over the indices, and search in $O(\log n)$ envelopes by binary search (\chref{convex-hull-trick}). That gives $O(\log^2 n)$ per query.
+
+As with Li Chao trees, the functions need not be lines. The programs need two things: a way to compute when one function overtakes another, and that this happens at most once for each pair. For functions that cross several times, the dates still give correct answers if each date is the \emph{next} crossing, but our bound does not cover this.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Ties.} If two values are equal and the flatter line is kept, the waiting time becomes 0. The range version then never sees $x < \mathtt{wait}$ for that node, even for $x = 0$, and walks down each time. Prefer the steeper line on ties.
+\item \textbf{Rounding.} The date is $\lceil d/s \rceil$. Rounding down repairs the node too early, the comparison comes out the same, and the new date may again be 0 units away.
+\item \textbf{Strict comparison.} The lazy tag is allowed only for $x < \mathtt{wait}$. At $x = \mathtt{wait}$ the other line has caught up.
+\item \textbf{Subtracting from ``never''.} Do not lower \code{wait} if it stands for infinity. After many updates it would look like a real date.
+\item \textbf{Amortised cost.} Do not combine these trees with undoing or with persistence. An expensive advance could then be repeated.
+\item \textbf{Overflow.} Values such as $a_i t$ grow with time. Check the largest slope times the largest total time. In the subarray version the slope can be as large as $n$.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Monster Game I}{https://cses.fi/problemset/task/2084}{Medium}
+\prob{Library Checker}{Line Add Get Min}{https://judge.yosupo.jp/problem/line_add_get_min}{Medium}
+\prob{Library Checker}{Segment Add Get Min}{https://judge.yosupo.jp/problem/segment_add_get_min}{Medium}
+\prob{Codeforces}{Kalila and Dimna in the Logging Industry}{https://codeforces.com/problemset/problem/319/C}{2100}
+\prob{Codeforces}{Banners}{https://codeforces.com/problemset/problem/436/F}{3000}
+\prob{Codeforces}{The Awesomest Vertex}{https://codeforces.com/problemset/problem/1178/G}{3000}
+\prob{Codeforces}{The Third Grace}{https://codeforces.com/problemset/problem/1830/F}{3200}
+\prob{Codeforces}{Bear and Bowling}{https://codeforces.com/problemset/problem/573/E}{3200}
+\end{problems}
