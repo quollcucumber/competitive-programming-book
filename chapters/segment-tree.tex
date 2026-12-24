@@ -126,11 +126,11 @@ There is a version without recursion that is shorter and usually several times f
 Repeat until the range is empty. Each level costs at most two combinations.
 
 \begin{center}
-\begin{tikzpicture}[nd/.style={draw=ink!50,minimum height=0.55cm,font=\small},in/.style={nd,fill=soft},hit/.style={nd,fill=mint,draw=leaf,thick}]
+\begin{tikzpicture}[nd/.style={draw=ink!50,minimum height=0.55cm,font=\small},mid/.style={nd,fill=soft},hit/.style={nd,fill=mint,draw=leaf,thick}]
 \newcommand{\bx}[5]{\node[#5,minimum width=#3cm-0.1cm] at (#2,#4){#1};}
 \bx{2}{2.4}{4.8}{2}{nd}\bx{3}{7.2}{4.8}{2}{nd}
 \bx{4}{1.2}{2.4}{1}{nd}\bx{5}{3.6}{2.4}{1}{hit}\bx{6}{6}{2.4}{1}{hit}\bx{7}{8.4}{2.4}{1}{nd}
-\foreach \i/\s in {8/nd,9/hit,10/in,11/in,12/in,13/in,14/hit,15/nd} {\bx{\i}{(\i-8)*1.2+0.6}{1.2}{0}{\s}}
+\foreach \i/\s in {8/nd,9/hit,10/mid,11/mid,12/mid,13/mid,14/hit,15/nd} {\bx{\i}{{(\i-8)*1.2+0.6}}{1.2}{0}{\s}}
 \node[anchor=west,font=\small] at (10,0){$l = 9,\ r = 15$: take 9 and 14};
 \node[anchor=west,font=\small] at (10,1){$l = 5,\ r = 7$: take 5 and 6};
 \node[anchor=west,font=\small] at (10,2){$l = 3,\ r = 3$: stop};

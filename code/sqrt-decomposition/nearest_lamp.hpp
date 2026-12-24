@@ -25,7 +25,8 @@ struct NearestLamp {
             for (int k = 0; k < 4; k++) {
                 int nr = r + dr[k], nc = c + dc[k];
                 if (nr < 0 || nc < 0 || nr >= h || nc >= w) continue;
-                if (dist[nr * w + nc] > d) { dist[nr * w + nc] = d; bfs.push_back(nr * w + nc); }
+                int to = nr * w + nc;
+                if (dist[to] > d) { dist[to] = d; bfs.push_back(to); }
             }
         }
     }
