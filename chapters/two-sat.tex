@@ -50,7 +50,7 @@ They give the edges $\lnot a \to b$, $\lnot b \to a$; then $a \to b$, $\lnot b \
 \node[v] (na) at (7.2,0) {$\lnot a$};\node[v] (c) at (5.3,1.1) {$c$};\node[v] (b) at (5.3,-1.1) {$b$};
 \begin{scope}[on background layer]\node[grp,fill=soft!60,fit=(a)(nb)(nc)]{};\node[grp,fill=mint,fit=(na)(b)(c)]{};\end{scope}
 \draw[e] (a)--(nc);\draw[e] (nc)--(nb);\draw[e] (nb)--(a);\draw[e] (na)--(b);\draw[e] (b)--(c);\draw[e] (c)--(na);
-\draw[xx] (a) to[out=-80,in=-120,looseness=1.05] (b);\draw[xx] (nb) .. controls (3.2,-0.2) and (5.2,0.1) .. (na);
+\draw[xx] (a) to[bend right=58] (b);\draw[xx] (nb) .. controls (3.2,-0.2) and (5.2,0.1) .. (na);
 \end{tikzpicture}
 \end{center}
 
@@ -184,6 +184,7 @@ One attempt may walk through the whole graph, and there are up to $2V$ of them, 
 \end{itemize}
 \end{pitfall}
 
+\pagebreak
 \begin{problems}
 \prob{Library Checker}{2 Sat}{https://judge.yosupo.jp/problem/two_sat}{Easy}
 \prob{CSES}{Giant Pizza}{https://cses.fi/problemset/task/1684}{Medium}
