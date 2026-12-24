@@ -1,0 +1,223 @@
+\chapter{Coordinate Compression and Event Sweeps}\label{ch:coordinate-compression}
+\chapterinfo{2}{\chref{sorting}, \chref{prefix-sums}, \chref{binary-search}}{$O(n \log n)$ for $n$ intervals, $O(n^2)$ for the area of $n$ rectangles}
+
+Many problems give you positions or times up to $10^9$ but only $200\,000$ objects. An array with one entry per position would not fit in memory, and almost all of it would be the same as its neighbour anyway. Nothing interesting happens except where an object begins or ends.
+
+This chapter has two ways to use that fact. \emph{Compression} renames the interesting positions $0, 1, 2, \dots$ so that they can be array indices. A \emph{sweep} visits the interesting positions in order and keeps track of what is going on between them.
+
+\section{Renaming the coordinates}
+
+Suppose the input contains $n$ numbers, and all that matters is which are equal and which is larger. Then the actual sizes are irrelevant. Replace each number by its \emph{rank}: the number of different values in the input that are smaller than it. The ranks lie between $0$ and $n - 1$, and for any two input numbers $x$ and $y$,
+\[ x < y \iff \operatorname{rank}(x) < \operatorname{rank}(y), \qquad x = y \iff \operatorname{rank}(x) = \operatorname{rank}(y). \]
+The first statement holds from left to right because everything smaller than $x$ is also smaller than $y$, and $x$ itself is counted for $y$ but not for $x$. Swapping the names covers $x > y$, and equal numbers have equal ranks by definition. Since exactly one of the three cases occurs on each side, the reverse directions follow.
+
+To compute ranks, sort a copy of the numbers, remove repeats, and find each number by binary search. Its position in the sorted list is its rank.
+
+\begin{example}
+The input is $500, -7, 10^9, 500, 42$. Sorted without repeats, the values are
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+rank & 0 & 1 & 2 & 3\\
+value & $-7$ & $42$ & $500$ & $10^9$\\\bottomrule
+\end{tabular}
+\end{center}
+so the input becomes $2, 0, 3, 2, 1$. To go back from a rank to a value, read the table.
+\end{example}
+
+\cppfile{coordinate-compression/compress.hpp}{Coordinate compression}
+
+The cost is $O(n \log n)$. The function \code{unique} moves the different values to the front of a sorted vector and returns the end of that part, and \code{erase} deletes the leftovers.
+
+Typical uses are counting with an array instead of a \code{map}, and building a Fenwick tree or segment tree over values (\chref{fenwick-tree}). All values must be known before you compress. If the problem asks questions about values too, read all the questions first and include their values.
+
+\subsection{What the ranks forget}
+
+Ranks keep the order and lose the distances. In the example, ranks $2$ and $3$ are neighbours although the values are almost $10^9$ apart. This matters as soon as lengths are involved, and the cure is to be clear about what an index stands for.
+
+Let $v_0 < v_1 < \dots < v_{m-1}$ be the $m$ different end points of some half-open intervals $[l, r)$. They cut the line into the pieces $[v_i, v_{i+1})$. No interval begins or ends inside a piece, so each piece is covered completely by an interval or not at all.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\foreach \a/\b/\y/\f in {0/5.2/1.35/mint,1.9/8.5/0.8/soft}{\fill[\f] (\a,\y) rectangle (\b,\y+0.35);\draw[ink!50] (\a,\y) rectangle (\b,\y+0.35);}
+\draw[ink] (-0.4,0.3)--(8.9,0.3);
+\foreach \x/\i/\v in {0/0/3,1.9/1/10,5.2/2/900,8.5/3/5000}{
+ \draw[ink] (\x,0.4)--(\x,0.2) node[below]{$v_{\i}=\v$};\draw[dashed,ink!30] (\x,0.4)--(\x,1.7);}
+\foreach \x/\i in {0.95/0,3.55/1,6.85/2}\node[text=accent] at (\x,-0.75){piece \i};
+\end{tikzpicture}
+\end{center}
+
+So use index $i$ for the whole piece from $v_i$ to $v_{i+1}$, with length $v_{i+1} - v_i$. An interval $[l, r)$ covers the pieces from $\operatorname{rank}(l)$ up to but not including $\operatorname{rank}(r)$, which is again half-open. There are at most $2n - 1$ pieces for $n$ intervals. A difference array over the pieces, as in \chref{prefix-sums}, then tells you how many intervals cover each one.
+
+If the problem is about whole-number points instead of lengths, and an interval contains both $l$ and $r$, rewrite it as $[l, r + 1)$ before compressing. The piece $[v_i, v_{i+1})$ then holds exactly $v_{i+1} - v_i$ whole numbers.
+
+\section{Sweeping over events}
+
+Here is a question of the same kind. We have $n$ intervals $[l, r)$, for instance times during which guests are in a room. What is the largest number of intervals that share a point?
+
+Checking every moment is impossible if times go up to $10^9$. Checking each pair of intervals costs $O(n^2)$, and even then it is not obvious how to get from pairs to larger groups. So imagine moving a vertical line from left to right and counting the intervals it currently crosses. The count changes only at an end point. Between end points we may jump.
+
+\begin{idea}
+Turn each object into \emph{events}: a position together with what changes there. Sort the events by position and process them in order, updating a small description of the current state. The state is correct everywhere between two events, so the answer can be read off while you go.
+\end{idea}
+
+For our question, the state is one number, the count of open intervals. An interval gives the events $(l, +1)$ and $(r, -1)$.
+
+\begin{example}
+Take the intervals $[1,5)$, $[2,4)$, $[4,7)$, $[3,6)$ and $[8,9)$.
+\begin{center}
+\begin{tikzpicture}[xscale=1.05,font=\small]
+\foreach \a/\b/\y in {1/5/2.2,2/4/1.75,4/7/1.75,3/6/1.3,8/9/2.2}{
+ \fill[mint] (\a,\y) rectangle (\b,\y+0.3);\draw[ink!60] (\a,\y) rectangle (\b,\y+0.3);}
+\draw[ink] (0.6,1)--(9.4,1);
+\foreach \x in {1,...,9}{\draw[ink] (\x,1.06)--(\x,0.94) node[below]{\x};}
+\foreach \x/\c in {1/1,2/2,3/3,4/3,5/2,6/1,7/0,8/1}\node[text=accent] at (\x+0.5,0.2){\c};
+\node[text=accent,anchor=east] at (1.2,0.2){open:};
+\draw[accent,dashed,thick] (3.5,0.95)--(3.5,2.75);
+\end{tikzpicture}
+\end{center}
+The sorted events, with the count after each one, are
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+position & 1 & 2 & 3 & 4 & 4 & 5 & 6 & 7 & 8 & 9\\
+change & $+1$ & $+1$ & $+1$ & $-1$ & $+1$ & $-1$ & $-1$ & $-1$ & $+1$ & $-1$\\
+open & 1 & 2 & 3 & 2 & 3 & 2 & 1 & 0 & 1 & 0\\\bottomrule
+\end{tabular}
+\end{center}
+The largest count is 3.
+\end{example}
+
+\cppfile{coordinate-compression/max_overlap.hpp}{Largest overlap}
+
+Sorting $2n$ events costs $O(n \log n)$ and the pass is $O(n)$.
+
+\subsection{Events at the same position}
+
+At position $4$ one interval ends and another begins. With half-open intervals, $[2, 4)$ does not contain $4$, so the two never share a point. The ending must be processed first. The code gets this from sorting pairs: $-1$ is smaller than $+1$.
+
+Suppose instead that both ends belong to the intervals. Then $[2, 4]$ and $[4, 7]$ do share the point $4$, the beginning must come first, and the answer in the example becomes 4, since $[1,5]$, $[2,4]$, $[4,7]$ and $[3,6]$ all contain $4$. Written down, the rule is short:
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+intervals & order at equal positions\\\midrule
+half-open $[l, r)$ & end, begin\\
+closed $[l, r]$ & begin, end\\\bottomrule
+\end{tabular}
+\end{center}
+
+If the problem also asks about certain points, add each question as a third type of event. For half-open intervals it goes after both other types. For closed intervals it goes between ``begin'' and ``end'', so that every interval containing the point is open at that moment.
+
+Why is the maximum correct in the half-open version? After all events at a position have been processed, the count is the true number of intervals covering the points just to the right. In the middle of a group of equal positions, the ends have been subtracted and only some of the beginnings added, so the count is at most the count after the group. No false maximum can appear. With the wrong order, it could.
+
+\section{The union of intervals}
+
+Intervals may overlap, and we want the parts of the line covered by at least one of them. Adding the lengths would count shared parts more than once.
+
+A sweep with a counter works here too: a covered part begins when the count rises from $0$ and ends when it returns to $0$. There is an even simpler way, because we only need to know how far the current part reaches. Sort the intervals by left end and go through them, keeping the last covered part $[s, e)$.
+
+\begin{itemize}
+\item If the next interval $[l, r)$ has $l \le e$, there is no gap between it and the current part. Extend the part to $\max(e, r)$.
+\item If $l > e$, then there is a gap starting at $e$. All later intervals begin at $l$ or after, so nothing will ever fill it. The current part is finished, and $[l, r)$ starts a new one.
+\end{itemize}
+
+The second point is where sorting is used. The intervals of the last example, sorted by left end, are $[1,5)$, $[2,4)$, $[3,6)$, $[4,7)$, $[8,9)$. The current part grows as $[1,5)$, $[1,5)$, $[1,6)$, $[1,7)$, and then $8 > 7$ starts the part $[8, 9)$. The covered length is $6 + 1 = 7$. The second step shows why we need the maximum: $[2,4)$ ends before the part does, and setting $e = r$ would shrink it.
+
+\cppfile{coordinate-compression/interval_union.hpp}{Merging intervals}
+
+\section{When the state is more than a number}
+
+Suppose each interval carries a price. An offer is valid at times $t$ with $l \le t < r$, and for many given times we want the cheapest valid offer. Checking every offer for every time takes $O(nq)$ steps for $n$ offers and $q$ times.
+
+Sort the times and sweep over them. The state is now the \emph{set} of valid offers, and we need its smallest price. A \code{multiset} of prices would do: insert at $l$, erase at $r$, read the first element.
+
+A heap (\chref{heaps}) is a little faster and needs only one kind of event. Push an offer, with its end $r$, when the sweep reaches $l$. Do nothing at $r$. When a question comes, look at the cheapest offer in the heap. If it has expired, remove it and look again. An expired offer further down does no harm, because it is not what we read. When it reaches the top it will be removed. This habit of leaving old entries until they get in the way is called \emph{lazy deletion}. Time only moves forward, so an expired offer never becomes valid again and removing it is safe. Each offer is pushed once and removed at most once, so the total is $O((n + q) \log (n + q))$.
+
+For the offers $[1, 6)$ at price $5$, $[2, 4)$ at price $3$ and $[3, 9)$ at price $7$:
+\begin{center}\small
+\begin{tabular}{@{}clll@{}}
+\toprule
+time & pushed & removed from the top & answer\\\midrule
+0 & & & none\\
+3 & prices 5, 3, 7 & & 3\\
+4 & & 3 (ended at 4) & 5\\
+7 & & 5 (ended at 6) & 7\\\bottomrule
+\end{tabular}
+\end{center}
+
+\cppfile{coordinate-compression/cheapest_open.hpp}{Cheapest valid offer at each time}
+
+The questions were answered in a different order from the one in which they were asked. That is allowed only if all of them are known in advance, which is called answering \emph{offline}. The array \code{order} remembers where each answer belongs.
+
+To design your own sweep, decide three things: what moves, what the state must contain to answer a question, and which events change the state. Then settle the order of events at equal positions. The sweeping direction does not have to be a coordinate from the input. Sorting objects by weight or by right end and adding them one at a time is the same idea.
+
+\section{The area covered by rectangles}
+
+Now we have $n$ rectangles with sides parallel to the axes, and want the area covered by at least one of them. Rectangle number $j$ is given by $x_1 \le x < x_2$ and $y_1 \le y < y_2$.
+
+\textbf{With compression.} Draw all vertical and horizontal lines through the sides. They cut the plane into at most $(2n-1)^2$ cells, and every cell is completely covered by a given rectangle or not touched by it. Compress $x$ and $y$ separately, mark each rectangle in a 2D difference array over the cells, and add up the areas of cells with a positive count. This takes $O(n^2)$ time after sorting, but also $O(n^2)$ memory. For $n = 5000$ that is $10^8$ cells.
+
+\textbf{With a sweep.} Move a vertical line from left to right. At each moment it cuts the covered region in a set of intervals. Let $c$ be the total length of that set. Between two neighbouring events nothing changes, so the covered region there is a strip with area $c$ times the width of the strip. The strip between $x = 5$ and $x = 7$ is shaded darker in the picture.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.72,font=\small]
+\fill[mint] (1,1) rectangle (5,4);\fill[mint] (3,2) rectangle (8,6);\fill[mint] (4,0) rectangle (7,3);
+\fill[accent!30] (5,0) rectangle (7,6);
+\draw[ink,thick] (1,1) rectangle (5,4) (3,2) rectangle (8,6) (4,0) rectangle (7,3);
+\foreach \x in {1,3,4,5,7,8}{\draw[dashed,ink!50] (\x,-0.3)--(\x,6.4);\node[below] at (\x,-0.3){\x};}
+\foreach \y in {0,1,2,3,4,6}{\draw[ink!60] (0.4,\y)--(0.25,\y) node[left]{\y};}
+\draw[ink!60] (0.4,0)--(0.4,6);
+\node at (1.7,3.5){$A$};\node at (7.5,5.4){$B$};\node at (6.5,0.5){$C$};
+\end{tikzpicture}
+\end{center}
+
+\begin{example}[Three rectangles]
+In the picture, $A$ is $[1,5) \times [1,4)$, $B$ is $[3,8) \times [2,6)$ and $C$ is $[4,7) \times [0,3)$, with the $x$ range first.
+\begin{center}\small
+\begin{tabular}{@{}cllrr@{}}
+\toprule
+strip & rectangles & covered in $y$ & length $c$ & area\\\midrule
+$1$ to $3$ & $A$ & $[1,4)$ & 3 & $3 \cdot 2 = 6$\\
+$3$ to $4$ & $A, B$ & $[1,6)$ & 5 & $5 \cdot 1 = 5$\\
+$4$ to $5$ & $A, B, C$ & $[0,6)$ & 6 & $6 \cdot 1 = 6$\\
+$5$ to $7$ & $B, C$ & $[0,6)$ & 6 & $6 \cdot 2 = 12$\\
+$7$ to $8$ & $B$ & $[2,6)$ & 4 & $4 \cdot 1 = 4$\\\bottomrule
+\end{tabular}
+\end{center}
+The total is $33$. As a check, add the three areas, subtract the pairwise overlaps, and add back the part common to all three, which was then removed once too often: $12 + 20 + 9 - (4 + 2 + 3) + 1 = 33$.
+\end{example}
+
+It remains to keep $c$ up to date. Compress the $y$ coordinates and let \code{cover[i]} be the number of current rectangles that cover the $y$ piece number $i$. When a rectangle begins or ends, go through its pieces. A piece adds its length to $c$ when its count rises from $0$ to $1$, and gives it back when the count falls from $1$ to $0$. The order of events at equal $x$ does not matter for the area, because the strips between them have width $0$. No count ever drops below $0$, since every rectangle has $x_1 < x_2$ and so begins before it ends.
+
+\cppfile{coordinate-compression/rectangle_area.hpp}{Area of a union of rectangles}
+
+There are $2n$ events, and each touches at most $2n - 1$ pieces. So the time is $O(n^2)$ and the memory is $O(n)$. For $n = 5000$, that is at most $10^8$ very simple steps.
+
+The slow part is updating the pieces one by one. They form a range, and a segment tree can handle a whole range in $O(\log n)$ steps. This gives $O(n \log n)$ in total and is worked out in \chref{sweep-line-geometry}.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Wrong order at equal positions.} Test with two intervals that only touch. Decide from the statement whether they overlap.
+\item \textbf{Using ranks as distances.} Lengths come from \code{values[i + 1] - values[i]}, never from the ranks.
+\item \textbf{Losing gaps on a grid.} If you compress a drawing and then flood fill it, two walls with free space between them may become neighbours. Include $v + 1$ next to every coordinate $v$, or treat pieces and lines as separate indices.
+\item \textbf{Searching for a value that was not stored.} Then \code{rank(x)} is the number of smaller stored values, which may be useful but does not mean that $x$ is there. It can even be equal to the size of the list.
+\item \textbf{Empty intervals.} If $l = r$ is possible, the end is processed before the beginning and the count goes negative for a moment. Remove such intervals first.
+\item \textbf{Overflow.} An area can reach $4 \cdot 10^{18}$ when coordinates lie between $-10^9$ and $10^9$. This fits in \code{long long}, but not with much to spare.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Reorder Cards}{https://atcoder.jp/contests/abc213/tasks/abc213_c}{Easy}
+\prob{AtCoder}{Snuke Prime}{https://atcoder.jp/contests/abc188/tasks/abc188_d}{Easy}
+\prob{Codeforces}{Two TVs}{https://codeforces.com/problemset/problem/845/C}{1500}
+\prob{USACO}{Lifeguards}{https://usaco.org/index.php?page=viewproblem2\&cpid=786}{Medium}
+\prob{AtCoder}{Axis-Parallel Rectangle}{https://atcoder.jp/contests/abc075/tasks/abc075_d}{Medium}
+\prob{Codeforces}{Covered Points Count}{https://codeforces.com/problemset/problem/1000/C}{1700}
+\prob{Codeforces}{The Union of k-Segments}{https://codeforces.com/problemset/problem/612/D}{1800}
+\prob{Codeforces}{Rescue Nibel!}{https://codeforces.com/problemset/problem/1420/D}{1800}
+\prob{Codeforces}{Moving Points}{https://codeforces.com/problemset/problem/1311/F}{1900}
+\prob{CSES}{Intersection Points}{https://cses.fi/problemset/task/1740}{Medium}
+\prob{Codeforces}{Divide Square}{https://codeforces.com/problemset/problem/1401/E}{2400}
+\prob{oj.uz}{Boat}{https://oj.uz/problem/view/APIO16_boat}{Very hard}
+\end{problems}
