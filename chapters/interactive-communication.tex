@@ -1,0 +1,207 @@
+\chapter{Interactive and Communication Problems}\label{ch:interactive-communication}
+\chapterinfo{3}{\chref{binary-search}, \chref{bit-manipulation}, \chref{stress-testing}}{counted in questions asked or bits sent, not in running time}
+
+In most problems all the data is given at the start. In an \emph{interactive} problem part of it is hidden, and your program gets at it by asking questions while it runs. A \emph{communication} problem goes further. You write two programs, and the first may only pass a short message to the second.
+
+What is scarce here is information. The time limit is rarely the difficulty. The questions to answer are ``how much can I possibly learn per question?'' and ``which question gets close to that?'' This chapter covers the technical side first, since it causes many needless wrong answers, and then the ideas.
+
+\section{The protocol}
+
+Take the simplest example. The judge has a secret integer between $1$ and $n$. You print \code{?~x} to ask ``is the secret at least $x$?'' and read $1$ for yes or $0$ for no. When you know it, you print \code{!~x} and stop. This is a possible conversation for $n = 16$ and the secret $11$.
+
+\begin{center}
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},font=\small,y=0.62cm]
+\node[font=\small\sffamily\bfseries]at(0,0.9){your program};\node[font=\small\sffamily\bfseries]at(6,0.9){judge};
+\draw[ink!40](0,0.4)--(0,-8.6);\draw[ink!40](6,0.4)--(6,-8.6);
+\foreach \y/\q/\r/\s in {0/{? 9}/1/{9..16},-2/{? 13}/0/{9..12},-4/{? 11}/1/{11..12},-6/{? 12}/0/{11}}{
+\draw[->,ink,thick](0.05,\y)--(5.95,\y-0.35)node[midway,above=-1pt,sloped,font=\small\ttfamily]{\q};
+\draw[->,accent,thick](5.95,\y-1)--(0.05,\y-1.35)node[midway,above=-1pt,sloped,font=\small\ttfamily]{\r};
+\node[anchor=east,font=\small]at(-0.25,\y-1.35){possible: \s};}
+\draw[->,leaf,thick](0.05,-8)--(5.95,-8.35)node[midway,above=-1pt,sloped,font=\small\ttfamily]{! 11};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Flushing}
+
+Output is normally collected in a buffer and written out later in larger pieces. In an interactive problem that is fatal. The judge waits for your question, which is still in your buffer, and you wait for the reply. Neither side moves, and the verdict is ``idleness limit exceeded'' or a time-out.
+
+So \emph{flush} after every question, which means forcing the buffer out. In C++, \code{endl} prints a newline and flushes, and so does \code{cout << "\textbackslash n" << flush}. With \code{printf} call \code{fflush(stdout)}. By default, reading from \code{cin} also flushes \code{cout}. The usual speed-up \code{cin.tie(nullptr)} turns that off, so do not rely on it.
+
+\subsection{Reading the statement}
+
+Before any algorithm, find these facts in the statement: how a question is printed, what the replies look like, how many questions are allowed, whether the final answer counts as a question, what the judge sends after an illegal question, and whether there are several test cases in one run. Many judges send a special value such as $-1$ after an error. If you ignore it and go on reading, you may get a misleading verdict. Leave the program at once instead.
+
+It helps to put all input and output into one small function and to write the strategy as if that function were an ordinary one.
+
+\cppfile{interactive-communication/protocol.hpp}{Separate the strategy from the conversation}
+
+In a test we pass a function that knows the secret and counts the calls. On the judge we pass \code{askJudge}. The strategy itself does not notice any difference.
+
+\section{How many questions are needed?}
+
+Suppose every question has two possible replies and the strategy always asks at most $q$ questions. The strategy may choose each question based on the earlier replies. But once the replies are fixed, so is everything the program does. There are at most $2^q$ sequences of replies, so the program can end with at most $2^q$ different answers.
+
+\begin{claim}[Information bound]
+If there are $S$ possible secrets that all need different final answers, and each question has at most $a$ different replies, then some secret needs at least $\lceil \log_a S \rceil$ questions.
+\end{claim}
+\begin{proof}
+If $q$ questions always suffice, there are at most $a^q$ reply sequences, and two secrets with the same sequence get the same final answer. So $a^q \ge S$.
+\end{proof}
+
+For the secret number, $S = n$ and $a = 2$, so at least $\lceil \log_2 n \rceil$ questions are needed. Asking for the middle reaches this bound: after each reply at most half of the candidates, rounded up, remain.
+
+The bound also tells us what a good question looks like. It should split the remaining possibilities into parts of about equal size, one for each reply. A question whose reply you can nearly predict is a wasted one.
+
+\begin{example}[Sorting by comparisons]
+We want to sort $n$ hidden, different numbers and may ask ``is number $i$ smaller than number $j$?'' There are $n! = 1 \cdot 2 \cdots n$ possible orders, so at least $\lceil \log_2 n! \rceil$ questions are needed. For $n = 4$ this is $\lceil \log_2 24 \rceil = 5$. Merge sort reaches it: one comparison for each pair and at most three to merge the two pairs. For larger $n$ merge sort can need a few more than the bound. A limit of $n \lceil \log_2 n \rceil$ questions in a statement is a strong sign that the expected solution is close to a comparison sort.
+\end{example}
+
+The limit in the statement is a clue. Compare it with simple strategies:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Limit for a hidden thing of size $n$ & Often means\\\midrule
+$\log_2 n$, exactly & every question must split the candidates in half\\
+$2\log_2 n$ or $3 \log_2 n$ & halving, with a few questions per round\\
+$n + \log_2 n$ & one question per element, then one search\\
+$1.5n$ & handle elements in pairs\\
+$n \log_2 n$ & a binary search per element, or a comparison sort\\
+a constant such as 50 & random questions with a fixed chance of success each\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Judges that change their mind}
+
+A judge does not have to fix the secret in advance. An \emph{adaptive} judge replies in whatever way is worst for you, as long as some secret agrees with all replies so far. Statements sometimes say so openly, and sometimes they only say that the hidden data ``is fixed before the start'' to tell you that this does not happen.
+
+Playing the adaptive judge yourself is the best way to understand a limit. For the secret number, keep the interval of values that are still possible, and give the reply that keeps the larger part.
+
+\cppfile{interactive-communication/adversary.hpp}{An adaptive judge for the secret number}
+
+From $n$ candidates at least $\lceil n/2 \rceil$ remain after each reply. So against this judge no strategy can finish in fewer than $\lceil \log_2 n \rceil$ questions. The information bound gave the same number, but the adversary is a program. You can run your strategy against it and see the worst case directly, without guessing which secret is hardest.
+
+A solution with fixed random choices such as a constant seed can be beaten by a judge that prepared for it. Choices made freshly at run time are different: even an adaptive judge has to reply to a question before it sees your next random choice. For that reason, seed the generator with the clock. But be careful with a claim such as ``the secret is random, so this works on average''. An adaptive judge does not choose the secret at random.
+
+\subsection{A bound that counting misses}
+
+Here is a case where an adversary proves more than the information bound. Find both the smallest and the largest of $n$ hidden, different numbers by comparisons. Finding them separately takes $(n-1) + (n-2) = 2n - 3$ questions. There are only $n(n-1)$ possible answers, so the information bound gives about $2 \log_2 n$, which is hopelessly small. What is the truth?
+
+\begin{idea}
+Compare the numbers in pairs first. The smaller one of a pair cannot be the maximum, and the larger one cannot be the minimum. So each of them needs only one further comparison.
+\end{idea}
+
+For even $n$, the first pair costs one question and sets both records. Each of the other $\frac n2 - 1$ pairs costs three: one inside the pair, one for the minimum and one for the maximum. In total $1 + 3(\frac n2 - 1) = \frac{3n}2 - 2$.
+
+\cppfile{interactive-communication/min_max.hpp}{Minimum and maximum together}
+
+\begin{claim}
+For even $n$, no strategy always needs fewer than $\frac{3n}{2} - 2$ questions.
+\end{claim}
+\begin{proof}
+To be certain of the answer, every number except the maximum must have lost some comparison, and every number except the minimum must have won one. Count these events: ``$i$ has lost for the first time'' and ``$i$ has won for the first time''. At least $2n - 2$ events must happen.
+
+The judge replies as follows. When two numbers meet that have both never been compared, the reply does not matter and causes two events. In all other comparisons the judge can hold the number of events to at most one. If one of the numbers has only won so far, the judge lets it win again. If one has only lost so far, the judge lets it lose again. If one has only won and the other has only lost, both rules agree. If both have only won, one of them must lose, and that is one event. The same goes for two that have only lost. A number that has already both won and lost causes no more events.
+
+These replies are always consistent. A number that has only won can be raised above all the others, and one that has only lost can be lowered below all the others, without changing any earlier reply.
+
+Two-event questions use up two fresh numbers each, so there are at most $\frac n2$ of them, giving at most $n$ events. The remaining $n - 2$ events cost a question each. In total at least $\frac n2 + n - 2$.
+\end{proof}
+
+\section{Replies that may be wrong}
+
+Suppose the secret is a number from $0$ to $15$, you may ask any yes/no question about it, and \emph{at most one} reply is a lie. Asking each of the four binary digits three times and taking the majority needs $12$ questions. What is the least possible?
+
+With $q$ questions, a secret can lead to $q + 1$ different reply sequences: no lie, or a lie at one of the $q$ places. The sequences of different secrets must not coincide. So $16(q + 1) \le 2^q$, which fails for $q = 6$ since $112 > 64$. For $q = 7$ it says $128 \le 128$. If seven questions work at all, then every single one of the 128 reply sequences must mean something.
+
+\begin{idea}[Let the errors spell out their position]
+Number the seven questions $1$ to $7$. Choose them so that, without a lie, the xor of the numbers of all questions answered ``yes'' is $0$. If the reply to question $k$ is flipped, this xor becomes $k$.
+\end{idea}
+
+Can the questions be chosen like that? Let $b_0, b_1, b_2, b_3$ be the binary digits of the secret. Question numbers $3, 5, 6, 7$ ask directly for $b_0, b_1, b_2, b_3$. The remaining numbers $1, 2, 4$ are powers of two, and each controls one digit of the xor. The last digit of the xor is the parity of the yes-replies at the odd numbers $1, 3, 5, 7$. To make it $0$, question $1$ must be answered with the parity of the replies $3, 5, 7$, so we ask ``is $b_0 \oplus b_1 \oplus b_3$ equal to $1$?'' In the same way question $2$ asks for $b_0 \oplus b_2 \oplus b_3$ (numbers $3, 6, 7$ contain the $2$), and question $4$ asks for $b_1 \oplus b_2 \oplus b_3$ (numbers $5, 6, 7$).
+
+\begin{example}
+The secret is $13$, in binary $1101$, so $b_0 = 1$, $b_1 = 0$, $b_2 = 1$, $b_3 = 1$. The true replies to questions $1, \dots, 7$ are
+\[ 0,\ 1,\ 1,\ 0,\ 0,\ 1,\ 1. \]
+The yes-replies are at $2, 3, 6, 7$, and $2 \oplus 3 \oplus 6 \oplus 7 = 0$. Suppose the judge lies at question $5$, so we read a $1$ there. The xor is now $5$. We flip reply $5$ back and read off $b_0 = 1$, $b_1 = 0$, $b_2 = 1$, $b_3 = 1$. If the lie is at question $2$, the xor is $2$, and none of the four digits is affected.
+\end{example}
+
+\cppfile{interactive-communication/one_lie.hpp}{Seven questions, at most one lie}
+
+This is the Hamming code. The same recipe with $2^t - 1$ questions handles $2^t - 1 - t$ digits. Note that all questions are fixed in advance. When every reply can lie independently with some probability, use repetition or a Bayesian search instead: keep a weight for each candidate, ask for the point that splits the total weight in half, and multiply weights after every reply.
+
+\section{Two programs and a message}
+
+In a communication problem, the first program (the \emph{encoder}) sees some data and produces a message. The second program (the \emph{decoder}) sees only the message, and sometimes extra data, and must answer. They share no memory. A global variable set by the encoder is gone when the decoder runs. What they do share is their source code, so they can agree on any convention in advance.
+
+The counting argument works here too. If the encoder has $S$ different situations to tell apart and there are $M$ possible messages, then $M \ge S$. Before looking for a scheme, count both. If $M$ is much larger than $S$, a clumsy scheme will do. If they are close, you need a perfect numbering of the situations.
+
+\subsection{Numbering objects}
+
+Suppose the message is one integer and the object is a permutation $p$ of $0, \dots, n-1$. There are $n!$ of them, so we want a one-to-one correspondence with $0, \dots, n! - 1$. Writing each element with a fixed number of bits wastes space. Instead note that the first element has $n$ options, the second only $n - 1$, and so on. For each $i$, let $c_i$ be the number of later elements that are smaller than $p[i]$. Then $0 \le c_i \le n - 1 - i$, so there are exactly as many options for $c_i$ as there are for $p[i]$. Combine the $c_i$ in a number system whose digits have different bases: start with $0$, and for each $i$ multiply by $n - i$ and add $c_i$.
+
+\begin{example}
+For $p = [2, 0, 1]$ we get $c = (2, 0, 0)$. The number is $((0 \cdot 3 + 2) \cdot 2 + 0) \cdot 1 + 0 = 4$. Decoding takes the digits off from the right: $4 \bmod 1 = 0$, then $4 \bmod 2 = 0$, then $2 \bmod 3 = 2$. The six permutations of three elements get the numbers $0$ to $5$ in alphabetical order.
+\end{example}
+
+\cppfile{interactive-communication/permutation_number.hpp}{Permutations as numbers}
+
+The decoder rebuilds $p$ from the back. When $p[i]$ is placed, the elements after it are already right relative to each other, and those with value at least $p[i]$ move up by one to make room.
+
+The mixed-base idea works for any sequence of choices: multiply by the number of options, add the chosen option. To number objects where the later options depend on earlier ones in a complicated way, count completions with a DP and skip over whole groups. \chref{digit-dp} does this for numbers.
+
+\subsection{Changing as little as possible}
+
+Sometimes the message must be hidden in something that already exists. A row shows $2^k$ coins, each head or tail, in an arrangement you do not control. The encoder sees the row and a secret number $x$ from $0$ to $2^k - 1$. It must flip \emph{exactly one} coin. The decoder then sees only the row and has to name $x$.
+
+The encoder has exactly $2^k$ possible actions and $2^k$ possible secrets, so every flip has to lead to a different reading. We look for a function of the row that can be changed to any value with one flip. Number the coins $0$ to $2^k - 1$, and let the row \emph{mean} the xor of the numbers of all coins that show heads. Flipping coin $i$ changes this value by $\oplus\, i$, in either direction. If the row now means $y$ and it should mean $x$, flip coin $x \oplus y$. That is always one of the $2^k$ coins, and if $x = y$ it is coin $0$, which changes nothing.
+
+\begin{example}
+Four coins show $1, 0, 1, 1$, with 1 for heads. The row means $0 \oplus 2 \oplus 3 = 1$. To send $x = 2$, flip coin $1 \oplus 2 = 3$. The row becomes $1, 0, 1, 0$ and means $0 \oplus 2 = 2$.
+\end{example}
+
+\cppfile{interactive-communication/coin_board.hpp}{Sending a number with one flip}
+
+Other tools worth knowing:
+\begin{itemize}
+\item \textbf{A spare xor.} Send $k$ numbers and also their xor. If one of the $k+1$ is lost and you know which one, the xor of the others restores it.
+\item \textbf{A separator.} To mark where parts end, reserve one symbol, or send the length first. If two adjacent equal symbols never occur in the data, a doubled symbol is a free separator.
+\item \textbf{Order as information.} If you may choose the order in which $m$ different items are sent, and it is kept, the order alone carries $\log_2 m!$ bits.
+\item \textbf{Agreed randomness.} Both programs may use the same generator with the same seed, and so share as many random numbers as they like.
+\end{itemize}
+
+\section{Testing at home}
+
+A solution that cannot be tested alone is hard to debug. There are two good ways.
+
+\begin{enumerate}
+\item \textbf{In one program.} Pass the judge as a function, as in our listings. Let the test count questions and try every small secret. For communication problems, call the encoder and then the decoder, and pass between them only the message.
+\item \textbf{Two processes.} Write a small judge program and connect both with a named pipe:\\
+\code{mkfifo pipe; ./judge < pipe | ./solution > pipe}\\
+This also finds missing flushes. Let the judge print the conversation to \code{cerr} so that you can read it.
+\end{enumerate}
+
+Run the solution on all small inputs, and record the largest number of questions, not the average. If the largest is above the limit by one, look at the rounding in the halving step first.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{No flush.} It is the most common mistake. It often shows up as a time limit verdict on test 1.
+\item \textbf{Debug output on \code{cout}.} The judge reads it as a question. Use \code{cerr}.
+\item \textbf{Stopping without reading the last reply.} If there are several test cases, an unread reply becomes the first input of the next case.
+\item \textbf{Asking twice.} Store replies you may need again. A repeated question gives no information and still counts.
+\item \textbf{Unused questions.} Finishing early is allowed unless the statement says otherwise. Do not pad.
+\item \textbf{Sharing through globals.} In a communication task both parts are often in one file. It works at home and fails on the judge, where they run separately.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Last Rook}{https://atcoder.jp/contests/abc269/tasks/abc269_e}{Easy}
+\prob{Codeforces}{Password Cracking}{https://codeforces.com/problemset/problem/2013/C}{1400}
+\prob{Codeforces}{Fixed Point Guessing}{https://codeforces.com/problemset/problem/1698/D}{1600}
+\prob{AtCoder}{Interactive Sorting}{https://atcoder.jp/contests/practice/tasks/practice_2}{Medium}
+\prob{Codeforces}{Ehab and another another xor problem}{https://codeforces.com/problemset/problem/1088/D}{2000}
+\prob{oj.uz}{The Big Prize}{https://oj.uz/problem/view/IOI17_prize}{Hard}
+\prob{oj.uz}{Parrots}{https://oj.uz/problem/view/IOI11_parrots}{Hard}
+\prob{oj.uz}{Stations}{https://oj.uz/problem/view/IOI20_stations}{Hard}
+\prob{oj.uz}{Broken Device}{https://oj.uz/problem/view/JOI17_broken_device}{Hard}
+\end{problems}
