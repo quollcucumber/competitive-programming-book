@@ -1,0 +1,333 @@
+\chapter{Graphs, DFS and BFS}\label{ch:graph-traversal}
+\chapterinfo{1}{\chref{complexity}, \chref{stacks-queues-deques}}{$O(n + m)$ time and memory for every algorithm in this chapter, where $n$ is the number of vertices and $m$ the number of edges}
+
+Cities joined by roads, people who know each other, cells of a maze, positions of a puzzle: all of these are \emph{things} with \emph{connections} between them. A graph is the common abstraction. Once a problem has been written as a graph, a small set of standard algorithms applies to it, whatever the original story was.
+
+This chapter covers how to store a graph and the two basic ways of walking through one. Nearly everything in the following graph chapters is built on them.
+
+\section{Words we need}
+
+A \emph{graph} consists of \emph{vertices} (also called nodes) and \emph{edges}. Each edge joins two vertices. Throughout these chapters $n$ is the number of vertices, $m$ is the number of edges, and the vertices are numbered $0, 1, \dots, n-1$. Many judges number from 1, in which case you subtract 1 while reading.
+
+\begin{itemize}
+\item In an \emph{undirected} graph an edge $\{u, v\}$ can be walked both ways. In a \emph{directed} graph an edge $u \to v$ can be walked only from $u$ to $v$.
+\item In an undirected graph, $u$ and $v$ are \emph{neighbours} if an edge joins them. The \emph{degree} of a vertex is the number of edge ends at it. Every edge has two ends, so the degrees add up to $2m$.
+\item A \emph{path} is a sequence of vertices in which every two consecutive ones are joined by an edge, in the right direction if the graph is directed. Its \emph{length} is the number of edges in it. A path with one vertex has length 0.
+\item A \emph{cycle} is a path that returns to its starting vertex, has at least one edge, uses no edge twice, and repeats no vertex except the first one at the end.
+\item A \emph{self-loop} is an edge from a vertex to itself. \emph{Multiple edges} are several edges between the same two vertices. A graph with neither is called \emph{simple}.
+\item Vertex $v$ is \emph{reachable} from $u$ if there is a path from $u$ to $v$. In an undirected graph, the \emph{connected components} are the groups of vertices that can reach each other. A graph with only one component is \emph{connected}.
+\end{itemize}
+
+Here is the graph we use for the next few sections. It has $n = 7$, $m = 6$ and two components.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.62cm,inner sep=0pt,font=\small},thick]
+\node[v] (0) at (0,0) {0};\node[v] (1) at (1.6,0.8) {1};\node[v] (2) at (1.6,-0.8) {2};
+\node[v] (3) at (3.2,0) {3};\node[v] (4) at (4.8,0) {4};\node[v] (5) at (6.8,0.6) {5};\node[v] (6) at (6.8,-0.6) {6};
+\draw (0)--(1) (0)--(2) (1)--(3) (2)--(3) (3)--(4) (5)--(6);
+\end{tikzpicture}
+\end{center}
+
+\section{Storing a graph}
+
+The input is usually a list of $m$ edges. That list alone is awkward, since finding the neighbours of one vertex means scanning all $m$ edges. There are two common ways to reorganise it.
+
+An \emph{adjacency matrix} is an $n \times n$ table in which entry $(u, v)$ says whether there is an edge from $u$ to $v$. Testing one particular edge takes $O(1)$. The table needs $n^2$ entries, though, and listing the neighbours of a vertex takes $n$ steps even if it has only two.
+
+An \emph{adjacency list} stores, for each vertex, the list of its neighbours. For the graph above:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+$u$ & 0 & 1 & 2 & 3 & 4 & 5 & 6\\\midrule
+\code{adj[u]} & 1, 2 & 0, 3 & 0, 3 & 1, 2, 4 & 3 & 6 & 5\\\bottomrule
+\end{tabular}
+\end{center}
+
+Each undirected edge appears twice, once from each end, so the lists hold $2m$ numbers in total.
+
+\cppfile{graph-traversal/adjacency.hpp}{Building an adjacency list}
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & Memory & Is $u \to v$ an edge? & List all neighbours of $u$\\\midrule
+Adjacency matrix & $n^2$ entries & $O(1)$ & $O(n)$\\
+Adjacency list & $n$ lists, $2m$ numbers & $O(\deg u)$ & $O(\deg u)$\\\bottomrule
+\end{tabular}
+\end{center}
+
+Here $\deg u$ is the length of \code{adj[u]}. With $n = 200\,000$ a matrix would have $4 \cdot 10^{10}$ entries, so adjacency lists are the default. Matrices are for small $n$, up to a few thousand, when the graph is dense or you ask about single edges often. If edges have weights, store pairs (neighbour, weight) in the list.
+
+Some graphs need no storage at all. In a grid, the neighbours of cell $(r, c)$ can be computed from $r$ and $c$ on the spot. Such a graph is called \emph{implicit}.
+
+\section{Visiting everything you can reach}
+
+Take the most basic question: which vertices can be reached from a given start $s$? Trying all paths is hopeless, because their number can grow exponentially. In a chain of $k$ squares joined corner to corner there are already $2^k$ ways to get from one end to the other, with only $3k + 1$ vertices.
+
+The way out is to notice that it does not matter \emph{how} we got to a vertex. Once we have arrived at $v$ and tried all edges out of $v$, arriving a second time teaches us nothing.
+
+\begin{idea}
+Mark every vertex when you first arrive at it, and never process a marked vertex again. From each newly marked vertex, try all its edges.
+\end{idea}
+
+\begin{claim}
+Starting from $s$, this process marks exactly the vertices reachable from $s$.
+\end{claim}
+\begin{proof}
+We only ever move along edges, so everything marked is reachable. For the other direction, let $v$ be reachable and take a path $s = p_0, p_1, \dots, p_k = v$. The vertex $p_0$ is marked. If $p_i$ is marked, then at some point its edges are all tried, including the one to $p_{i+1}$, and after that $p_{i+1}$ is marked too. Repeating this along the path shows that $v$ is marked.
+\end{proof}
+
+The proof never says in which order the marked vertices are processed. Two orders are useful enough to have names. \emph{Depth-first search} (DFS) goes deeper from the newest vertex at once and comes back later. \emph{Breadth-first search} (BFS) processes vertices in the order in which they were found.
+
+\section{Depth-first search and components}
+
+DFS is most easily written as a recursive function: mark $u$, then for every unmarked neighbour $v$ of $u$, call the function on $v$. When a vertex has no unmarked neighbours left, the function returns and we continue where we were in the previous vertex. This is called \emph{backtracking}.
+
+\begin{example}[DFS from vertex 0]
+Neighbours are tried in the order of the lists above.
+
+\begin{minipage}[c]{0.52\linewidth}
+\begin{enumerate}
+\item Arrive at 0. Its first neighbour is 1, unmarked.
+\item Arrive at 1. Neighbour 0 is marked, 3 is not.
+\item Arrive at 3. Neighbour 1 is marked, 2 is not.
+\item Arrive at 2. Both 0 and 3 are marked. Return to 3.
+\item Back in 3, the next neighbour is 4, unmarked.
+\item Arrive at 4. Neighbour 3 is marked. Return to 3, then 1, then 0.
+\item Back in 0, neighbour 2 is now marked. Done.
+\end{enumerate}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.40\linewidth}\centering
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.62cm,inner sep=0pt,font=\small},t/.style={very thick,ink,-{Stealth}},font=\scriptsize]
+\node[v] (0) at (0,0) {0};\node[v] (1) at (0,-1.1) {1};\node[v] (3) at (0,-2.2) {3};
+\node[v] (2) at (-0.8,-3.3) {2};\node[v] (4) at (0.8,-3.3) {4};
+\draw[t] (0)--(1);\draw[t] (1)--(3);\draw[t] (3)--(2);\draw[t] (3)--(4);
+\draw[dashed,accent,thick] (2) to[bend left=45] (0);
+\node[right=1pt of 0] {1st};\node[right=1pt of 1] {2nd};\node[right=1pt of 3] {3rd};\node[below=1pt of 2] {4th};\node[below=1pt of 4] {5th};
+\end{tikzpicture}
+\end{minipage}
+
+\medskip
+The arrows form the \emph{DFS tree}: the edges along which a vertex was first reached. The dashed edge was looked at but led to a marked vertex.
+\end{example}
+
+To find all connected components, loop over all vertices. Whenever one is still unmarked, it belongs to a component not seen before, so start a new DFS there and give everything it reaches the next component number.
+
+\cppfile{graph-traversal/components.hpp}{Connected components by DFS}
+
+\textbf{Cost.} Each vertex is marked once, so \code{dfs} is called once per vertex. A call on $u$ looks at \code{adj[u]} once, which takes $\deg u$ steps. The total is $n$ calls and $\sum_u \deg u = 2m$ steps, so $O(n + m)$. The two loops are nested in the code, but the inner work is shared out over all vertices.
+
+\subsection{Edges outside the DFS tree}
+
+In the example, the dashed edge joined 2 to 0, and 0 is an \emph{ancestor} of 2: it lies on the tree path from the start to 2. (Then 2 is called a \emph{descendant} of 0.) That is not a coincidence.
+
+\begin{claim}\label{graph-traversal:back}
+In a DFS of an undirected graph, every edge joins a vertex to one of its ancestors or descendants in the DFS tree.
+\end{claim}
+\begin{proof}
+Let $\{u, v\}$ be an edge and suppose $u$ was marked first. While the call on $u$ is running, the edge to $v$ will be tried. By the time the call ends, $v$ is therefore marked. All vertices marked between the start and the end of the call on $u$ are descendants of $u$, so $v$ is one.
+\end{proof}
+
+So a DFS tree has no edges running across between different branches. This makes it easy to find a cycle: if DFS at $u$ sees a marked vertex $v$ through any edge other than the one it arrived by, then $v$ is an ancestor or descendant of $u$, and the tree path between them together with that edge is a cycle. If it never happens, all edges are tree edges and there is no cycle. \chref{bridges-articulation} develops the same fact much further.
+
+\section{Breadth-first search and shortest paths}
+
+DFS finds \emph{a} path from the start to every reachable vertex, but it can be a silly one. In the example it reached vertex 2 by the path 0, 1, 3, 2 although 0 and 2 are neighbours. Now suppose we want shortest paths, where the length is the number of edges.
+
+Let $\delta(v)$ be the length of a shortest path from the start $s$ to $v$. Think of a wave spreading out from $s$. The only vertex with $\delta = 0$ is $s$. The vertices with $\delta = 1$ are the neighbours of $s$. The vertices with $\delta = 2$ are the neighbours of those, except the ones we already have. In general:
+
+\begin{idea}
+The vertices at distance $k+1$ are exactly the unmarked neighbours of the vertices at distance $k$, once everything at distance $k$ or less has been marked. So process vertices in the order they are found. A queue (first in, first out) does that.
+\end{idea}
+
+\begin{example}[BFS from vertex 0]
+The table shows the queue after each vertex has been processed. Entries are written as vertex:distance.
+\begin{center}\small
+\begin{tabular}{@{}clll@{}}
+\toprule
+Processed & Neighbours & Newly marked & Queue afterwards\\\midrule
+start & & 0:0 & 0:0\\
+0 & 1, 2 & 1:1 and 2:1 & 1:1, 2:1\\
+1 & 0, 3 & 3:2 & 2:1, 3:2\\
+2 & 0, 3 & nothing & 3:2\\
+3 & 1, 2, 4 & 4:3 & 4:3\\
+4 & 3 & nothing & empty\\\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.62cm,inner sep=0pt,font=\small},t/.style={very thick,ink,-{Stealth}}]
+\foreach \x/\w/\l in {0/0.9/0,1.9/0.9/1,3.8/0.9/2,5.7/0.9/3} {\fill[soft] (\x-0.5,-1.3) rectangle (\x+0.5,1.3);\node[font=\scriptsize,text=ink] at (\x,-1.55) {distance \l};}
+\node[v] (0) at (0,0) {0};\node[v] (1) at (1.9,0.75) {1};\node[v] (2) at (1.9,-0.75) {2};\node[v] (3) at (3.8,0) {3};\node[v] (4) at (5.7,0) {4};
+\draw[t] (0)--(1);\draw[t] (0)--(2);\draw[t] (1)--(3);\draw[dashed,accent,thick] (2)--(3);\draw[t] (3)--(4);
+\end{tikzpicture}
+\end{center}
+Vertices 5 and 6 are never marked, so they are unreachable from 0.
+\end{example}
+
+\begin{theorem}
+BFS from $s$ gives every reachable vertex $v$ the value \code{dist[v]} $= \delta(v)$.
+\end{theorem}
+\begin{proof}
+We show by induction on $k$: at some moment the queue contains exactly the vertices $v$ with $\delta(v) = k$, all of them have the correct \code{dist}, all vertices with smaller $\delta$ are marked and processed, and no vertex with larger $\delta$ is marked.
+
+For $k = 0$ this is the moment just after the start is inserted. Now suppose it holds for $k$. The queue will process precisely the vertices it contains before it gets to anything inserted later. Which vertices are inserted meanwhile? They are unmarked neighbours of vertices at distance $k$. An unmarked vertex has $\delta \ge k+1$, and a neighbour of a vertex at distance $k$ has $\delta \le k + 1$. So the inserted vertices have $\delta = k+1$ exactly, and each gets \code{dist} $k + 1$. None is missed: a vertex with $\delta(v) = k + 1$ has a shortest path whose second last vertex $u$ has $\delta(u) = k$, and when $u$ is processed, $v$ gets marked if it was not already. So after the last vertex at distance $k$ has been processed, the statement holds for $k+1$.
+\end{proof}
+
+The cost is $O(n + m)$ by the same count as for DFS.
+
+\subsection{Recovering the path}
+
+A distance alone is often not enough. When BFS marks $v$ from $u$, store \code{parent[v] = u}. Then $u$ is the vertex before $v$ on a shortest path, since \code{dist[u] = dist[v] - 1}. Starting at the target and following parents until there is none gives the path backwards, and reversing it gives the answer. In the example, the parents of 4, 3 and 1 are 3, 1 and 0, so the path to 4 is 0, 1, 3, 4.
+
+The same trick works in DFS and in nearly every algorithm that finds an optimal something: store which choice produced each value, then walk back.
+
+\subsection{Several sources at once}
+
+A town has several water pumps, and we want the distance from each house to its nearest pump. Running one BFS per pump costs $O(n + m)$ each, which is too slow if there are many.
+
+Imagine an extra vertex joined to every pump. The distance from it to a house is one more than the distance from the nearest pump. BFS from this extra vertex first marks all pumps, and then continues as usual. So we do not need to create it at all: put \emph{all} sources into the queue at the beginning with distance 0. This is \emph{multi-source BFS}, and it costs the same as a single one.
+
+\cppfile{graph-traversal/bfs.hpp}{BFS from one or more sources, with path recovery}
+
+\section{Grids}
+
+In a grid, each free cell is a vertex and neighbouring free cells are joined. A grid with $R$ rows and $C$ columns has $RC$ vertices and fewer than $2RC$ edges, so BFS takes $O(RC)$. The usual trick for the neighbours is a small table of direction offsets, here $(-1,0), (1,0), (0,-1), (0,1)$, instead of four copied blocks of code. For moves in eight directions or knight moves you only change that table.
+
+\begin{example}[Two sources in a grid]
+Black cells are walls. The sources are the top left cell and the right end of the third row.
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum size=0.7cm,font=\small}]
+\foreach \row [count=\r from 0] in {{0,1,2,-1,2},{1,-1,3,-1,1},{2,3,2,1,0},{-1,4,3,2,1}}
+ \foreach \v [count=\k from 0] in \row {
+  \ifnum\v<0 \node[c,fill=black!75] at (\k*0.7,-\r*0.7) {};\else
+  \ifnum\v=0 \node[c,fill=warm] at (\k*0.7,-\r*0.7) {\textbf{0}};\else
+  \pgfmathtruncatemacro{\s}{100-\v*22}\node[c,fill=soft!\s] at (\k*0.7,-\r*0.7) {\v};\fi\fi}
+\end{tikzpicture}
+\end{center}
+The cell in the second row and third column is marked with 3. It is three steps from the first source (right, right, down) and also three steps from the second one (left, left, up).
+\end{example}
+
+\cppfile{graph-traversal/grid_bfs.hpp}{Multi-source BFS on a grid}
+
+\section{States as vertices}
+
+The vertices need not be places. Whenever something can be described by a few numbers and changes by definite moves, each possible \emph{state} can be a vertex and each move an edge. BFS then finds the smallest number of moves.
+
+\begin{example}[Measuring with two jugs]
+One jug holds 3 litres, the other 5, and there is a tap and a drain. You may fill a jug, empty a jug, or pour one into the other until the first is empty or the second is full. What is the fastest way to have exactly 4 litres in the big jug?
+
+A state is a pair $(a, b)$ with $0 \le a \le 3$ and $0 \le b \le 5$, so there are only $4 \cdot 6 = 24$ vertices. Each has at most 6 moves out. BFS from $(0,0)$ reaches a state with $b = 4$ after 6 moves:
+\[ (0,0) \to (0,5) \to (3,2) \to (0,2) \to (2,0) \to (2,5) \to (3,4). \]
+\end{example}
+
+Before writing such a solution, count the states and multiply by the number of moves from each. That product is the running time. If a state has several components, number them, for example as $6a + b$ here, so that \code{dist} stays a plain array.
+
+\section{Is the graph bipartite?}
+
+An undirected graph is \emph{bipartite} if its vertices can be split into two groups so that every edge joins one group to the other. Equivalently, we can colour each vertex with colour 0 or 1 so that no edge has two ends of the same colour.
+
+There are $2^n$ colourings, but almost no freedom. Once a vertex has colour 0, all its neighbours must have colour 1, their neighbours colour 0, and so on through the whole component. So pick any start in each component, colour it 0, and let BFS force the rest. If an edge ever joins two equal colours, no colouring works: flipping the start's colour flips the whole component and leaves the bad edge bad.
+
+\cppfile{graph-traversal/bipartite.hpp}{Two-colouring a graph}
+
+\begin{claim}
+A graph is bipartite if and only if it has no cycle of odd length.
+\end{claim}
+\begin{proof}
+Colours alternate along a cycle. Walking around an odd cycle would bring us back to the start with the opposite colour, so an odd cycle rules out a colouring.
+
+Now suppose the BFS colouring fails at an edge $\{u, v\}$. The colour of a vertex is its distance from the BFS start modulo 2, so $\delta(u)$ and $\delta(v)$ have the same parity. Follow the BFS tree upwards from $u$ and from $v$ until the two paths first meet, at a vertex $w$. The two pieces and the edge $\{u,v\}$ form a cycle of length
+\[ (\delta(u) - \delta(w)) + (\delta(v) - \delta(w)) + 1 = \delta(u) + \delta(v) - 2\delta(w) + 1, \]
+which is odd because $\delta(u) + \delta(v)$ is even. (If $u = v$, the edge is a self-loop, which is a cycle of length 1.)
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,minimum size=0.6cm,inner sep=0pt,font=\small},a/.style={v,fill=soft},b/.style={v,fill=warm},thick]
+\node[a] (0) at (0,0) {0};\node[b] (1) at (1.3,0.7) {1};\node[a] (2) at (2.6,0) {0};\node[b] (3) at (1.3,-0.7) {1};
+\draw (0)--(1)--(2)--(3)--(0);\node[font=\small] at (1.3,-1.4) {length 4: works};
+\begin{scope}[xshift=6cm]
+\node[a] (w) at (0,0) {0};\node[b] (x) at (1.2,0.75) {1};\node[b] (y) at (1.2,-0.75) {1};\node[a] (u) at (2.6,0.75) {0};\node[a] (z) at (2.6,-0.75) {0};
+\draw (w)--(x)--(u) (w)--(y)--(z);\draw[accent,ultra thick] (u)--(z);
+\node[font=\small] at (1.3,-1.4) {length 5: the last edge fails};
+\node[font=\scriptsize,right=1pt of u] {$u$};\node[font=\scriptsize,right=1pt of z] {$v$};\node[font=\scriptsize,left=1pt of w] {$w$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\section{0-1 BFS}
+
+Suppose some roads are free and others cost one coin, and we want to spend as few coins as possible. Each edge now has a \emph{weight} $w$, here 0 or 1, and the length of a path is the sum of its weights. Plain BFS minimises the number of edges, which is a different thing: a path of ten free roads beats a single paid one.
+
+What made BFS work is that the queue is always sorted by distance: it holds some vertices at distance $d$, followed by some at distance $d+1$. Let us keep that property. When we process $u$ at distance $d$, an edge of weight 1 gives a candidate at distance $d+1$, which belongs at the back as before. An edge of weight 0 gives a candidate at distance $d$, which belongs at the \emph{front}. So we use a double-ended queue (\chref{stacks-queues-deques}).
+
+One detail changes. A vertex may first be found at distance $d + 1$ and later at distance $d$, so we cannot treat a vertex as finished when it is first found. We insert a vertex whenever its distance improves, and skip an entry when it comes out if a better one has been processed since.
+
+\begin{example}
+Edges can be walked both ways. The start is 0. Entries are written vertex:distance.
+
+\begin{minipage}[c]{0.33\linewidth}\centering
+\begin{tikzpicture}[scale=0.95,v/.style={circle,draw=ink,fill=white,minimum size=0.62cm,inner sep=0pt,font=\small},thick,w/.style={font=\scriptsize,text=accent}]
+\node[v] (0) at (0,0) {0};\node[v] (1) at (1.7,0.9) {1};\node[v] (2) at (1.7,-0.9) {2};\node[v] (3) at (3.4,0) {3};\node[v] (4) at (3.4,-1.5) {4};
+\draw (0)-- node[w,above left=-2pt]{1}(1) (0)--node[w,below left=-2pt]{0}(2) (1)--node[w,right]{0}(2) (1)--node[w,above right=-2pt]{1}(3) (2)--node[w,below right=-2pt]{1}(3) (3)--node[w,right]{0}(4);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.65\linewidth}\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Taken out & Improved & Deque afterwards\\\midrule
+start & 0:0 & 0:0\\
+0:0 & 1:1 (back), 2:0 (front) & 2:0, 1:1\\
+2:0 & 1:0 (front), 3:1 (back) & 1:0, 1:1, 3:1\\
+1:0 & nothing & 1:1, 3:1\\
+1:1 & skipped, 1 now has distance 0 & 3:1\\
+3:1 & 4:1 (front) & 4:1\\
+4:1 & nothing & empty\\\bottomrule
+\end{tabular}
+\end{minipage}
+
+\medskip
+The final distances are $0, 0, 0, 1, 1$. Vertex 1 is reached for free through 2.
+\end{example}
+
+\cppfile{graph-traversal/zero_one_bfs.hpp}{0-1 BFS}
+
+\begin{claim}
+Entries leave the deque in order of non-decreasing distance, and each vertex enters it at most twice.
+\end{claim}
+\begin{proof}
+We check that the deque always looks like: some entries with distance $d$, then some with $d+1$, where $d$ is the distance of the front entry. It is true at the start. Taking the front entry and putting entries with $d$ at the front and $d + 1$ at the back keeps the shape. So the front value never drops.
+
+After the first insertion of $v$, its distance is $d$ or $d+1$, where $d$ is the front value at that moment. Later candidates are at least $d$, because the front value never drops, and an insertion needs a strict improvement. So there can be at most one more, from $d+1$ to $d$.
+\end{proof}
+
+The total cost is therefore $O(n + m)$ again. For the correctness of the distances, notice that entries are processed from smallest to largest distance. That is exactly the rule used by Dijkstra's algorithm, and the proof in \chref{dijkstra} covers this case too. What is special here is only that two ends of a deque are enough to keep the entries sorted, so no heap is needed.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Marking too late.} In plain BFS, mark a vertex when it goes \emph{into} the queue. If you mark it only when it comes out, the same vertex can wait in the queue many times. If those copies are not skipped when they come out, each copy inserts further copies, and the number of insertions can grow exponentially.
+\item \textbf{BFS on weighted edges.} BFS counts edges. With weights other than 0 and 1, use \chref{dijkstra}. If the weights are small positive integers, you can also cut an edge of weight $w$ into $w$ edges of weight 1, provided the total stays small.
+\item \textbf{Forgetting other components.} A graph is not connected unless the statement says so. Colouring and cycle checks need the outer loop over all starts.
+\item \textbf{Not resetting between test cases.} Clear \code{adj} and \code{comp} for $n$ vertices, not for the maximum size. Clearing arrays of $2 \cdot 10^5$ entries for each of $10^4$ test cases is $2 \cdot 10^9$ steps.
+\item \textbf{Rows and columns swapped.} Cell $(x, y)$ in a statement may mean column $x$. Name the variables \code{r} and \code{c} and convert once, when reading.
+\end{itemize}
+\end{pitfall}
+
+\section{Which one to use}
+
+Use BFS when you need fewest edges, or distances from a set of sources. Use DFS when the structure of the tree matters: cycles, orderings (\chref{topological-sort}), strongly connected components (\chref{scc}), and anything where a vertex needs answers from the vertices below it. For plain reachability and components both work, and \chref{dsu} is a third option when edges arrive one at a time.
+
+\begin{problems}
+\prob{CSES}{Counting Rooms}{https://cses.fi/problemset/task/1192}{Easy}
+\prob{CSES}{Building Teams}{https://cses.fi/problemset/task/1668}{Easy}
+\prob{CSES}{Labyrinth}{https://cses.fi/problemset/task/1193}{Easy}
+\prob{AtCoder}{Third Avenue}{https://atcoder.jp/contests/abc184/tasks/abc184_e}{Medium}
+\prob{Kattis}{Brexit}{https://open.kattis.com/problems/brexit}{Medium}
+\prob{CSES}{Monsters}{https://cses.fi/problemset/task/1194}{Medium}
+\prob{Codeforces}{NP-Hard Problem}{https://codeforces.com/problemset/problem/687/A}{1500}
+\prob{Codeforces}{Fair}{https://codeforces.com/problemset/problem/986/A}{1600}
+\prob{AtCoder}{Hopscotch Addict}{https://atcoder.jp/contests/abc132/tasks/abc132_e}{Medium}
+\prob{Codeforces}{King's Path}{https://codeforces.com/problemset/problem/242/C}{1800}
+\prob{Codeforces}{Labyrinth}{https://codeforces.com/problemset/problem/1063/B}{1800}
+\prob{oj.uz}{Tracks in the Snow}{https://oj.uz/problem/view/BOI13_tracks}{Medium}
+\end{problems}

@@ -1,0 +1,339 @@
+\chapter{Minimum Spanning Trees}\label{ch:mst}
+\chapterinfo{2}{\chref{graph-traversal}, \chref{dsu}, \chref{heaps}. The section on the second best tree also uses \chref{lca}}{$O(m \log n)$, or $O(n^2)$ when every pair of vertices has an edge. Here $n$ is the number of vertices and $m$ the number of edges}
+
+Some houses have to be joined by cables. For certain pairs we know what a cable between them would cost, and we want every house to be connected to every other, possibly through other houses, for the least money in total.
+
+In graph terms: $G$ is an undirected graph with $n$ vertices and $m$ edges, and each edge $e$ has a \emph{weight} $w(e)$. The weight $w(A)$ of a set $A$ of edges is the sum of the weights of its members. We look for a set of edges of smallest weight that connects all vertices. We assume for now that $G$ itself is connected, since otherwise no such set exists.
+
+\section{Why the answer is a tree}
+
+Suppose all weights are positive, and a set of edges connects everything but contains a cycle. Remove one edge $xy$ of the cycle. Any route that used $xy$ can go around the rest of the cycle instead, so everything is still connected, and we have saved money. Therefore the best set has no cycle. A connected graph without cycles is a \emph{tree}, and a tree made of edges of $G$ that contains all $n$ vertices is a \emph{spanning tree} of $G$.
+
+A spanning tree of smallest weight is called a \emph{minimum spanning tree}, or MST. This definition makes sense for zero and negative weights too, and the algorithms below allow them. (With negative weights the cheapest \emph{connecting set} may contain cycles: it is an MST plus every remaining negative edge.)
+
+We need four facts about trees.
+\begin{enumerate}
+\item \textbf{A tree with $n$ vertices has $n-1$ edges.} Start with $n$ separate vertices and add the edges one at a time. As there is no cycle, each edge joins two different components, so the number of components drops by one each time. It goes from $n$ to 1.
+\item \textbf{Two vertices of a tree are joined by exactly one path.} Two different paths between them would contain a cycle.
+\item \textbf{Adding an edge $xy$ to a spanning tree creates exactly one cycle}, namely $xy$ together with the tree path from $x$ to $y$. Removing any edge of that cycle leaves a spanning tree again.
+\item \textbf{Removing an edge from a spanning tree leaves two parts.} Adding any edge of $G$ that joins the two parts gives a spanning tree again.
+\end{enumerate}
+Facts 3 and 4 describe the same operation from two sides: put one edge in, take one out. We will call it a \emph{swap}. Every proof in this chapter is a swap.
+
+Trying all spanning trees is hopeless. If every pair of vertices has an edge there are $n^{n-2}$ of them (\chref{matrix-tree} proves this), which is already $10^8$ for $n = 10$.
+
+\section{Which edges are safe?}
+
+We would like to decide about single edges without looking at whole trees. When can we say for sure that an edge belongs in the tree?
+
+Divide the vertices into two non-empty groups, $S$ and the rest. This division is called a \emph{cut}, and an edge \emph{crosses} the cut if it has one end in each group. Every spanning tree must contain at least one crossing edge, because otherwise nothing in $S$ is connected to anything outside. If we need one anyway, the lightest should be a good choice.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=white,inner sep=1.2pt}]
+\fill[soft!70] (0.3,0) ellipse (1.55 and 1.75);\fill[warm!70] (6.1,0) ellipse (1.55 and 1.75);
+\node[font=\small] at (0.3,-2.05) {$S$};\node[font=\small] at (6.1,-2.05) {the rest};
+\node[v] (a) at (0.1,1.05) {$a$};\node[v] (x) at (1.1,0) {$x$};\node[v] (b) at (0.1,-1.05) {$b$};
+\node[v] (c) at (6.2,1.05) {$c$};\node[v] (y) at (5.3,0) {$y$};\node[v] (d) at (6.2,-1.05) {$d$};
+\draw[very thick,ink] (x)--(a)--(c)--(y);\draw[very thick,ink] (x)--(b);\draw[very thick,ink] (y)--(d);
+\node[w] at (3.2,1.05) {$f$, weight 6};
+\draw[very thick,accent,dashed] (x)--node[w]{$e$, weight 4}(y);
+\draw[ink!45] (b)--node[w]{7}(d);
+\end{tikzpicture}
+\end{center}
+
+The dark lines are a spanning tree that does not use the lightest crossing edge $e = xy$. The tree path from $x$ to $y$ starts in $S$ and ends outside, so it crosses the cut somewhere, here at $f$. Swapping $f$ for $e$ makes the tree lighter by $6 - 4 = 2$. This is the whole argument. We state it in a form that also works when part of the tree has been fixed already.
+
+\begin{theorem}[Cut property]\label{mst:cut}
+Let $A$ be a set of edges that is contained in some MST. Take a cut that no edge of $A$ crosses, and let $e$ be a lightest edge crossing it. Then $A$ together with $e$ is also contained in some MST.
+
+If $e$ is strictly lighter than all other edges crossing the cut, then every MST contains $e$.
+\end{theorem}
+\begin{proof}
+Let $T$ be an MST that contains $A$. If $e \in T$ there is nothing to do. Otherwise let $e = xy$. The path from $x$ to $y$ in $T$ has its ends on different sides of the cut, so it contains an edge $f$ that crosses it. By fact 3, $T' = T - f + e$ is a spanning tree. Its weight is $w(T) + w(e) - w(f)$, and $w(e) \le w(f)$ because both cross the cut and $e$ is a lightest such edge. So $T'$ is at most as heavy as $T$ and hence an MST. It still contains $A$, since $f$ crosses the cut and no edge of $A$ does.
+
+If $e$ is strictly lighter, the same swap turns any spanning tree without $e$ into a strictly lighter one. So a tree without $e$ is not minimum.
+\end{proof}
+
+There is a matching rule for throwing edges away.
+
+\begin{theorem}[Cycle property]\label{mst:cycle}
+Let $e$ be a heaviest edge on some cycle of $G$. Then there is an MST without $e$. If $e$ is strictly heavier than all other edges of the cycle, no MST contains $e$.
+\end{theorem}
+\begin{proof}
+Let $T$ be a spanning tree that contains $e = xy$. Removing $e$ splits $T$ into two parts, with $x$ in one and $y$ in the other. The rest of the cycle is a path from $x$ to $y$, so one of its edges, say $f$, joins the two parts. By fact 4, $T - e + f$ is a spanning tree, and its weight is $w(T) - w(e) + w(f) \le w(T)$. So if $T$ was an MST, the new tree is an MST too, and it does not contain $e$. If $w(f) < w(e)$, the new tree is strictly lighter, so $T$ was not minimum.
+\end{proof}
+
+Read together, the two statements describe a greedy algorithm: accept an edge if it is the lightest across some cut, reject it if it is the heaviest on some cycle. The three classical algorithms differ only in the cuts they look at.
+
+\section{Kruskal: lightest edge first}
+
+Go through the edges in order of increasing weight. Take each edge unless it would close a cycle with the edges taken so far.
+
+An edge $uv$ closes a cycle exactly when $u$ and $v$ are already connected by taken edges. So we need a structure that keeps groups of vertices, tells us whether two vertices are in the same group, and merges two groups. This is what disjoint set union does (\chref{dsu}).
+
+\begin{example}[Worked example: Kruskal]
+The graph below has 6 vertices and 9 edges. We will use it throughout the chapter.
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.66cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=mint!55,inner sep=1.4pt},t/.style={very thick,accent}]
+\foreach \k/\n in {0/x,7.7/y} {\begin{scope}[xshift=\k cm]
+\node[v] (\n0) at (0,0) {0};\node[v] (\n1) at (1.7,1.3) {1};\node[v] (\n2) at (1.7,-1.3) {2};
+\node[v] (\n3) at (3.4,0) {3};\node[v] (\n4) at (5.6,-1.3) {4};\node[v] (\n5) at (5.6,1.3) {5};
+\end{scope}}
+\foreach \a/\b/\c in {1/2/1,4/5/2,1/3/3,0/2/4,0/1/5,2/3/6,3/4/7,3/5/8,2/4/9} \draw[ink] (x\a)--node[w]{\c}(x\b);
+\foreach \a/\b/\c in {0/1/5,2/3/6,3/5/8,2/4/9} \draw[ink!30] (y\a)--node[w,text=ink!50]{\c}(y\b);
+\foreach \a/\b/\c in {1/2/1,4/5/2,1/3/3,0/2/4,3/4/7} \draw[t] (y\a)--node[w]{\c}(y\b);
+\end{tikzpicture}
+\end{center}
+\begin{center}\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+Weight & Edge & Decision & Groups afterwards\\\midrule
+1 & 1--2 & take & $\{0\}, \{1,2\}, \{3\}, \{4\}, \{5\}$\\
+2 & 4--5 & take & $\{0\}, \{1,2\}, \{3\}, \{4,5\}$\\
+3 & 1--3 & take & $\{0\}, \{1,2,3\}, \{4,5\}$\\
+4 & 0--2 & take & $\{0,1,2,3\}, \{4,5\}$\\
+5 & 0--1 & skip & no change\\
+6 & 2--3 & skip & no change\\
+7 & 3--4 & take & $\{0,1,2,3,4,5\}$\\\bottomrule
+\end{tabular}
+\end{center}
+Five edges connect six vertices, so we may stop. The edges of weight 8 and 9 would be skipped. The MST, shown on the right, has weight $1 + 2 + 3 + 4 + 7 = 17$.
+\end{example}
+
+\begin{claim}
+On a connected graph Kruskal's algorithm returns an MST.
+\end{claim}
+\begin{proof}
+We show that the set $A$ of taken edges is always contained in some MST. At the start $A$ is empty, and this holds. Suppose the algorithm takes the edge $e = uv$. Let $S$ be the group of $u$ at that moment. No edge of $A$ leaves its group, so no edge of $A$ crosses the cut between $S$ and the rest. The edge $e$ does cross it, since $v$ is in another group.
+
+Could a lighter edge cross this cut? Every lighter edge has been looked at before. It was either taken or skipped, and in both cases its two ends have been in the same group from then on, so it does not cross. Hence $e$ is a lightest crossing edge, and by Theorem~\ref{mst:cut} the set $A + e$ is contained in some MST.
+
+At the end only one group is left. If there were more, some edge of the connected graph $G$ would join two of them, but that edge was looked at, so its ends are in one group. The set $A$ is then a connected set inside an MST, and it needs all $n - 1$ edges to connect the vertices. So $A$ is that MST.
+\end{proof}
+
+\cppfile{mst/kruskal.hpp}{Kruskal's algorithm}
+
+\textbf{Cost.} Sorting takes $O(m \log m)$. The DSU operations are nearly constant each. If there are no parallel edges then $m \le n^2$, so $\log m \le 2 \log n$ and the total is $O(m \log n)$. The function returns indices and not only the weight, because many tasks ask for the edges.
+
+If $G$ is not connected, the same code connects each component as cheaply as possible. The result is called a \emph{minimum spanning forest}. It has $n - c$ edges, where $c$ is the number of components.
+
+\section{Prim: grow one tree}
+
+Kruskal keeps many small trees. We can also keep a single one. Start with a single vertex. In each step look at the edges with exactly one end in the tree, take the lightest, and add its other end to the tree. After $n-1$ steps all vertices are in.
+
+Correctness follows directly from the cut property. Let $S$ be the set of vertices in the tree. The taken edges all have both ends in $S$, so none of them crosses the cut between $S$ and the rest, and we take a lightest edge that does.
+
+\needspace{13\baselineskip}
+\begin{example}[Worked example: Prim from vertex 0]
+Same graph as before. The third column lists the weights of all edges with exactly one end in the tree.
+\begin{center}\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+Step & Vertices in the tree & Weights leaving the tree & Edge taken\\\midrule
+1 & 0 & 4, 5 & 0--2, weight 4\\
+2 & 0, 2 & 1, 5, 6, 9 & 2--1, weight 1\\
+3 & 0, 2, 1 & 3, 6, 9 & 1--3, weight 3\\
+4 & 0, 2, 1, 3 & 7, 8, 9 & 3--4, weight 7\\
+5 & 0, 2, 1, 3, 4 & 2, 8 & 4--5, weight 2\\\bottomrule
+\end{tabular}
+\end{center}
+The total is again $4 + 1 + 3 + 7 + 2 = 17$. Note step 3: the edge of weight 5 has disappeared from the list, since both of its ends are now in the tree.
+\end{example}
+
+The remaining question is how to find the lightest leaving edge. The situation is the same as in \chref{dijkstra}, and so are the two answers. For sparse graphs, keep the leaving edges in a heap. An edge whose far end has entered the tree in the meantime stays in the heap and is thrown away when it comes out.
+
+\cppfile{mst/prim_heap.hpp}{Prim with a heap}
+
+Each edge is pushed at most once from each end, so there are at most $2m + 1$ pushes and the cost is $O(m \log m)$.
+
+The code looks almost like Dijkstra. The difference is the key: Dijkstra orders vertices by the length of the whole path from the start, Prim by the weight of the last edge alone. The results differ as well. In our graph the shortest path from 3 to 5 is the edge of weight 8, but in the MST the two are joined through 4 at length $7 + 2 = 9$.
+
+\subsection{Complete graphs}
+
+Suppose the $n$ vertices are points and any two may be connected, with a weight computed from their positions. Then $m = n(n-1)/2$. For $n = 5000$ that is about $1.25 \cdot 10^7$ edges, which are slow to sort and take a lot of memory. Prim can do without storing them. For every vertex $v$ outside the tree remember only the lightest edge from $v$ into the tree. When a vertex $u$ enters, the only new candidate for $v$ is the edge $uv$.
+
+\cppfile{mst/prim_dense.hpp}{Prim for complete graphs, no edges stored}
+
+There are $n$ rounds with two loops over the vertices, so the cost is $O(n^2)$ time and $O(n)$ memory. For points in the plane one can do much better by showing that only $O(n)$ of the pairs can matter: see \chref{delaunay-voronoi} for ordinary distance and \chref{geometry-3d-transforms} for Manhattan distance.
+
+\section{Bor\r{u}vka: everyone picks at once}
+
+Prim uses one cut at a time, around its single tree. But at the start every single vertex is a group, and each of them has a lightest leaving edge that is safe to take. Why not take them all in the same round?
+
+In each round, every group picks the lightest edge that leaves it. All picked edges are added, and groups that are now connected merge. Repeat until one group is left.
+
+\needspace{20\baselineskip}
+\begin{example}[Worked example: Bor\r{u}vka]
+In the first round each vertex is a group by itself.
+\begin{center}\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Group & 0 & 1 & 2 & 3 & 4 & 5\\\midrule
+Lightest leaving edge & 0--2 & 1--2 & 1--2 & 1--3 & 4--5 & 4--5\\
+Weight & 4 & 1 & 1 & 3 & 2 & 2\\\bottomrule
+\end{tabular}
+\end{center}
+Four different edges are added, and two groups remain:
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=mint!55,inner sep=1.4pt}]
+\node[v] (0) at (0,0) {0};\node[v] (1) at (1.7,1) {1};\node[v] (2) at (1.7,-1) {2};
+\node[v] (3) at (3.4,0) {3};\node[v] (4) at (6.4,-1) {4};\node[v] (5) at (6.4,1) {5};
+\begin{scope}[on background layer]
+\draw[soft,line width=1.05cm,line join=round,line cap=round] (0.center)--(2.center)--(1.center)--(3.center);
+\draw[warm,line width=1.05cm,line cap=round] (4.center)--(5.center);\end{scope}
+\draw[very thick,ink] (0)--node[w,fill=soft]{4}(2)--node[w,fill=soft]{1}(1)--node[w,fill=soft]{3}(3);
+\draw[very thick,ink] (4)--node[w,fill=warm]{2}(5);
+\draw[very thick,dashed,accent] (3)--node[w]{7}(4);
+\draw[ink!50] (3)--node[w]{8}(5);\draw[ink!50] (2)--node[w]{9}(4);
+\end{tikzpicture}
+\end{center}
+In the second round both groups pick 3--4 with weight 7. Two rounds were enough.
+\end{example}
+
+\textbf{Number of rounds.} In every round each group merges with at least one other, so each new group contains at least two old ones. The number of groups at least halves, and after at most $\log_2 n$ rounds one is left. A round looks at every edge once, so the total is $O(m \log n)$ apart from the almost constant DSU factor.
+
+\subsection{Ties can bite}
+
+Is it safe to add several edges at once? Take a triangle on vertices 0, 1, 2 with all three weights equal to 1. Group 0 may pick 0--1, group 1 may pick 1--2 and group 2 may pick 2--0. Each choice is a lightest leaving edge, and together they form a cycle.
+
+The cure is to break ties in the same way everywhere, for example by the index of the edge: among edges of equal weight, the one with the smaller index counts as lighter. Now no two edges are equal.
+
+\begin{claim}
+With ties broken by index, the edges picked by Bor\r{u}vka's algorithm form an MST of a connected graph.
+\end{claim}
+\begin{proof}
+Imagine adding $\varepsilon \cdot i$ to the weight of the edge with index $i$, for a tiny $\varepsilon > 0$. Now all weights are different, and edges compare exactly as in the tie-breaking rule. If $\varepsilon$ is small enough, a spanning tree that was lighter than another by a positive amount is still lighter, because the additions are too small to close the gap. (There are finitely many trees, so there is a smallest positive gap.) Hence an MST for the changed weights is an MST for the original ones.
+
+With the changed weights, an edge picked by a group $S$ is strictly lighter than every other edge that leaves $S$. By the second part of Theorem~\ref{mst:cut} it is contained in every MST. So all picked edges, from all rounds, lie in one common tree $T$. In particular they never form a cycle. When the algorithm stops they connect all vertices, so they are all of $T$.
+\end{proof}
+
+\cppfile{mst/boruvka.hpp}{Bor\r{u}vka's algorithm}
+
+In plain contests Kruskal is shorter to write. Bor\r{u}vka is useful when the graph has far too many edges to list, but a data structure can answer ``which is the lightest edge from this vertex to a vertex of another group?'' quickly. About $\log_2 n$ rounds with $n$ such questions each find the MST, and the edges are never listed.
+
+\section{What every MST has in common}
+
+The proof above contained a useful fact: if all weights are different, there is only one MST, because every edge of it is the unique lightest edge across some cut. With equal weights there may be several MSTs. They still share a lot.
+
+\begin{theorem}\label{mst:levels}
+Let $T$ be any MST of $G$ and let $x$ be a number. Two vertices are connected by edges of $G$ of weight at most $x$ if and only if they are connected by edges of $T$ of weight at most $x$.
+\end{theorem}
+\begin{proof}
+One direction holds because edges of $T$ are edges of $G$. For the other it is enough to look at a single edge $uv$ of $G$ with weight at most $x$, because a path is made of such edges. If $uv \in T$ we are done. Otherwise look at the path from $u$ to $v$ in $T$. If it had an edge $f$ with $w(f) > x$, then $T - f + uv$ would be a lighter spanning tree. So all edges of the path have weight at most $x$.
+\end{proof}
+
+This has two consequences.
+
+\textbf{Every MST uses each weight equally often.} By fact 1, the number of edges of weight at most $x$ in $T$ is $n$ minus the number of components that they leave. The theorem says that those components depend only on $G$. So this number is the same for every MST, for every $x$. Subtracting the count for ``less than $x$'' gives the count for ``exactly $x$''.
+
+\textbf{MST paths have the smallest maximum.} Call the largest weight on a path its \emph{bottleneck}. For any two vertices $u$ and $v$, the path between them in an MST has the smallest bottleneck of all paths from $u$ to $v$ in $G$. To see this, let $x$ be the smallest possible bottleneck. Then $u$ and $v$ are connected by edges of weight at most $x$ in $G$, so they are in $T$ too, and $T$ has only one path between them.
+
+In our graph the best bottleneck from 0 to 5 is 7, on the tree path 0--2--1--3--4--5. Every other route crosses from $\{0,1,2,3\}$ to $\{4,5\}$ by an edge of weight at least 7 as well. \chref{kruskal-reconstruction-tree} builds a structure for many questions of this kind.
+
+A \emph{maximum} spanning tree is found by negating all weights or by sorting in the opposite order. Its paths have the largest possible \emph{minimum}.
+
+\section{The second best spanning tree}
+
+We have an MST $T$. What is the least weight of a spanning tree different from $T$? If $G$ has several MSTs, the answer is $w(T)$ again. This also tells us whether the MST is unique.
+
+The slow way removes each edge of $T$ in turn and runs Kruskal without it. Another tree must miss at least one edge of $T$, so this is correct, but it takes $n-1$ runs. We can do better, because one swap is always enough.
+
+\begin{theorem}\label{mst:second}
+If $G$ has a spanning tree other than $T$, then one of smallest weight among them is of the form $T - f + e$, where $e$ is an edge outside $T$ and $f$ is an edge on the path in $T$ between the ends of $e$.
+\end{theorem}
+\begin{proof}
+Let $T'$ be a spanning tree of smallest weight among those different from $T$. Both have $n - 1$ edges, so there is an edge $e \in T'$ that is not in $T$. Remove $e$ from $T'$. This leaves two parts, and the ends of $e$ are in different ones. The path in $T$ between the ends of $e$ must therefore have an edge $f$ that joins the two parts. We now do two swaps with the same pair of edges.
+
+First, $T' - e + f$ is a spanning tree, so it weighs at least as much as the MST:
+\[
+w(T') - w(e) + w(f) \ge w(T), \qquad\text{that is,}\qquad w(T') \ge w(T) - w(f) + w(e).
+\]
+Second, $T - f + e$ is a spanning tree, because $f$ is on the cycle that $e$ closes in $T$. Its weight is the right-hand side above, so it is at most $w(T')$. It contains $e$, so it is not $T$. Hence it is a tree of the kind we are looking for.
+\end{proof}
+
+So for each edge $e = uv$ outside $T$ we should remove the heaviest edge on the tree path from $u$ to $v$. If $M(u,v)$ denotes its weight, the answer is
+\[
+w(T) + \min_{e = uv \notin T} \bigl(w(e) - M(u,v)\bigr).
+\]
+
+\begin{example}[Worked example: second best]
+Our MST has weight 17 and the edges 0--2 (4), 1--2 (1), 1--3 (3), 3--4 (7), 4--5 (2).
+\begin{center}\small
+\begin{tabular}{@{}cclcc@{}}
+\toprule
+$e$ & $w(e)$ & Tree path and its weights & $M$ & New weight\\\midrule
+0--1 & 5 & 0--2--1: 4, 1 & 4 & $17 + 5 - 4 = 18$\\
+2--3 & 6 & 2--1--3: 1, 3 & 3 & $17 + 6 - 3 = 20$\\
+3--5 & 8 & 3--4--5: 7, 2 & 7 & $17 + 8 - 7 = 18$\\
+2--4 & 9 & 2--1--3--4: 1, 3, 7 & 7 & $17 + 9 - 7 = 19$\\\bottomrule
+\end{tabular}
+\end{center}
+The second best weight is 18, and two trees reach it.
+\end{example}
+
+\subsection{Strictly heavier}
+
+Some tasks want the smallest weight that is \emph{larger} than $w(T)$. Then a swap with $w(e) = M(u,v)$ is useless, because it changes nothing. But a smaller edge on the same path can still be removed. In a triangle with weights 2, 5, 5 the MST has weight 7. The remaining edge has weight 5, and the path between its ends has weights 2 and 5. Removing the 5 gives 7 again. Removing the 2 gives 10, which is the right answer.
+
+So for each path we need the two largest \emph{different} weights, and we remove the largest one that is smaller than $w(e)$. By the cycle property $M(u,v) \le w(e)$, so this is one of the two.
+
+\begin{claim}
+If there is a spanning tree heavier than $T$, then a lightest one among these can also be reached from $T$ by a single swap.
+\end{claim}
+\begin{proof}
+Among the lightest spanning trees with weight above $w(T)$, let $T'$ be one that has as many edges in common with $T$ as possible. Choose $e$ and $f$ as in the proof of Theorem~\ref{mst:second}, and let $T'' = T' - e + f$. This tree has one more edge in common with $T$ than $T'$ has.
+
+Suppose $w(T'') > w(T)$. By the choice of $T'$, no tree above $w(T)$ is lighter than $T'$, so $w(T'') \ge w(T')$, which means $w(f) \ge w(e)$. On the other hand $T - f + e$ is a spanning tree and $T$ is minimum, so $w(e) \ge w(f)$. Therefore $w(e) = w(f)$, and $T''$ has the same weight as $T'$ but more edges in common with $T$. This contradicts the choice of $T'$.
+
+So $w(T'') = w(T)$. This says $w(T') - w(e) + w(f) = w(T)$, and hence the tree $T - f + e$ has weight $w(T) - w(f) + w(e) = w(T')$.
+\end{proof}
+
+\subsection{Finding the path maxima}
+
+For $n$ up to a few thousand, one DFS in $T$ from every vertex fills a table of all $M(u,v)$ in $O(n^2)$. For larger $n$ we use binary lifting (\chref{lca}): root $T$ at vertex 0, and for every vertex $v$ and every $k$ store the ancestor $2^k$ levels up and the two largest different weights on the way there. A path splits into $O(\log n)$ such pieces. To combine two pieces, take the two largest different values among their four.
+
+The value \code{NONE} means that there is no such weight. A path of equal weights, for example, has no second value, and then this $e$ gives no strictly heavier tree.
+
+\cppfile{mst/second_best.hpp}{Second best spanning tree, plain or strict}
+
+The cost is $O((n + m) \log n)$ after Kruskal. With $n = 2 \cdot 10^5$ and $m = 5 \cdot 10^5$ our test took about 0.3 s.
+
+\section{Which one to use}
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Situation & Use & Cost\\\midrule
+A list of edges & Kruskal & $O(m \log m)$\\
+Adjacency lists are already there & Prim with a heap & $O(m \log m)$\\
+Every pair has an edge, $n$ up to about $10^4$ & Prim with an array & $O(n^2)$\\
+Too many edges, but fast ``lightest edge out'' & Bor\r{u}vka & $\log_2 n$ rounds\\\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{The graph may not be connected.} Check that Kruskal took $n-1$ edges before you print a total. \code{primHeap} silently ignores everything it cannot reach from vertex 0.
+\item \textbf{Overflow.} $2 \cdot 10^5$ edges of weight $10^9$ add up to $2 \cdot 10^{14}$. A single weight fits in an \code{int}, but the total does not.
+\item \textbf{An MST does not give shortest paths.} It minimises the total, and the largest edge on the way between any two vertices, but not the length of that way.
+\item \textbf{Only some vertices must be connected.} Then the other vertices are optional helpers, and the MST can be far from the best answer. This is the Steiner tree problem, which is NP-hard in general.
+\item \textbf{Directed edges.} If everything has to be reachable from a root along directed edges, none of the swaps above work. See \chref{directed-mst}.
+\item \textbf{Ties in Bor\r{u}vka.} Without a fixed tie-breaking rule the picked edges can form a cycle. Calling \code{unite} and adding the edge only if it returns \code{true} is a second line of defence, not a reason to choose at random.
+\item \textbf{Self-loops in the second best tree.} An edge from a vertex to itself is in no spanning tree. The code skips it. Parallel edges are fine and may be swapped for each other.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Road Reparation}{https://cses.fi/problemset/task/1675}{Easy}
+\prob{Kattis}{Minimum Spanning Tree}{https://open.kattis.com/problems/minspantree}{Easy}
+\prob{USACO}{Superbull}{https://usaco.org/index.php?page=viewproblem2\&cpid=531}{Medium}
+\prob{AtCoder}{Built?}{https://atcoder.jp/contests/abc065/tasks/arc076_b}{Medium}
+\prob{AtCoder}{MST + 1}{https://atcoder.jp/contests/abc235/tasks/abc235_e}{Medium}
+\prob{Codeforces}{Shichikuji and Power Grid}{https://codeforces.com/problemset/problem/1245/D}{1900}
+\prob{Codeforces}{GCD and MST}{https://codeforces.com/problemset/problem/1513/D}{2000}
+\prob{Codeforces}{Minimum spanning tree for each edge}{https://codeforces.com/problemset/problem/609/E}{2100}
+\prob{Codeforces}{Edges in MST}{https://codeforces.com/problemset/problem/160/D}{2300}
+\prob{Codeforces}{Envy}{https://codeforces.com/problemset/problem/891/C}{2300}
+\prob{Codeforces}{Xor-MST}{https://codeforces.com/problemset/problem/888/G}{2300}
+\prob{oj.uz}{Reconstruction Project}{https://oj.uz/problem/view/JOI22_reconstruction}{Hard}
+\end{problems}
