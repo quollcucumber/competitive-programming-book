@@ -67,6 +67,14 @@ int main() {
     // The table in the chapter.
     vector<P> ex{{0, 1}, {1, 3}, {2, 0}, {3, 2}, {4, 4}, {5, 1}, {6, 3}};
     CHECK((convexHull(ex) == vector<P>{{0, 1}, {2, 0}, {5, 1}, {6, 3}, {4, 4}, {1, 3}}));
+    vector<P> hx{{0, 0}, {4, -1}, {7, 1}, {8, 4}, {5, 7}, {1, 5}};
+    CHECK(extremeVertex(hx, {1, 2}) == 4 && extremeVertex(hx, {-2, 1}) == 5);
+    CHECK(rightTangent(hx, {-5, 1}) == 1 && leftTangent(hx, {-5, 1}) == 5);
+    UpperHull uh;
+    for (P x : vector<P>{{0, 0}, {2, 3}, {5, 4}, {8, 0}}) uh.add(x);
+    CHECK(uh.h.size() == 4);
+    uh.add({4, 6});
+    CHECK((uh.h == map<ll, ll>{{0, 0}, {4, 6}, {8, 0}}));
     ll M = 1000000000;
     vector<P> big;
     for (int i = 0; i < 200000; i++) { double a = rng() / 4294967296.0 * 6.283185307179586; big.push_back({llround(M * cos(a)), llround(M * sin(a))}); }
