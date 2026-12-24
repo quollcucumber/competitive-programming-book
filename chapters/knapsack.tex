@@ -1,0 +1,223 @@
+\chapter{Knapsack Problems}\label{ch:knapsack}
+\chapterinfo{2}{\chref{dp-introduction}, \chref{bit-manipulation}}{$O(nW)$ for $n$ items and capacity $W$; subset sums $O(nW/64)$ with bitsets}
+
+You have a bag that can carry a total weight of at most $W$, and $n$ items. Item $i$ has weight $w_i$ and value $v_i$, for $i = 1, \dots, n$. Which items should go into the bag to make the total value as large as possible? All weights and values are non-negative integers, and nothing can be cut into pieces.
+
+There are $2^n$ sets of items, too many to try beyond $n \approx 25$. Being greedy by the ratio $v_i / w_i$ is also wrong. With $W = 10$, take one item of weight 6 and value 7, and two items of weight 5 and value 5. The first has the best ratio, but it blocks both of the others, and $5 + 5 = 10$ beats $7$.
+
+This chapter covers the main versions of the problem: each item once, each item without limit, each item a limited number of times. Then it looks at the question of which sums can be reached at all, where much faster code is possible.
+
+\section{Each item at most once}
+
+Go through the items one by one and decide for each: take it or leave it. What must we know about earlier decisions to continue? Only how much capacity is left. So let $B_i(c)$ be the largest total value we can get from the first $i$ items with total weight at most $c$. Look at the last of those items. If it is left, the rest is a best choice among $i-1$ items with capacity $c$. If it is taken, then $c - w_i$ remains for the others:
+\[ B_0(c) = 0, \qquad B_i(c) = \max\bigl(B_{i-1}(c),\; B_{i-1}(c - w_i) + v_i\bigr). \]
+The second option exists only when $w_i \le c$. The answer is $B_n(W)$. There are $(n+1)(W+1)$ states with two choices each, so the time is $O(nW)$.
+
+\begin{example}
+Four items, written as (weight, value): $A = (3, 5)$, $B = (4, 6)$, $C = (5, 8)$, $D = (2, 3)$. The capacity is $W = 9$. Each row shows $B_i(c)$ after one more item.
+
+\begin{center}\small
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+$c$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9\\\midrule
+no items & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0\\
+$A$ & 0 & 0 & 0 & 5 & 5 & 5 & 5 & 5 & 5 & 5\\
+$A, B$ & 0 & 0 & 0 & 5 & 6 & 6 & 6 & 11 & 11 & 11\\
+$A, B, C$ & 0 & 0 & 0 & 5 & 6 & 8 & 8 & 11 & 13 & 14\\
+$A, B, C, D$ & 0 & 0 & 3 & 5 & 6 & 8 & 9 & 11 & 13 & 14\\\bottomrule
+\end{tabular}
+\end{center}
+
+Take the entry for $A, B, C$ and $c = 9$. Without $C$ we have 11. With $C$ we have the entry above at $9 - 5 = 4$, plus 8, which is $6 + 8 = 14$. So 14 wins, and the items are $B$ and $C$.
+\end{example}
+
+\subsection{One row is enough, if you go downwards}
+
+Row $i$ only looks at row $i-1$, so we would like to overwrite a single array \code{best}. Then cell $c$ needs the \emph{old} value at $c - w_i$. If we go through $c$ from large to small, the cells to the left have not been touched yet and still hold row $i-1$.
+
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum size=0.75cm,font=\small},old/.style={cell,fill=soft},new/.style={cell,fill=mint}]
+\begin{scope}
+\foreach \v [count=\i from 0] in {0,0,0,5,6,6,6}{\node[old] at (\i*0.75,0) {\v};}
+\node[new] at (7*0.75,0) {11};\node[new] at (8*0.75,0) {13};\node[new] at (9*0.75,0) {14};
+\foreach \i in {0,...,9}{\node[font=\scriptsize,text=gray] at (\i*0.75,-0.55) {\i};}
+\draw[-{Stealth},thick,accent] (0.75,0.4) to[bend left=28] node[above,font=\scriptsize]{$+8$} (6*0.75,0.4);
+\node[anchor=west,font=\small,align=left] at (7.5,0) {Item $C$, going down. Cell 6 is next.\\Cell $6-5=1$ still has its old value.};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\cppfile{knapsack/zero_one.hpp}{0/1 knapsack, value only and with the chosen items}
+
+If you run the loop upwards by mistake, cell $c - w_i$ may already contain item $i$, and the item gets used twice. We will turn that mistake into a feature in the next section.
+
+The second function finds the items themselves. It stores one bit per state, saying whether taking the item was better, and walks back from the last item. That needs $nW$ bits, which is 12.5 MB for $n = 1000$ and $W = 100\,000$.
+
+\subsection{Exactly full, or at most full}
+
+The array starts with zeros everywhere because the empty bag is allowed for every capacity. If the bag must be filled \emph{exactly}, start with \code{best[0] = 0} and minus infinity everywhere else, and do not use states that are minus infinity. The recurrence stays the same.
+
+\subsection{When the weights are huge but the values are small}
+
+$O(nW)$ is useless for $W = 10^9$. If the total value $V = v_1 + \dots + v_n$ is small, swap the roles of the two. Let $L_i(x)$ be the smallest total weight of a set among the first $i$ items with value exactly $x$. Then
+\[ L_i(x) = \min\bigl(L_{i-1}(x),\; L_{i-1}(x - v_i) + w_i\bigr), \]
+with $L_0(0) = 0$ and $L_0(x) = \infty$ for $x > 0$. The answer is the largest $x$ with $L_n(x) \le W$. This costs $O(nV)$. Swapping an index with the stored value is useful in many DPs: put the quantity with the small range into the index.
+
+Neither bound is polynomial in the length of the input, since a number such as $W$ takes only about $\log_2 W$ bits to write down. The general knapsack problem is NP-hard, so a method that is fast for all inputs is not expected. If $n$ is small and all numbers are large, see \chref{meet-in-the-middle}.
+
+\section{Each item as often as you like}
+
+Now there is an unlimited supply of every item (all weights are at least 1). Let $U_i(c)$ be the best value from the first $i$ kinds of item with total weight at most $c$. Either kind $i$ is not used at all, or it is used at least once. In the second case take one copy out. What remains may \emph{still} contain copies of kind $i$:
+\[ U_i(c) = \max\bigl(U_{i-1}(c),\; U_i(c - w_i) + v_i\bigr). \]
+The only change from before is $U_i$ in place of $B_{i-1}$ in the second term. So cell $c$ now needs the \emph{new} value at $c - w_i$, and the loop has to go upwards.
+
+\cppfile{knapsack/unbounded.hpp}{Unbounded knapsack}
+
+With the items from the example and $W = 9$, the best is three copies of $A$, with value $15$. One more observation can save time: among kinds with the same weight, only the most valuable one matters. So we never need more than $W$ kinds, and the time is at most $O(W^2)$ however many kinds the input has.
+
+\section{Each item a limited number of times}
+
+Let kind $i$ have $m_i$ copies. We could treat every copy as its own item. That costs $O(W \sum m_i)$, where $\sum m_i$ is the total number of copies, and this is too slow if there are, say, 1000 copies of each kind. (More than $\lfloor W / w_i \rfloor$ copies never fit, so we can always reduce $m_i$ to that. Here $\lfloor x \rfloor$ means $x$ rounded down.)
+
+\subsection{Bundles of 1, 2, 4, 8, \dots}
+
+The copies are identical, so treating them separately does the same work many times over. Instead, tie them into bundles and let each bundle be taken or left as one item. For 13 copies, use bundles of size $1, 2, 4$ and $6$.
+
+\begin{claim}
+Let $m \ge 1$. Make bundles of sizes $1, 2, 4, \dots, 2^{t-1}$ as long as they fit into $m$ in total, and one last bundle with the remainder $r = m - (2^t - 1)$ if $r > 0$. Then the sizes that can be formed by choosing some of the bundles are exactly $0, 1, \dots, m$.
+\end{claim}
+\begin{proof}
+All bundles together have $m$ copies, so nothing above $m$ can be formed. The bundles $1, 2, \dots, 2^{t-1}$ form every number from $0$ to $2^t - 1$, because every such number has a binary representation with $t$ digits. Adding the last bundle gives every number from $r$ to $r + 2^t - 1 = m$. We stopped making powers because $2^t$ did not fit into the remainder, so $r < 2^t$. Therefore the ranges $0, \dots, 2^t - 1$ and $r, \dots, m$ leave no gap between them.
+\end{proof}
+
+For $m = 13$: the bundles $1, 2, 4$ give $0$ to $7$, and with the $6$ also $6$ to $13$. The number of bundles is at most $\log_2 m + 1$, so the total time is $O(W \sum \log m_i)$.
+
+\cppfile{knapsack/bounded_binary.hpp}{Bounded knapsack with bundles}
+
+\subsection{Removing the logarithm with a queue}
+
+This version is optional on a first reading. It is a good example of rewriting a formula until a known tool fits. If we use $j$ copies of kind $i$, the new value of cell $c$ is
+\[ \text{next}[c] = \max_{0 \le j \le m_i} \bigl(\text{best}[c - j w_i] + j v_i\bigr), \]
+considering only $j$ with $j w_i \le c$. The cells it looks at are $c, c - w_i, c - 2w_i, \dots$, all with the same remainder when divided by $w_i$. So the cells split into $w_i$ separate chains. Take the chain with remainder $r$ and number its cells: cell $k$ of the chain is $c = r + k w_i$. To shorten the notation, write $b_k = \text{best}[r + k w_i]$. If the copies are taken from cell $q = k - j$ of the chain, then $j = k - q$ and
+\[ \text{next}[r + k w_i] = \max_{k - m_i \le q \le k} \bigl(b_q + (k - q) v_i\bigr) = k v_i + \max_{k - m_i \le q \le k} \underbrace{\bigl(b_q - q v_i\bigr)}_{\text{key of } q}. \]
+The key of $q$ no longer depends on $k$. So for each $k$ we need the maximum key in a window of the last $m_i + 1$ cells, and the window slides by one when $k$ grows by one. That is the sliding window maximum from \chref{monotonic-stack-queue}: keep a queue of candidates whose keys decrease from front to back. A new key throws out all smaller keys at the back, since it will outlive them, and the front leaves once it is too old.
+
+\begin{example}
+One chain with $v_i = 3$, at most $m_i = 2$ copies, and old values $b = [0, 5, 6, 6]$.
+
+\begin{center}\small
+\begin{tabular}{@{}cccll@{}}
+\toprule
+$k$ & $b_k$ & key $b_k - 3k$ & queue as $q$:key & $\text{next} = 3k + \text{front key}$\\\midrule
+0 & 0 & $0$ & $0{:}0$ & $0 + 0 = 0$\\
+1 & 5 & $2$ & $1{:}2$ & $3 + 2 = 5$\\
+2 & 6 & $0$ & $1{:}2,\ 2{:}0$ & $6 + 2 = 8$\\
+3 & 6 & $-3$ & $1{:}2,\ 2{:}0,\ 3{:}{-3}$ & $9 + 2 = 11$\\\bottomrule
+\end{tabular}
+\end{center}
+At $k = 1$ the key $2$ removed the key $0$ of cell 0. At $k = 3$ the front is $q = 1$, which means $3 - 1 = 2$ copies: $5 + 2 \cdot 3 = 11$. One more step would make $q = 1$ too old, and it would leave.
+\end{example}
+
+Every cell enters its queue once and leaves at most once, so one kind costs $O(W)$ and all $n$ kinds cost $O(nW)$, the same as if there were one copy of each.
+
+\cppfile{knapsack/bounded_queue.hpp}{Bounded knapsack with a sliding window maximum}
+
+In contests the bundles are usually fast enough, and they are much harder to get wrong.
+
+\section{Which sums are possible?}
+
+Drop the values. Given positive integers $w_1, \dots, w_n$, which numbers are the sum of some of them? The DP array now holds only a yes or a no for each sum: \code{can[s]} says whether sum $s$ can be reached. Adding a number $x$ turns \code{can[s]} into ``\code{can[s]} or \code{can[s - x]}''.
+
+A yes/no array can be packed 64 to a machine word, which is what \code{std::bitset} does. The update for $x$ is then: take the whole array, shift it by $x$ places, and combine it with the original by a bitwise or.
+
+\begin{center}
+\begin{tikzpicture}[zero/.style={draw=ink!40,minimum size=0.6cm,font=\small,fill=white},one/.style={zero,fill=mint},yscale=0.95]
+\newcommand{\bits}[3]{\foreach \v [count=\i from 0] in #2 {\ifnum\v=1 \node[one] at (\i*0.6,#1){1};\else\node[zero] at (\i*0.6,#1){0};\fi}\node[anchor=east,font=\small] at (-0.5,#1){#3};}
+\foreach \i in {0,...,9}{\node[font=\scriptsize,text=gray] at (\i*0.6,0.55){\i};}
+\bits{0}{{1,0,1,1,0,1,0,0,0,0}}{\code{can}, from the numbers 2 and 3}
+\bits{-0.75}{{0,0,0,0,1,0,1,1,0,1}}{\code{can <{}< 4}}
+\bits{-1.5}{{1,0,1,1,1,1,1,1,0,1}}{the two combined with or}
+\end{tikzpicture}
+\end{center}
+
+The picture has sum 0 on the left. (In print, a bitset is usually written with bit 0 on the right, so \code{<{}<} moves things towards larger sums.)
+
+\cppfile{knapsack/subset_bitset.hpp}{All subset sums with a bitset}
+
+Each number costs about $S/64$ word operations, where $S$ is the largest sum of interest. For $n = 1000$ and $S = 10^6$ that is around $1.6 \cdot 10^7$ steps instead of $10^9$. The size of a \code{bitset} must be known at compile time, so use the limit from the statement. \chref{bitset-tricks} goes further with this idea.
+
+\section{When the numbers themselves have a small sum}
+
+Suppose we know that $w_1 + \dots + w_n = S$. A typical source is a set of groups that together have $S$ members, such as the connected components of a graph with $S$ vertices. There may be as many as $S$ numbers, so the bitset costs up to $S \cdot S / 64$. For $S = 10^6$ that is $1.6 \cdot 10^{10}$, too slow. But many numbers with a small sum must include many equal ones.
+
+\begin{lemma}
+If positive integers have total $S$, at most $\sqrt{2S}$ different values occur among them.
+\end{lemma}
+\begin{proof}
+Suppose $d$ different values occur. The sum of $d$ different positive integers is at least $1 + 2 + \dots + d = d(d+1)/2$. So $d(d+1)/2 \le S$, hence $d^2 < 2S$ when $d \ge 1$.
+\end{proof}
+
+So we are looking at a bounded problem with at most $\sqrt{2S}$ kinds, and bundles would give $O(\sqrt{S} \cdot \log S)$ shifts. A small change removes the logarithm: let equal bundles of different kinds share.
+
+\begin{idea}[Pair up equal numbers]
+Go through the values $x = 1, 2, 3, \dots$ in increasing order. If $x$ occurs more than twice, keep one copy (if the count is odd) or two (if it is even), and replace every two of the others by one number $2x$.
+\end{idea}
+
+This does not change the set of possible sums. Suppose $x$ occurs $m$ times and we keep $g \in \{1, 2\}$ copies, making $p = (m - g)/2$ pairs. From the pairs and the kept copies we can form $2a + b$ copies of $x$, with $0 \le a \le p$ and $0 \le b \le g$. Since $g \ge 1$, both even and odd numbers are possible, and together they cover every number from $0$ to $2p + g = m$. That is exactly what the original copies offered.
+
+After value $x$ has been handled, its count never changes again, because new numbers only appear at the larger value $2x$. At the end every value occurs at most twice. The total is still $S$, so by the lemma at most $2\sqrt{2S}$ numbers remain, and each costs one shift. The whole algorithm takes $O(S \sqrt{S} / 64)$. For $S = 10^6$ that is about $2800 \cdot 15\,600 \approx 4.4 \cdot 10^7$ word operations.
+
+\begin{example}
+Take seven 1s, one 2 and two 3s, with $S = 15$.
+\begin{itemize}
+\item Value 1 occurs 7 times. Keep one, and make three pairs, so 2 now occurs $1 + 3 = 4$ times.
+\item Value 2 occurs 4 times. Keep two, and make one pair, so 4 occurs once.
+\item Value 3 occurs twice and value 4 once. Nothing changes.
+\end{itemize}
+Ten numbers have become six: $1, 2, 2, 3, 3, 4$. Their sum is still 15.
+\end{example}
+
+\cppfile{knapsack/subset_sqrt.hpp}{Subset sums when the total is small}
+
+\section{Choosing a version}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{4.3cm}@{}}
+\toprule
+Situation & Method & Time\\\midrule
+Each item once & capacity loop downwards & $O(nW)$\\
+Unlimited copies & capacity loop upwards & $O(nW)$\\
+$m_i$ copies & bundles & $O(W\sum \log m_i)$\\
+$m_i$ copies, tight limit & queue per remainder & $O(nW)$\\
+Large weights, total value $V$ small & smallest weight for each value & $O(nV)$\\
+Yes/no only & bitset & $O(nW/64)$\\
+Yes/no only, total $S$ small & pair up equal numbers, bitset & $O(S\sqrt S/64)$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+To \emph{count} the sets of items with sum $s$ rather than optimise, replace the maximum by a sum in the same loops. For items used once, each set either contains item $i$ or does not, so nothing is counted twice. The binary bundles do \emph{not} carry over: with the bundles $1, 2, 4, 6$ from before, six copies can be formed as $6$ and as $2 + 4$, and would be counted twice.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Wrong direction.} Downwards means once, upwards means unlimited. The code compiles either way and small tests may pass.
+\item \textbf{Loops swapped.} The items must be the outer loop in the one-array versions. With the capacity outside, one item can be used repeatedly.
+\item \textbf{Overflow.} $n$ items with value up to $10^9$ need \code{long long} totals. Also check products such as copies times weight.
+\item \textbf{Memory for the items.} A full table of \code{long long} with $n = 1000$ and $W = 10^5$ is 800 MB. Store one bit per state instead.
+\item \textbf{Zero weights.} They are harmless for items used once. In the unlimited version, an item with weight 0 and positive value makes the answer infinite.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Walrus Weights}{https://open.kattis.com/problems/walrusweights}{Easy}
+\prob{CSES}{Book Shop}{https://cses.fi/problemset/task/1158}{Easy}
+\prob{Kattis}{Presidential Elections}{https://open.kattis.com/problems/presidentialelections}{Medium}
+\prob{Codeforces}{Baby Ehab Partitions Again}{https://codeforces.com/problemset/problem/1516/C}{1700}
+\prob{Codeforces}{Porcelain}{https://codeforces.com/problemset/problem/148/E}{1900}
+\prob{Codeforces}{The Values You Can Make}{https://codeforces.com/problemset/problem/687/C}{1900}
+\prob{USACO}{Talent Show}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=839}{Medium}
+\prob{CSES}{School Excursion}{https://cses.fi/problemset/task/1706}{Medium}
+\prob{oj.uz}{Knapsack}{https://oj.uz/problem/view/NOI18_knapsack}{Medium}
+\prob{Codeforces}{Birds}{https://codeforces.com/problemset/problem/922/E}{2200}
+\prob{oj.uz}{Cloud Computing}{https://oj.uz/problem/view/CEOI18_clo}{Hard}
+\prob{Codeforces}{Sum}{https://codeforces.com/problemset/problem/1442/D}{2800}
+\end{problems}
