@@ -1,0 +1,158 @@
+\chapter{Offline Dynamic Connectivity}\label{ch:offline-dynamic-connectivity}
+\chapterinfo{4}{\chref{dsu}, \chref{segment-tree}, \chref{link-cut-tree} for the last section}{For $m$ edges and $T$ moments in time: $O((T+m\log T)\log n)$, or $O((T+m)\log n)$ with a link-cut tree}
+
+A graph has $n$ vertices. Over time, edges are added and removed, and in between we are asked questions such as: are $u$ and $v$ connected right now? How many components are there?
+
+A DSU (\chref{dsu}) handles added edges in almost constant time, but it cannot remove one. Once two sets are merged, the structure has forgotten which edges held them together. Running a fresh search for every question costs $O(n+m)$ each time, where $m$ is the number of edges that ever exist.
+
+This chapter solves the \emph{offline} version. We read all operations first and may answer in any order we like. If the answers have to be given at once, before the next operation is known, you need the much heavier tools of \chref{online-dynamic-connectivity}.
+
+\section{Turning deletions into undo}
+
+Let time run through $0,1,\dots,T-1$, where $T$ is the number of moments we care about, for example one per question. Since we know all operations, we know for each edge when it appears and when it disappears. Write this as a half-open interval $[l,r)$: the edge is there at times $l,l+1,\dots,r-1$. An edge that is never removed gets $r=T$. An edge that is added, removed and added again simply becomes two separate edges.
+
+A DSU cannot delete an arbitrary old edge. But it can take back the \emph{latest} union, if we remember what that union changed. So the wish is to arrange the work so that edges are always taken back in the opposite order from how they were put in, like a stack. The intervals of the edges can overlap in any way, so this does not work directly. It works after cutting the intervals into pieces.
+
+\begin{idea}
+Build a segment tree over \emph{time}. Cut each interval $[l,r)$ into the $O(\log T)$ segment tree nodes that cover it exactly, and store the edge on those nodes. Then walk through the tree by DFS. When entering a node, add its edges. When leaving it, take them back. On arriving at the leaf for time $t$, exactly the edges alive at time $t$ are present.
+\end{idea}
+
+The last sentence is the whole proof of correctness. The nodes that store an edge are disjoint and cover $[l,r)$. So the path from the root to leaf $t$ meets one of them if $l\le t<r$, and none otherwise. And the DFS adds and removes in stack order, because it leaves a node only after leaving everything below it.
+
+\needspace{9\baselineskip}
+\begin{example}
+Four vertices, $T=8$, and four edges:
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+edge & $0$--$1$ & $1$--$2$ & $2$--$3$ & $0$--$2$\\
+alive & $[1,7)$ & $[0,4)$ & $[2,5)$ & $[3,8)$\\\bottomrule
+\end{tabular}
+\end{center}
+This is where the pieces go. Each box is a segment tree node with its range, and the edges stored there are in red.
+\begin{center}
+\begin{tikzpicture}[b/.style={draw=ink,fill=soft,font=\scriptsize,align=center,minimum height=0.85cm,inner sep=1pt},x=1.62cm,y=1.12cm]
+\newcommand{\nd}[5]{\node[b,minimum width=#3cm] (#1) at (#2,#4){#5};}
+\nd{r}{4}{12.7}{0}{$[0,8)$}
+\nd{a}{2}{6.3}{-1}{$[0,4)$\\\textcolor{accent}{\textbf{1--2}}}\nd{b}{6}{6.3}{-1}{$[4,8)$\\\textcolor{accent}{\textbf{0--2}}}
+\nd{c}{1}{3.1}{-2}{$[0,2)$}\nd{d}{3}{3.1}{-2}{$[2,4)$\\\textcolor{accent}{\textbf{0--1, 2--3}}}\nd{e}{5}{3.1}{-2}{$[4,6)$\\\textcolor{accent}{\textbf{0--1}}}\nd{f}{7}{3.1}{-2}{$[6,8)$}
+\nd{0}{0.5}{1.5}{-3}{0}\nd{1}{1.5}{1.5}{-3}{1\\\textcolor{accent}{\textbf{0--1}}}\nd{2}{2.5}{1.5}{-3}{2}\nd{3}{3.5}{1.5}{-3}{3\\\textcolor{accent}{\textbf{0--2}}}
+\nd{4}{4.5}{1.5}{-3}{4\\\textcolor{accent}{\textbf{2--3}}}\nd{5}{5.5}{1.5}{-3}{5}\nd{6}{6.5}{1.5}{-3}{6\\\textcolor{accent}{\textbf{0--1}}}\nd{7}{7.5}{1.5}{-3}{7}
+\foreach \i/\k in {0/3,1/2,2/1,3/1,4/1,5/2,6/2,7/3}\node[font=\small] at (\i+0.5,-3.75){\k};
+\node[font=\small,anchor=north] at (4,-3.95){number of components at each time};
+\end{tikzpicture}
+\end{center}
+Follow the DFS to time $1$. It enters $[0,8)$, then $[0,4)$ and adds $1$--$2$, then $[0,2)$, then the leaf and adds $0$--$1$. There are $2$ components: $\{0,1,2\}$ and $\{3\}$. Going back up, it takes back $0$--$1$ but keeps $1$--$2$, and enters $[2,4)$, where it adds $0$--$1$ and $2$--$3$. Edge $0$--$1$ has been added twice in total and will be added two more times. That is the price for having only stack-like removals.
+\end{example}
+
+\section{A DSU that can go back}
+
+The DSU needs one change. Path compression has to go. A single \code{find} with compression can move many vertices, and all these moves would have to be recorded and undone. Worse, compression is only fast \emph{on average} over a sequence of operations. If we undo the cheap state after each expensive find, we can be made to pay for the expensive find again and again.
+
+Union by size alone is enough. When a vertex gets one step deeper, its set is merged into one that is at least as big, so the size of its set at least doubles. This can happen at most $\log_2 n$ times. Every \code{find} therefore takes $O(\log n)$ steps in the worst case, not just on average, and it changes nothing.
+
+A union changes one parent, one size and the component count. All of that can be restored if we know which root was attached. We keep those roots on a stack. A \emph{snapshot} is the current height of the stack, and rolling back means undoing until the stack has that height again.
+
+\cppfile{offline-dynamic-connectivity/rollback_dsu.hpp}{DSU with rollback}
+
+\cppfile{offline-dynamic-connectivity/time_tree.hpp}{Segment tree over time}
+
+To use it, turn the list of operations into intervals. Keep a map from each edge that is currently present to its start time. When it is removed at time $r$, call \code{addEdge} with its start time and $r$. At the end, close all edges that are still open with $r=T$. In \code{run}, the function you pass in is called at each leaf, and it can answer all questions for that time from the DSU.
+
+\textbf{Cost.} An interval is cut into at most $2\log_2T$ pieces: on each level of the tree, only the nodes at the two ends of the interval can be cut further. So there are $O(m\log T)$ unions, each costing $O(\log n)$, plus the $O(T)$ walk. For $n=T=m=2\cdot10^5$ the code takes about $0.16$ seconds.
+
+Only times with a question matter. If there are few questions and many updates, let time count the questions, not the operations. Edges whose interval contains no question vanish on their own.
+
+\section{Asking for more than connectivity}
+
+Nothing in the walk depends on the DSU in particular. It needs a structure where adding is easy and the last addition can be undone. The DSU itself can also carry more information, as long as it is stored at the roots and a union changes $O(1)$ numbers. The sum of the values in a component is an example, or the number of edges in it. Record the old numbers, and restore them on rollback.
+
+A more interesting example: at each time, is the graph \emph{bipartite}? That means its vertices can be coloured with two colours so that every edge joins different colours. For this, each vertex $v$ stores a bit \code{side[v]}, which says whether the colour of $v$ differs from the colour of its parent. Adding up these bits (modulo $2$) on the way to the root gives the colour of $v$ relative to its root.
+
+Let an edge $uv$ arrive. Let $a,b$ be the roots of $u$ and $v$, and let $c_u,c_v$ be the colours relative to these roots.
+\begin{itemize}
+\item If $a=b$ and $c_u\ne c_v$, the edge fits.
+\item If $a=b$ and $c_u=c_v$, there is an odd cycle, and the graph is not bipartite.
+\item If $a\ne b$, hang $b$ below $a$. We need $u$ and $v$ to get different colours. Relative to $a$, the colour of $v$ becomes $c_v+\mathit{side}[b]$, so we need $c_v+\mathit{side}[b]\ne c_u$. That gives $\mathit{side}[b]=c_u+c_v+1$ modulo $2$, or \code{cu \^{} cv \^{} 1}.
+\end{itemize}
+
+If a node of the time tree produces an odd cycle, the answer is ``no'' for its whole range, and we can turn around without going deeper.
+
+The listing also shows a shorter way to write the walk. No tree is stored. The recursion for a range of time receives the list of all edges that touch the range. Edges that cover it completely are added now, and the others are passed on to the halves they touch.
+
+\cppfile{offline-dynamic-connectivity/bipartite.hpp}{Is the graph bipartite at each time?}
+
+\begin{example}
+Take the edges of the first example. At time $3$ the edges $0$--$1$, $1$--$2$ and $0$--$2$ are all present and form a triangle. On the way to leaf $3$ we first add $1$--$2$, then $0$--$1$ and $2$--$3$. Now everything is one component, and $0$ and $2$ have the same colour, since both are neighbours of $1$. At the leaf comes $0$--$2$ with equal roots and equal colours, so the answer for time $3$ is no. For all other times it is yes.
+\end{example}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Off by one.} Decide whether an edge removed ``at time $r$'' still counts for the question at time $r$, and stay with half-open intervals.
+\item \textbf{Unions that do nothing.} If both ends already have the same root, nothing must be pushed on the stack. Otherwise the rollback undoes something else.
+\item \textbf{The same edge in both directions.} Sort the two ends before you use an edge as a key in a map.
+\item \textbf{Path compression left in.} The results are then wrong or slow, and small tests may not show it.
+\end{itemize}
+\end{pitfall}
+
+\section{The link-cut tree alternative}\label{offline-dynamic-connectivity:lct}
+
+There is a different solution that goes through time once, from left to right, and never undoes anything. It is faster in theory by one logarithm. It also works in a \emph{semi-online} setting, where questions must be answered at once but each new edge comes with the time at which it will be removed.
+
+Keep a spanning forest of the current graph: a set of edges without a cycle that connects everything the graph connects. As long as only edges outside the forest are removed, nothing happens to connectivity. The trouble starts when a forest edge is removed and some other edge should take its place. We would have to search for that edge. The trick is to choose the forest so that this never happens.
+
+\begin{idea}
+Call the time when an edge is removed its \emph{expiry}. Among all spanning forests, keep one that prefers edges with a late expiry. When a new edge closes a cycle, throw out the edge of the cycle that expires first.
+\end{idea}
+
+\begin{claim}
+When a forest edge expires and is removed, no remaining edge of the graph connects the two parts of its tree. (If several edges expire together, this holds once all of them are gone.)
+\end{claim}
+\begin{proof}
+We first show that at every moment each edge $e$ of the graph that is not in the forest has its two ends connected by a forest path on which every edge expires no earlier than $e$ does.
+
+When $e$ is thrown out or not accepted, it was the first to expire on a cycle, and the rest of that cycle is such a path. Later, an edge $f$ of the path may be thrown out in favour of others. Then $f$ was itself the first to expire on some cycle of forest edges. Replace $f$ by the rest of that cycle, whose edges expire no earlier than $f$, so no earlier than $e$. Removing repetitions leaves a path with the wanted property. If an edge of the path expires, then by the property $e$ has expired by that time too.
+
+So when a forest edge goes, every edge that is still in the graph has its ends connected in the forest without it.
+\end{proof}
+
+What we need is a forest with these operations: add an edge, remove an edge, and find the edge with the smallest expiry on the path between two vertices. That is a link-cut tree with a path minimum, as described in \chref{link-cut-tree}. There, values sit on vertices. To put values on edges, give each edge its own node: an edge $uv$ becomes a node $e$ linked to both $u$ and $v$. Nodes of real vertices get an infinite expiry, so that they never are the minimum.
+
+\needspace{16\baselineskip}
+\begin{example}
+The same four edges, going through time once. The number after each forest edge is its expiry.
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}
+\toprule
+time & what happens & forest afterwards\\\midrule
+0 & $1$--$2$ added & $1$--$2$ (4)\\
+1 & $0$--$1$ added & $1$--$2$ (4), $0$--$1$ (7)\\
+2 & $2$--$3$ added & $1$--$2$ (4), $0$--$1$ (7), $2$--$3$ (5)\\
+3 & $0$--$2$ added, cycle $0,1,2$, throw out $1$--$2$ & $0$--$2$ (8), $0$--$1$ (7), $2$--$3$ (5)\\
+4 & $1$--$2$ expires, not in the forest & unchanged\\
+5 & $2$--$3$ expires & $0$--$2$ (8), $0$--$1$ (7)\\
+7 & $0$--$1$ expires & $0$--$2$ (8)\\\bottomrule
+\end{tabular}
+\end{center}
+The number of components is always $4$ minus the number of forest edges: $3,2,1,1,1,2,2,3$, as before. At time $4$ the edge $1$--$2$ disappears from the graph, and because we were careful at time $3$, there is nothing to repair.
+\end{example}
+
+\cppfile{offline-dynamic-connectivity/expiry_forest.hpp}{Spanning forest ordered by expiry time}
+
+Each operation costs $O(\log n)$ amortised. At equal times, first remove the edges that expire and then add the new ones. For $2\cdot10^5$ edges and as many questions this takes about $0.1$ seconds.
+
+\subsection{Which one to use}
+
+The segment tree over time is shorter, hard to get wrong, and works with any structure that can undo. That makes it the default. Take the link-cut tree when questions depend on earlier answers but expiry times are known, or when you already have link-cut tree code at hand. For bipartiteness it needs extra care, because the edges outside the forest matter there as well.
+
+\begin{problems}
+\prob{CSES}{Dynamic Connectivity}{https://cses.fi/problemset/task/2133}{Hard}
+\prob{Codeforces}{Envy}{https://codeforces.com/problemset/problem/891/C}{2300}
+\prob{Codeforces}{Unique Occurrences}{https://codeforces.com/problemset/problem/1681/F}{2300}
+\prob{Codeforces}{Extending Set of Points}{https://codeforces.com/problemset/problem/1140/F}{2600}
+\prob{Codeforces}{Communication Towers}{https://codeforces.com/problemset/problem/1814/F}{2700}
+\prob{Codeforces}{Joker}{https://codeforces.com/problemset/problem/1386/C}{2800}
+\prob{Codeforces}{Shortest Path Queries}{https://codeforces.com/problemset/problem/938/G}{2900}
+\prob{oj.uz}{Bridges}{https://oj.uz/problem/view/APIO19_bridges}{Hard}
+\prob{Codeforces}{Painting Edges}{https://codeforces.com/problemset/problem/576/E}{3300}
+\end{problems}
