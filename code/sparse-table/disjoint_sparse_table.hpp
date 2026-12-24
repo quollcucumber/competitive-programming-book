@@ -17,7 +17,8 @@ struct DisjointSparseTable {
             vector<T> row(a);
             for (int m = half; m < n; m += 2 * half) {
                 for (int i = m - 2; i >= m - half; i--) row[i] = op(a[i], row[i + 1]);
-                for (int i = m + 1; i < min(n, m + half); i++) row[i] = op(row[i - 1], a[i]);
+                for (int i = m + 1; i < min(n, m + half); i++)
+                    row[i] = op(row[i - 1], a[i]);
             }
             t.push_back(row);
         }

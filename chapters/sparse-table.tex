@@ -1,0 +1,176 @@
+\chapter{Sparse Tables}\label{ch:sparse-table}
+\chapterinfo{2}{\chref{complexity}, \chref{prefix-sums}}{$O(n\log n)$ time and memory to build, $O(1)$ per query}
+
+We have a fixed array $a[0], \dots, a[n-1]$ and many questions, each asking for the minimum of $a[l], a[l+1], \dots, a[r-1]$. This is called \emph{range minimum query}, or RMQ. Scanning the range takes up to $n$ steps. For sums, prefix sums answer such a question with one subtraction. That does not carry over: if we know the minimum of the first $r$ elements and of the first $l$, there is no way to subtract the first $l$ again.
+
+Computing the answer for every possible range in advance would make each question instant, but there are about $n^2/2$ ranges. The plan of this chapter is to prepare a small selection of ranges, about $n\log_2 n$ of them, such that every range is covered by just two.
+
+\section{Two overlapping blocks}
+
+What makes the minimum easier than the sum is that counting an element twice does no harm: $\min(x, x) = x$. An operation $\circ$ with $x \circ x = x$ for all $x$ is called \emph{idempotent}. Minimum, maximum, greatest common divisor, bitwise \emph{and} and bitwise \emph{or} are idempotent. Sum, product and xor are not.
+
+So we may cover a range by two blocks that overlap. Prepare all blocks whose length is a power of two. For $k \ge 0$ let
+\[ t[k][i] = \min(a[i], a[i+1], \dots, a[i + 2^k - 1]), \]
+defined whenever the block fits, that is, $i + 2^k \le n$.
+
+\textbf{Building.} A block of length 1 is the element itself. A block of length $2^k$ consists of two halves of length $2^{k-1}$:
+\[ t[k][i] = \min\bigl(t[k-1][i],\; t[k-1][i + 2^{k-1}]\bigr). \]
+There are $\lfloor\log_2 n\rfloor + 1$ possible values of $k$, each with at most $n$ blocks, and each entry takes one operation. So the building time is $O(n\log n)$.
+
+\textbf{Asking.} Let $\mathit{len} = r - l$ be the length of the range, and let $2^k$ be the largest power of two that is at most $\mathit{len}$. Take the block of length $2^k$ that starts at the left end and the one that finishes at the right end. Neither leaves the range. Since $2\cdot 2^k > \mathit{len}$, together they leave no gap. So the answer is
+\[ \min\bigl(t[k][l],\; t[k][r - 2^k]\bigr). \]
+
+\begin{example}
+Let $a = [5,2,4,7,1,3,6,8]$. The table is
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+$i$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7\\\midrule
+$t[0][i]$ & 5 & 2 & 4 & 7 & 1 & 3 & 6 & 8\\
+$t[1][i]$ & 2 & 2 & 4 & 1 & 1 & 3 & 6 & \\
+$t[2][i]$ & 2 & 1 & 1 & 1 & 1 & & & \\
+$t[3][i]$ & 1 & & & & & & & \\\bottomrule
+\end{tabular}
+\end{center}
+For the elements $a[1], \dots, a[6]$ we have $l = 1$, $r = 7$ and length 6, so $2^k = 4$.
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum size=0.72cm,font=\small},ix/.style={font=\scriptsize,text=ink!60}]
+\foreach \v/\c [count=\i from 0] in {5/white,2/soft,4/soft,7/mint,1/mint,3/soft,6/soft,8/white}{\node[cell,fill=\c] at (\i*0.72,0){\v};\node[ix] at (\i*0.72,0.55){\i};}
+\draw[accent,thick,|-|] (0.38,-0.6)--node[below,font=\small]{$t[2][1] = 1$}(3.2,-0.6);
+\draw[ink,thick,|-|] (1.82,-1.3)--node[below,font=\small]{$t[2][3] = 1$}(4.66,-1.3);
+\end{tikzpicture}
+\end{center}
+The answer is $\min(1,1) = 1$. Elements 3 and 4 are in both blocks, which is harmless. For $a[1], a[2], a[3]$ the length is 3 and $2^k = 2$, so we get $\min(t[1][1], t[1][2]) = \min(2,4) = 2$.
+\end{example}
+
+To find $k$, count the zeros in front of the highest 1 bit. For a positive 32-bit integer $x$, \code{\_\_builtin\_clz(x)} returns that count, and $31 - {}$\code{\_\_builtin\_clz(x)} is $\lfloor\log_2 x\rfloor$. The function is undefined for $x = 0$, so the range must not be empty.
+
+\cppfile{sparse-table/sparse_table.hpp}{Sparse table for an idempotent operation}
+
+\begin{claim}
+The query is correct for every operation that is associative and idempotent. (Associative means $(x\circ y)\circ z = x\circ(y\circ z)$.)
+\end{claim}
+\begin{proof}
+Let $X$ be the combined value of the part covered only by the left block, $Y$ of the overlap, and $Z$ of the part covered only by the right block. The query returns $(X\circ Y)\circ(Y\circ Z)$. By associativity this is $X\circ(Y\circ Y)\circ Z$, and $Y\circ Y = Y$. What remains is $X\circ Y\circ Z$, the value of the range. If some of the parts are empty, leave them out. If both blocks are the whole range, we get $Y \circ Y = Y$.
+\end{proof}
+
+Often the \emph{position} of the minimum is wanted. Store positions instead of values, starting from $0, 1, \dots, n-1$, and let the operation return whichever of two positions has the smaller element:
+\begin{center}
+\code{auto better = [\&](int i, int j) \{ return a[j] < a[i] ? j : i; \};}
+\end{center}
+On ties it keeps its first argument. A query always passes the left block first, so the result is the leftmost minimum.
+
+For the greatest common divisor, one operation is itself an algorithm with up to $O(\log V)$ steps, where $V$ is the largest value. A query is then one gcd computation.
+
+This table is the standard partner of two other structures: lowest common ancestors in a tree turn into range minima over a tour of the tree (\chref{lca}), and so do longest common prefixes of suffixes (\chref{suffix-array}).
+
+\section{When overlapping is not allowed}
+
+For sums we would just use prefix sums. But take the product of numbers modulo $10^9 + 6$, or of matrices. These are associative, they are not idempotent, and we cannot divide. We need two blocks that meet exactly, with no overlap.
+
+Fix some position $m$, and consider only ranges that contain both $m - 1$ and $m$. Each of them is a piece that ends at $m-1$ followed by a piece that starts at $m$. If we have prepared all pieces of these two kinds, one operation answers the question. Preparing them takes linear time: extend to the left from $m-1$, and to the right from $m$.
+
+This serves all ranges that cross the middle $m$ of the array. The others lie completely in the left or in the right half, so do the same in each half, and so on. That gives about $\log_2 n$ levels, with $n$ stored values per level. The remaining difficulty is to find the right level for a range quickly.
+
+Here binary numbers help. Let the blocks of level $k$ have length $2^{k+1}$ and start at multiples of $2^{k+1}$. So $i$ and $j$ are in the same block of level $k$ exactly when they agree in all bits above bit $k$, and they are in the same half of it when bit $k$ agrees too. For a range from $l$ to $r$, \emph{both ends included} this time, with $l < r$, let $k$ be the highest bit in which $l$ and $r$ differ. Then on level $k$ they are in the same block and in different halves. That is the level we want, and $k$ is the position of the highest 1 bit of $l \oplus r$, where $\oplus$ is bitwise xor.
+
+\begin{center}
+\begin{tikzpicture}[blk/.style={draw=ink!50,minimum height=0.6cm,inner sep=0pt},ix/.style={font=\scriptsize,text=ink!60},bin/.style={font=\scriptsize\ttfamily,text=ink!60}]
+\foreach \i/\b in {0/000,1/001,2/010,3/011,4/100,5/101,6/110,7/111}{\node[ix] at (\i*0.9+0.45,0.75){\i};\node[bin] at (\i*0.9+0.45,0.45){\b};}
+\foreach \y/\h/\n/\lev in {0/3.6/0/2,-0.85/1.8/1/1,-1.7/0.9/3/0}{\foreach \j in {0,...,\n}{
+ \fill[soft] (\j*2*\h,\y-0.3) rectangle ++(\h,0.55);\fill[mint] (\j*2*\h+\h,\y-0.3) rectangle ++(\h,0.55);\draw[ink!60] (\j*2*\h,\y-0.3) rectangle ++(2*\h,0.55);\draw[accent,thick] (\j*2*\h+\h,\y-0.3)--++(0,0.55);}
+ \node[font=\small,anchor=east] at (-0.2,\y){level \lev};}
+\draw[accent,very thick,|-|] (0.95,-2.35)--(5.35,-2.35);\node[font=\small] at (3.15,-2.7){from 1 to 5: the ends differ first in bit 2};
+\end{tikzpicture}
+\end{center}
+
+Inside a block with middle $m$, entry $i$ of the level holds the combined value of $a[i], \dots, a[m-1]$ if $i < m$, and of $a[m], \dots, a[i]$ if $i \ge m$.
+
+\begin{example}
+The same array $[5,2,4,7,1,3,6,8]$, now with addition so that the numbers are easy to check.
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+$i$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7\\\midrule
+level 0 & 5 & 2 & 4 & 7 & 1 & 3 & 6 & 8\\
+level 1 & 7 & 2 & 4 & 11 & 4 & 3 & 6 & 14\\
+level 2 & 18 & 13 & 11 & 7 & 1 & 4 & 10 & 18\\\bottomrule
+\end{tabular}
+\end{center}
+From 1 to 5: $1 \oplus 5 = 001_2 \oplus 101_2 = 100_2$, so $k = 2$, and the answer is $13 + 4 = 17$. Directly, $2 + 4 + 7 + 1 + 3 = 17$. From 5 to 6: $101_2 \oplus 110_2 = 011_2$, so $k = 1$, and the answer is $3 + 6 = 9$.
+\end{example}
+
+\cppfile{sparse-table/disjoint_sparse_table.hpp}{Disjoint sparse table for any associative operation}
+
+If $n$ is not a power of two, the last block of a level may be cut short. If it does not even reach its middle, no range needs it on that level, and the loop skips it. The order of the two arguments of \code{op} is always left to right, so operations such as matrix products, where the order matters, are safe.
+
+Preparing answers for ranges through a middle point is the same idea as divide and conquer on the array (\chref{divide-and-conquer}). There, the questions are sorted by the middle they cross and nothing has to be stored.
+
+\section{Rectangles}
+
+Now the input is a grid $a$ with $n$ rows and $m$ columns, and each question asks for the minimum of a rectangle. In one dimension two blocks covered a range. In two dimensions, do that for the rows and for the columns, which gives four blocks.
+
+Let $t[p][q][i][j]$ be the minimum of the rectangle with $2^p$ rows and $2^q$ columns whose top left cell is $(i, j)$. A rectangle with $p > 0$ splits into an upper and a lower half, and one with $p = 0$ and $q > 0$ into a left and a right half. For a question with height $H$ and width $W$, take the largest powers $2^p \le H$ and $2^q \le W$, and place such a rectangle in each of the four corners.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62]
+\draw[ink!15] (0,0) grid (8,5);
+\foreach \x/\y in {1/2,3/2,1/1,3/1}\fill[accent,opacity=0.16] (\x,\y) rectangle ++(4,2);
+\draw[ink,very thick] (1,1) rectangle (7,4);
+\draw[accent,thick] (1,2) rectangle (5,4);
+\node[font=\small,align=left,anchor=west] at (8.6,2.5){height 3 and width 6: four blocks with\\2 rows and 4 columns, one in each corner.\\The first is outlined. Darker cells are\\covered more often.};
+\end{tikzpicture}
+\end{center}
+
+These four stay inside the rectangle and cover all of it. To see this, take any cell of it. By the argument for one dimension, its row is among the first $2^p$ or the last $2^p$ rows, and its column among the first $2^q$ or the last $2^q$ columns. The corner block with that choice of rows and columns contains the cell.
+
+\begin{example}
+Take the grid
+\[ \begin{pmatrix} 9&4&7&5\\ 6&8&3&9\\ 5&7&8&2 \end{pmatrix} \]
+and ask for all three rows and the first three columns. The height is 3 and the width is 3, so the blocks are $2\times2$. Their minima are 4 (top left: 9, 4, 6, 8), 3 (top right: 4, 7, 8, 3), 5 (bottom left: 6, 8, 5, 7) and 3 (bottom right: 8, 3, 7, 8). The answer is $\min(4,3,5,3) = 3$.
+\end{example}
+
+\cppfile{sparse-table/sparse_table_2d.hpp}{Minimum over rectangles}
+
+The memory needs a calculation before you start. The table has $nm(\lfloor\log_2 n\rfloor+1)(\lfloor\log_2 m\rfloor+1)$ entries. For $n = m = 500$ that is $250\,000\cdot 9\cdot 9$ integers, about 81 MB. For $n = m = 1000$ it is already 400 MB, too much for most judges. If only \emph{squares} are asked for, the blocks can be squares as well. One exponent is enough then, and $1000\times1000$ cells need 40 MB.
+
+\section{Choosing the right tool}
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & operation & query & changes to the array\\\midrule
+prefix sums & must be invertible & $O(1)$ & no\\
+sparse table & associative, idempotent & $O(1)$ & no\\
+disjoint sparse table & associative & $O(1)$ & no\\
+segment tree & associative & $O(\log n)$ & yes, $O(\log n)$\\\bottomrule
+\end{tabular}
+\end{center}
+
+A sparse table cannot follow changes: the element $a[i]$ is part of up to $2^k$ blocks of length $2^k$, so one change can touch about $n$ entries. When the array changes, use a segment tree (\chref{segment-tree}). When the ranges are the windows of a sliding window, a monotonic queue needs only $O(n)$ in total (\chref{monotonic-stack-queue}). And for $n = 10^6$ integers a sparse table takes 80 MB. Structures that keep the $O(1)$ query with less memory are in \chref{sqrt-tree-succinct}.
+
+A fast query is worth most when something else already multiplies the number of queries, for example a binary search over $r$ for every $l$. With a segment tree this costs $O(n\log^2 n)$, and with a sparse table $O(n\log n)$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Sums in an ordinary sparse table.} The overlap is counted twice. Even when the length is a power of two the result is wrong, because then both blocks are the whole range and the sum is doubled.
+\item \textbf{Empty ranges.} With $l = r$ the logarithm of 0 is undefined. Handle them separately.
+\item \textbf{Mixed conventions.} The first table here takes $[l, r)$ and the disjoint one takes both ends included, because it compares the bits of two real positions.
+\item \textbf{Floating-point logarithms.} \code{(int)log2(x)} is slower than counting zeros, and relies on rounding being kind at powers of two.
+\item \textbf{Order of the dimensions.} Put $k$ first, as in \code{t[k][i]}. A query then reads two cells of one row, and building runs along rows. With \code{t[i][k]} the building step jumps through memory.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Static RMQ}{https://judge.yosupo.jp/problem/staticrmq}{Easy}
+\prob{Codeforces}{Iva \& Pav}{https://codeforces.com/problemset/problem/1878/E}{1400}
+\prob{Codeforces}{Rorororobot}{https://codeforces.com/problemset/problem/1709/D}{1700}
+\prob{Codeforces}{Integers Have Friends}{https://codeforces.com/problemset/problem/1548/B}{1800}
+\prob{AtCoder}{Rectangle GCD}{https://atcoder.jp/contests/abc254/tasks/abc254_f}{Medium}
+\prob{Codeforces}{Max GEQ Sum}{https://codeforces.com/problemset/problem/1691/D}{1800}
+\prob{Codeforces}{CGCDSSQ}{https://codeforces.com/problemset/problem/475/D}{2000}
+\prob{Codeforces}{R2D2 and Droid Army}{https://codeforces.com/problemset/problem/514/D}{2000}
+\prob{Codeforces}{Pair of Numbers}{https://codeforces.com/problemset/problem/359/D}{2000}
+\prob{Codeforces}{Friends and Subsequences}{https://codeforces.com/problemset/problem/689/D}{2100}
+\prob{Codeforces}{Animals and Puzzle}{https://codeforces.com/problemset/problem/713/D}{2700}
+\end{problems}
