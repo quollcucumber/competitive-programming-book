@@ -1,0 +1,234 @@
+\chapter{GCD and the Extended Euclidean Algorithm}\label{ch:gcd-euclid}
+\chapterinfo{2}{\chref{complexity}}{$O(\log \min(a,b))$ for a gcd, for Bezout coefficients, and for one equation $ax+by=c$}
+
+An integer $d$ \emph{divides} an integer $a$ if $a = d \cdot k$ for some integer $k$. We write this as $d \mid a$, and we also say that $a$ is a \emph{multiple} of $d$. Every integer divides $0$, because $0 = d \cdot 0$.
+
+The \emph{greatest common divisor} of two integers $a, b \ge 0$, written $\gcd(a,b)$, is the largest integer that divides both. For example, the common divisors of $30$ and $21$ are $1$ and $3$, so $\gcd(30,21)=3$. If one number is $0$ the other number decides, so $\gcd(a,0)=a$. Everything divides both $0$ and $0$, so there is no largest common divisor there, and we define $\gcd(0,0)=0$ by convention. Two numbers with gcd $1$ are called \emph{coprime}.
+
+Trying every candidate from $\min(a,b)$ downwards is correct, but with numbers near $10^{18}$ it could take $10^{18}$ steps. Euclid's algorithm needs fewer than $90$.
+
+\section{Euclid's algorithm}
+
+The way in is to ask what we can do to the pair $(a,b)$ that makes the numbers smaller and leaves the common divisors alone. Subtraction works. If $d$ divides both $a$ and $b$, say $a = dk$ and $b = dm$, then $a - b = d(k-m)$, so $d$ divides $a-b$ too. In the other direction, if $d$ divides $a-b$ and $b$, it divides their sum $a$.
+
+Subtracting $b$ from $a$ over and over, as long as the result is not negative, ends at the remainder of $a$ divided by $b$. A division does all those subtractions at once.
+
+\begin{lemma}\label{gcd-euclid:step}
+Let $a \ge 0$ and $b > 0$, and write $a = qb + r$, where $q$ is the quotient $\lfloor a/b \rfloor$ (the brackets mean ``round down'') and $r$ is the remainder, $0 \le r < b$. Then $(a,b)$ and $(b,r)$ have exactly the same common divisors, so $\gcd(a,b) = \gcd(b,r)$.
+\end{lemma}
+\begin{proof}
+If $d$ divides $a$ and $b$, then it divides $qb$ and so it divides $a - qb = r$. So $d$ is a common divisor of $b$ and $r$. Conversely, if $d$ divides $b$ and $r$, then it divides $qb + r = a$. The two sets of common divisors are equal, so their largest elements are equal as well.
+\end{proof}
+
+So we replace $(a,b)$ by $(b, a \bmod b)$, where $a \bmod b$ is that remainder $r$, until the second number is $0$. The first number is then the answer. The second number strictly decreases and never goes below $0$, so the process must stop.
+
+\begin{example}
+Take $a = 30$ and $b = 21$.
+\begin{center}\small
+\begin{tabular}{@{}ccl@{}}
+\toprule
+$a$ & $b$ & division\\\midrule
+30 & 21 & $30 = 1\cdot 21 + 9$\\
+21 & 9 & $21 = 2 \cdot 9 + 3$\\
+9 & 3 & $9 = 3\cdot 3 + 0$\\
+3 & 0 & stop, the gcd is 3\\\bottomrule
+\end{tabular}
+\end{center}
+There is a picture for this. Start with a $30 \times 21$ rectangle and keep cutting off the largest square that fits. The quotients count the squares of each size. The last square, with side 3, is the largest square that tiles the whole rectangle.
+\begin{center}
+\begin{tikzpicture}[scale=0.2,every node/.style={font=\small}]
+\filldraw[fill=soft,draw=ink] (0,0) rectangle (21,21);\node at (10.5,10.5){$21\times 21$};
+\filldraw[fill=mint,draw=ink] (21,12) rectangle (30,21);\node at (25.5,16.5){$9\times 9$};
+\filldraw[fill=mint,draw=ink] (21,3) rectangle (30,12);\node at (25.5,7.5){$9\times 9$};
+\foreach \x in {21,24,27}\filldraw[fill=warm,draw=ink] (\x,0) rectangle (\x+3,3);
+\draw[decorate,decoration={brace,amplitude=4pt}] (0,21.6)--node[above=4pt]{30}(30,21.6);
+\draw[decorate,decoration={brace,amplitude=4pt}] (-0.6,0)--node[left=4pt]{21}(-0.6,21);
+\draw[->,ink] (34,1.5) node[right]{three $3\times3$ squares}--(30.3,1.5);
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\cppfile{gcd-euclid/gcd.hpp}{Greatest common divisor and least common multiple}
+
+If $a < b$ at the start, the first round computes $a \bmod b = a$ and simply swaps the two numbers. No special case is needed. In C++17 you can call \code{std::gcd} and \code{std::lcm} from \code{<numeric>}, which do the same job.
+
+\subsection{The least common multiple}
+
+The \emph{least common multiple} $\operatorname{lcm}(a,b)$ of two positive integers is the smallest positive number that both divide. It equals $ab/\gcd(a,b)$. Here is why. Let $g = \gcd(a,b)$, $a = ga'$ and $b = gb'$. The numbers $a'$ and $b'$ are coprime, since a common divisor $d>1$ of them would make $gd$ a larger common divisor of $a$ and $b$. A multiple of $a$ has the form $ga'k$. It is a multiple of $gb'$ exactly when $b' \mid a'k$. Because $a'$ and $b'$ are coprime, this happens exactly when $b' \mid k$ (we prove this fact, Euclid's lemma, in the next section). The smallest such positive $k$ is $b'$, which gives $ga'b' = ab/g$.
+
+\section{How many steps can it take?}
+
+Small quotients are the bad case, because then the numbers shrink slowly. The worst conceivable run has every quotient equal to $1$, so each number is the sum of the next two. That is the rule that defines the Fibonacci numbers: $F_1 = F_2 = 1$ and $F_{k+2} = F_{k+1} + F_k$, giving $1,1,2,3,5,8,13,\dots$
+
+\begin{theorem}[Lam\'e]\label{gcd-euclid:lame}
+Let $a > b \ge 1$, and suppose Euclid's algorithm does $k$ divisions on $(a,b)$. Then $b \ge F_{k+1}$ and $a \ge F_{k+2}$.
+\end{theorem}
+\begin{proof}
+We use induction on $k$. For $k = 1$ we need $b \ge F_2 = 1$ and $a \ge F_3 = 2$, and both follow from $a > b \ge 1$.
+
+Now let $k \ge 2$. The first division gives $a = qb+r$. The algorithm is not finished, so $r \ge 1$, and $b > r$. The remaining $k-1$ divisions are a run on the pair $(b,r)$, so by the induction hypothesis $r \ge F_k$ and $b \ge F_{k+1}$. Since $a > b$, the quotient $q$ is at least $1$, and
+\[ a = qb + r \ge b + r \ge F_{k+1} + F_k = F_{k+2}. \qedhere \]
+\end{proof}
+
+Fibonacci numbers grow exponentially. Let $\varphi = (1+\sqrt5)/2 \approx 1.618$, the number with $\varphi^2 = \varphi + 1$. Then $F_n \ge \varphi^{n-2}$ for $n \ge 1$: it holds for $n = 1$ and $n = 2$, and if it holds for $n$ and $n+1$ then $F_{n+2} \ge \varphi^{n-1} + \varphi^{n-2} = \varphi^{n-2}(\varphi+1) = \varphi^{n}$. So $b \ge F_{k+1} \ge \varphi^{k-1}$, which means
+\[ k \le 1 + \log_\varphi b. \]
+For $b \le 10^{18}$ this is at most $87$ divisions, plus one more if we start with $a < b$ and need the swap. The bound is reached: $\gcd(F_{k+2},F_{k+1})$ takes exactly $k$ divisions.
+
+\subsection{The gcd of a whole list}
+
+To get the gcd of $a_1,\dots,a_n$, fold them one by one: $\gcd(\gcd(a_1,a_2),a_3)$ and so on. This looks like it costs $O(n \log A)$, where $A$ is the largest value. It is actually $O(n + \log A)$. When the current gcd $g$ meets a new number $x$, the first division computes $x \bmod g$. If that is $0$ we are done with $x$. Otherwise the run continues with the pair $(g, x \bmod g)$. By the inequality $k \le 1+\log_\varphi b$, applied to the part of the run after the new gcd is factored out of both numbers, this takes $O(1 + \log(g/g_{\text{new}}))$ divisions. Those logarithms telescope over the list to at most $\log_\varphi A$.
+
+A related fact is used all the time. Fix a right end $r$ and look at $\gcd(a_l,\dots,a_r)$ as $l$ goes from $r$ down to $1$. Each value divides the one before it, so whenever it changes it is at least halved. There are at most $1 + \log_2 A$ different values. A list of these values, with the range of $l$ for each, can be updated from $r$ to $r+1$ in $O(\log A)$ gcd calls.
+
+\section{Bezout coefficients}
+
+Suppose you own unlimited coins worth $a$ and $b$, and so does the shopkeeper, who can give change. Which prices can you pay? You pay $ax + by$ for some integers $x$ and $y$, where a negative number means you receive those coins. Every such total is a multiple of $g = \gcd(a,b)$, since $g$ divides both $ax$ and $by$. The surprise is that you can always reach $g$ itself.
+
+\begin{theorem}[Bezout]\label{gcd-euclid:bezout}
+For all integers $a,b \ge 0$ there are integers $x,y$ with $ax + by = \gcd(a,b)$.
+\end{theorem}
+\begin{proof}
+We follow Euclid's algorithm backwards. If $b = 0$, then $x = 1$, $y = 0$ works, because $a\cdot 1 + 0 \cdot 0 = a = \gcd(a,0)$.
+
+If $b > 0$, let $a = qb + r$ and assume we already have $x', y'$ for the smaller pair, so $bx' + ry' = g$, where $g = \gcd(b,r) = \gcd(a,b)$. Substitute $r = a - qb$:
+\[ g = bx' + (a - qb)y' = a \cdot y' + b\cdot(x' - qy'). \]
+So $x = y'$ and $y = x' - qy'$ work for $(a,b)$.
+\end{proof}
+
+The proof is an algorithm. It is called the \emph{extended} Euclidean algorithm, and it is a recursive gcd that also returns $x$ and $y$.
+
+\begin{example}
+Go back to $30$ and $21$. The divisions run downwards, then the coefficients are filled in from the bottom row up.
+\begin{center}\small
+\begin{tabular}{@{}cccccl@{}}
+\toprule
+$a$ & $b$ & $q$ & $x$ & $y$ & check\\\midrule
+30 & 21 & 1 & $-2$ & $1-1\cdot(-2)=3$ & $30\cdot(-2)+21\cdot 3 = 3$\\
+21 & 9 & 2 & $1$ & $0 - 2\cdot 1=-2$ & $21\cdot 1 + 9\cdot(-2) = 3$\\
+9 & 3 & 3 & $0$ & $1 - 3\cdot 0 = 1$ & $9\cdot 0 + 3 \cdot 1 = 3$\\
+3 & 0 & & $1$ & $0$ & $3\cdot 1 + 0\cdot 0 = 3$\\\bottomrule
+\end{tabular}
+\end{center}
+In each row, $x$ is the $y$ from the row below, and $y$ is the $x$ from the row below minus $q$ times the $y$ from the row below.
+\end{example}
+
+\cppfile{gcd-euclid/ext_gcd.hpp}{Extended Euclidean algorithm}
+
+\subsection{The coefficients stay small}
+
+The numbers $x$ and $y$ are built by repeated multiplication, so it is fair to worry about overflow. There is none.
+
+\begin{claim}
+If $a,b > 0$, the returned values satisfy $|x| \le b/g$ and $|y| \le a/g$, and $x$ and $y$ are never both positive or both negative.
+\end{claim}
+\begin{proof}
+Again we go up from the end of the recursion. If $r = a \bmod b = 0$, then $g = b$ and the call below returned $(1,0)$, so $x = 0$ and $y = 1$. The bounds say $0 \le 1$ and $1 \le a/b$, which are true.
+
+If $r > 0$, assume the claim for the pair $(b,r)$: $|x'| \le r/g$ and $|y'| \le b/g$, with opposite signs (or a zero). Then $|x| = |y'| \le b/g$. In $y = x' - qy'$ the two terms $x'$ and $-qy'$ have the same sign, so
+\[ |y| = |x'| + q|y'| \le \frac{r}{g} + \frac{qb}{g} = \frac{a}{g}. \]
+The sign of $y$ is that of $-y'$, and $x = y'$, so $x$ and $y$ have opposite signs or one of them is zero.
+\end{proof}
+
+\subsection{Euclid's lemma}
+
+Bezout's theorem gives a short proof of a fact that the rest of this part of the book depends on.
+
+\begin{lemma}[Euclid]\label{gcd-euclid:lemma}
+If $m \mid uv$ and $\gcd(m,u) = 1$, then $m \mid v$.
+\end{lemma}
+\begin{proof}
+There are $x,y$ with $mx + uy = 1$. Multiply by $v$ to get $mxv + uvy = v$. Both terms on the left are multiples of $m$, so $v$ is too.
+\end{proof}
+
+In particular, if a prime $p$ divides a product $uv$, it divides $u$ or $v$: if it does not divide $u$, then $\gcd(p,u) = 1$, because the only divisors of $p$ are $1$ and $p$. This is the reason why a number has only one factorisation into primes. Given two factorisations of the same number, any prime in the first must divide, and so equal, a prime in the second. Cancel it from both and repeat.
+
+\section{Solving $ax + by = c$ in integers}
+
+An equation where only integer solutions count is called \emph{Diophantine}. We are given integers $a$, $b$, $c$, with $a$ and $b$ not both $0$, and want \emph{all} integer pairs $(x,y)$ with $ax+by=c$. Let $g = \gcd(|a|,|b|)$.
+
+\textbf{Is there a solution?} The left side is always a multiple of $g$. So if $g \nmid c$ there is none. If $g \mid c$, take Bezout's $ax_1 + by_1 = g$ and multiply everything by $c/g$. That gives the solution $x_0 = x_1 \cdot c/g$, $y_0 = y_1\cdot c/g$.
+
+\textbf{What are the others?} Suppose $(x,y)$ is any solution. Subtract $ax_0 + by_0 = c$ from $ax + by = c$:
+\[ a(x - x_0) = -b(y-y_0). \]
+Divide both sides by $g$ and write $a' = a/g$, $b' = b/g$, which are coprime. Then $a'(x-x_0) = -b'(y-y_0)$. So $b'$ divides $a'(x-x_0)$, and by Euclid's lemma $b' \mid x - x_0$. Put $x - x_0 = kb'$. If $b' \neq 0$, substituting gives $y - y_0 = -ka'$. (If $b=0$, then $y$ is free, $a' = \pm 1$, and the same formula covers it.) Conversely, every such pair is a solution, since $a \cdot kb/g - b\cdot ka/g = 0$.
+
+\begin{idea}[All solutions]
+If $(x_0,y_0)$ is one solution, the solutions are exactly
+\[ x = x_0 + k\cdot\frac{b}{g}, \qquad y = y_0 - k\cdot\frac{a}{g}, \qquad k \text{ any integer}. \]
+\end{idea}
+
+Seen in the plane, $ax+by=c$ is a straight line, and we are asking for the points with integer coordinates on it. They are evenly spaced.
+
+\begin{example}
+Solve $6x + 10y = 44$. Here $g = 2$ divides $44$. The extended algorithm on $(6,10)$ returns $x_1 = 2$, $y_1 = -1$, since $12 - 10 = 2$. Multiplying by $44/2 = 22$ gives $x_0 = 44$, $y_0=-22$. The step is $(10/2, -6/2) = (5,-3)$.
+
+The number $44$ is awkwardly large. Moving $8$ steps back gives $x = 44 - 40 = 4$ and $y = -22 + 24 = 2$, and indeed $24+20=44$. In this family $x$ is always $4$ more than a multiple of $5$, so $x=4$ is the smallest value that is not negative.
+\begin{center}
+\begin{tikzpicture}[scale=0.55,every node/.style={font=\footnotesize}]
+\draw[black!12] (-3,-3) grid (11,6);
+\draw[->,black!60] (-3.3,0)--(11.5,0) node[right]{$x$};\draw[->,black!60] (0,-3.3)--(0,6.4) node[above]{$y$};
+\draw[ink,thick] (-2.6667,6)--(11,-2.2);
+\foreach \x/\y in {-1/5,4/2,9/-1}\filldraw[accent] (\x,\y) circle (4pt);
+\node[above right] at (-1,5){$(-1,5)$};\node[above right] at (4,2){$(4,2)$};\node[above right] at (9,-1){$(9,-1)$};
+\draw[leaf,thick,->] (4,2)--(4,-1) node[midway,left]{$-3$};\draw[leaf,thick,->] (4,-1)--(8.8,-1) node[midway,below]{$+5$};
+\end{tikzpicture}
+\end{center}
+Only $(4,2)$ has both coordinates at least $0$. With coins and no change given, there is one way to pay $44$ using coins of $6$ and $10$.
+\end{example}
+
+\cppfile{gcd-euclid/diophantine.hpp}{All integer solutions of $ax+by=c$}
+
+The code handles signs by running the algorithm on $|a|$ and $|b|$. If $a$ is negative then $a \cdot (-x) = |a| \cdot x$, so it flips the sign of $x$. It then reduces $x$ into the range $[0, |b|/g)$ and recovers $y$ from the equation, which keeps both numbers small. The products need up to 128 bits, hence \code{\_\_int128} (see \chref{modular-arithmetic}).
+
+\subsection{Solutions inside a box}
+
+Often $x$ and $y$ have limits, such as $0 \le x \le X$ for some bound $X$. Each limit on $x$ or $y$ becomes a limit on $k$. For instance $x_0 + k s \ge L$ with step $s > 0$ means $k \ge (L - x_0)/s$, rounded \emph{up} to an integer. When $s$ is negative, dividing by it turns the inequality around. After handling all four limits we have an interval for $k$, and its length is the number of solutions. If you want to minimise something linear, such as $x+y$, it moves in one direction as $k$ grows, so the best $k$ is at an end of the interval.
+
+\cppfile{gcd-euclid/count_in_box.hpp}{Counting solutions with bounded $x$ and $y$}
+
+For $6x+10y=44$ with $x_0 = 4$, $y_0=2$ and steps $(5,-3)$, asking for $0\le x \le 9$ and $-1 \le y \le 9$ gives $k \in [0,1]$ from $x$ (since $-4/5$ rounds up to $0$) and $k \in [-2,1]$ from $y$ (since $-7/3$ rounds up to $-2$). The intersection $[0,1]$ has two integers, matching the points $(4,2)$ and $(9,-1)$ in the picture.
+
+\subsection{Paying without change}
+
+What if only $x,y \ge 0$ is allowed? Let $a$ and $b$ be positive and coprime. Small prices may be impossible, but from some point on everything can be paid.
+
+\begin{claim}
+For coprime $a,b\ge1$, the largest integer $c$ that cannot be written as $ax+by$ with integers $x,y\ge 0$ is $ab - a - b$. (If $a$ or $b$ is $1$, this is $-1$, which says that every $c \ge 0$ can be written.)
+\end{claim}
+\begin{proof}
+The step in $x$ is $b/g = b$, so for each $c$ there is exactly one solution with $0 \le x \le b-1$. Increasing $x$ only lowers $y$. So $c$ can be written with $x,y\ge0$ exactly when this particular solution has $y \ge 0$. The numbers that fail are therefore those of the form $ax + by$ with $0 \le x \le b-1$ and $y \le -1$. The largest has $x = b-1$ and $y=-1$, giving $a(b-1) - b = ab - a - b$.
+\end{proof}
+
+With coins $3$ and $5$ the largest impossible price is $15 - 3 - 5 = 7$. After that, $8 = 3+5$, $9 = 3\cdot3$, $10 = 5\cdot2$, and adding coins of $3$ to these three reaches everything else.
+
+If $a$ and $b$ are not coprime, only multiples of $g$ are reachable at all. Divide everything by $g$ first. There is no such simple formula for three or more coins.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Overflow in the lcm.} Compute \code{a / g * b}, never \code{a * b / g}. Even then the lcm of a few numbers can leave the 64-bit range, so check before multiplying if you fold a long list.
+\item \textbf{Negative numbers.} In C++ the remainder takes the sign of the first operand, so \code{-7 \% 3} is \code{-1}. A hand-written gcd may then return a negative number. Take absolute values first.
+\item \textbf{Rounding in the wrong direction.} C++ division rounds towards zero, so \code{-7 / 5} is \code{-1}. Bounds on $k$ need real floor and ceiling functions.
+\item \textbf{Scaling before reducing.} The product $x_1 \cdot (c/g)$ can be about $10^{36}$. Use \code{\_\_int128}, or reduce both factors modulo $|b|/g$ before multiplying.
+\item \textbf{Zero coefficients.} If $b = 0$ then the step in $x$ is $0$, and dividing by it crashes. The listings treat this case separately.
+\end{itemize}
+\end{pitfall}
+
+\section{Where it goes from here}
+
+The equation $ax + my = 1$ says that $ax$ leaves remainder $1$ when divided by $m$, which is how we will divide modulo $m$ in \chref{modular-arithmetic}. Two remainder conditions on one unknown lead to the same kind of equation in \chref{crt}. The quotients that Euclid's algorithm produces carry information of their own, about fractions and lattice points, and \chref{floor-sum-stern-brocot} uses them.
+
+Euclid's algorithm works on anything that has division with a ``smaller'' remainder. Polynomials with coefficients in a field are one case, where smaller means lower degree. Another is the Gaussian integers, the complex numbers $u + vi$ with $u,v$ integers, where the size is $u^2 + v^2$ and the quotient is rounded to the nearest such number.
+
+\begin{problems}
+\prob{AtCoder}{GCD on Blackboard}{https://atcoder.jp/contests/abc125/tasks/abc125_c}{Easy}
+\prob{Kattis}{Jug Hard}{https://open.kattis.com/problems/jughard}{Easy}
+\prob{Codeforces}{Row GCD}{https://codeforces.com/problemset/problem/1458/A}{1600}
+\prob{Codeforces}{Modified GCD}{https://codeforces.com/problemset/problem/75/C}{1600}
+\prob{Codeforces}{Line}{https://codeforces.com/problemset/problem/7/C}{1800}
+\prob{AtCoder}{S = 1}{https://atcoder.jp/contests/abc340/tasks/abc340_f}{Medium}
+\prob{Kattis}{Candy Distribution}{https://open.kattis.com/problems/candydistribution}{Medium}
+\prob{Codeforces}{Border}{https://codeforces.com/problemset/problem/1010/C}{1800}
+\prob{Codeforces}{Fox And Jumping}{https://codeforces.com/problemset/problem/510/D}{1900}
+\prob{Codeforces}{The Football Season}{https://codeforces.com/problemset/problem/1244/C}{2000}
+\prob{Library Checker}{Gcd of Gaussian Integers}{https://judge.yosupo.jp/problem/gcd_of_gaussian_integers}{Hard}
+\end{problems}
