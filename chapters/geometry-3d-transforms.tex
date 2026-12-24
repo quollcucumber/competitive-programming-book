@@ -1,0 +1,304 @@
+\chapter{3D Geometry, Inversion and Manhattan Tricks}\label{ch:geometry-3d-transforms}
+\chapterinfo{4}{\chref{geometry-primitives}, \chref{convex-hull}, \chref{circles}, \chref{mst}}{$O(1)$ for lines and planes, $O(n^2)$ for a 3D hull, $O(n\log n)$ for a Manhattan spanning tree}
+
+This chapter collects tools for problems that leave the usual flat picture. The first half carries dot and cross products into space and uses them to build a convex hull in three dimensions. The second half is about \emph{transformations}: moving the points of a problem so that a hard question about circles becomes an easy one about lines, or a question about Manhattan distance becomes one about separate coordinates.
+
+\section{Vectors and planes in space}
+
+A point or vector now has three coordinates $(x,y,z)$. For vectors $a$ and $b$,
+\begin{align*}
+a\cdot b&=a_xb_x+a_yb_y+a_zb_z,\\
+a\times b&=(a_yb_z-a_zb_y,\;a_zb_x-a_xb_z,\;a_xb_y-a_yb_x).
+\end{align*}
+The dot product is a number, equal to $|a||b|\cos\theta$, where $\theta$ is the angle between the vectors. It is 0 exactly when they are perpendicular. In space, the cross product is a \emph{vector}. Multiplying out shows $a\cdot(a\times b)=0$ and $b\cdot(a\times b)=0$, so it is perpendicular to both. Its length is $|a||b|\sin\theta$, the area of the parallelogram with sides $a$ and $b$. If you look at the parallelogram from the tip of $a\times b$, the turn from $a$ to $b$ is anticlockwise.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.95]
+\coordinate (o) at (0,0);\coordinate (a) at (3,-.5);\coordinate (b) at (1.6,1.2);
+\fill[soft] (o)--(a)--($(a)+(b)$)--(b)--cycle;
+\draw[very thick,ink,-{Stealth}] (o)--(a) node[below]{$a$};\draw[very thick,ink,-{Stealth}] (o)--(b) node[above]{$b$};
+\draw[very thick,accent,-{Stealth}] (o)--(0,2.7) node[left]{$a\times b$};
+\begin{scope}[xshift=8cm]
+\fill[mint] (-1.2,-.7)--(3.4,-.7)--(4.8,.9)--(.2,.9)--cycle;
+\coordinate (a) at (.6,-.2);\coordinate (p) at (2.6,2.6);\coordinate (f) at (2.6,.2);
+\draw[very thick,accent,-{Stealth}] (a)--(.6,1.5) node[left]{$n$};
+\draw[dashed,thick] (p)--(f) node[midway,right]{distance};\draw[gray] (a)--(p);
+\foreach \x/\d in {a/below right,p/above,f/below right}\fill (\x) circle(2.2pt) node[\d]{$\x$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+A \emph{plane} is described by one of its points $a$ and a vector $n\ne0$ perpendicular to it, the \emph{normal}. A point $p$ is on the plane exactly when $n\cdot(p-a)=0$. If three points $a,b,c$ of the plane are known, take $n=(b-a)\times(c-a)$. It is zero only if the points are on one line.
+
+\paragraph{Point and plane.} The number $n\cdot(p-a)=|n|\cdot|p-a|\cos\theta$ is $|n|$ times the distance from $p$ to the plane, with a sign that tells the side. So the distance is $|n\cdot(p-a)|/|n|$. The closest point $f$ of the plane is reached by going back along $n$, namely $f=p-n\,\dfrac{n\cdot(p-a)}{n\cdot n}$.
+
+\paragraph{Line and plane.} The points of a line are $p+tu$, with a direction $u$ and a number $t$. Put this into the equation of the plane: $n\cdot(p-a)+t\,(n\cdot u)=0$. Solve for $t$. If $n\cdot u=0$, the line is parallel to the plane.
+
+\paragraph{Two lines.} Two lines in space usually neither meet nor are parallel. For lines $p+su$ and $q+tv$, the vector $n=u\times v$ is perpendicular to both. The plane through $p$ with normal $n$ contains the first line, and the second line runs parallel to it. So the distance is $|n\cdot(q-p)|/|n|$. For parallel lines $n=0$, and we use the height of a parallelogram instead: $|(q-p)\times u|/|u|$.
+
+\begin{example}
+Let $a=(1,0,0)$, $b=(0,2,0)$, $c=(0,0,2)$ and $p=(3,2,2)$. Then $b-a=(-1,2,0)$ and $c-a=(-1,0,2)$, so $n=(4,2,2)$. As $p-a=(2,2,2)$, we get $n\cdot(p-a)=8+4+4=16$. With $n\cdot n=24$ the distance is $16/\sqrt{24}\approx3.27$. The closest point is $f=(3,2,2)-\frac{16}{24}(4,2,2)=(\frac13,\frac23,\frac23)$. Check: $n\cdot(f-a)=-\frac83+\frac43+\frac43=0$.
+\end{example}
+
+\subsection{Volume and orientation}
+
+The number that replaces the 2D cross product as a test for sides is
+\[ V(a,b,c,d)=\big((b-a)\times(c-a)\big)\cdot(d-a). \]
+The cross product has length (area of the base parallelogram), and the dot product multiplies it by the height of $d$. So $|V|$ is the volume of a box with slanted sides, which is 6 times the volume of the tetrahedron $abcd$. The sign is positive if $d$ is on the side from which $a,b,c$ is anticlockwise, and $V=0$ if the four points are in one plane.
+
+For integer coordinates up to $10^9$, each coordinate of the normal is at most $8\cdot10^{18}$ and fits in 64 bits. The final dot product needs \code{\_\_int128}.
+
+\cppfile{geometry-3d-transforms/vec3.hpp}{Vectors in space and the volume test}
+
+\subsection{Rotation about an axis}
+
+To rotate a point $p$ around an axis through the origin with direction $k$, $|k|=1$, split $p$ into $p_\parallel=k\,(k\cdot p)$ along the axis and $p_\perp=p-p_\parallel$ perpendicular to it. The first part stays. The second turns in a plane, where the direction $90^\circ$ further is $k\times p_\perp=k\times p$. So a turn by the angle $t$ gives $p_\parallel+p_\perp\cos t+(k\times p)\sin t$. Collecting terms gives the formula in the code:
+\[ p\cos t+(k\times p)\sin t+k\,(k\cdot p)(1-\cos t). \]
+
+\cppfile{geometry-3d-transforms/planes.hpp}{Lines, planes and rotation}
+
+\paragraph{On a sphere.} The shortest way between two points $a,b$ on the surface of a sphere with centre 0 and radius $R$ is an arc of a circle around the centre. Its length is $R\theta$, where $\theta$ is the angle between $a$ and $b$. Compute it as $\theta=\mathrm{atan2}(|a\times b|,\,a\cdot b)$. The formula with $\arccos$ loses many digits for points that are close together.
+
+\section{The convex hull in space}
+
+The convex hull of $n$ points in space is the smallest convex solid that contains them. Its surface is made of flat polygons. We cut each polygon into triangles, called \emph{faces}, and store each as three indices $a,b,c$, anticlockwise when seen from outside. Then $V(a,b,c,p)\le0$ for each input point $p$.
+
+How many faces can there be? Let $v$ be the number of corners used, $e$ the number of edges and $f$ the number of faces. Every face has three edges and every edge belongs to two faces, so $3f=2e$. Euler's formula $v-e+f=2$ then gives $f=2v-4\le2n-4$. That is small. Trying all triples of points and testing each against all others would cost $O(n^4)$.
+
+\subsection{Adding one point}
+
+Suppose the hull of some points is known and a new point $p$ arrives. Imagine standing at $p$ and looking at the solid. A face is \emph{visible} if $p$ is strictly on its outer side, $V(a,b,c,p)>0$. If no face is visible, $p$ is inside or on the surface, and nothing changes. Otherwise the visible faces are no longer on the surface, and the faces that are not visible stay. The border between the two groups is a closed loop of edges called the \emph{horizon}. The new hull has one new triangle from every horizon edge to $p$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+\foreach \s in {0,8}{\begin{scope}[xshift=\s cm]
+\coordinate (A) at (0,0);\coordinate (B) at (2.2,-.8);\coordinate (C) at (3.8,.5);\coordinate (D) at (2.9,2.2);\coordinate (E) at (.7,2);\coordinate (F) at (2,.9);\coordinate (P\s) at (5.6,2.2);
+\end{scope}}
+\begin{scope}
+\fill[soft] (0,0)--(2.2,-.8)--(2,.9)--cycle (0,0)--(2,.9)--(.7,2)--cycle (.7,2)--(2,.9)--(2.9,2.2)--cycle;
+\fill[warm] (2.2,-.8)--(3.8,.5)--(2,.9)--cycle (3.8,.5)--(2.9,2.2)--(2,.9)--cycle;
+\draw[thick] (0,0)--(2.2,-.8)--(3.8,.5)--(2.9,2.2)--(.7,2)--cycle (2,.9)--(0,0) (2,.9)--(2.2,-.8) (2,.9)--(3.8,.5) (2,.9)--(2.9,2.2) (2,.9)--(.7,2);
+\draw[line width=1.8pt,accent] (2.2,-.8)--(2,.9)--(2.9,2.2);
+\fill (5.6,2.2) circle(2.5pt) node[above]{$p$};
+\draw[gray,dashed] (5.6,2.2)--(2.2,-.8) (5.6,2.2)--(2,.9) (5.6,2.2)--(2.9,2.2);
+\node[font=\small] at (2.6,-1.5){visible faces in orange, part of the horizon in red};
+\end{scope}
+\begin{scope}[xshift=8.5cm]
+\fill[soft] (0,0)--(2.2,-.8)--(2,.9)--cycle (0,0)--(2,.9)--(.7,2)--cycle (.7,2)--(2,.9)--(2.9,2.2)--cycle;
+\fill[mint] (2.2,-.8)--(5.6,2.2)--(2,.9)--cycle (2.9,2.2)--(5.6,2.2)--(2,.9)--cycle;
+\draw[thick] (2.9,2.2)--(.7,2)--(0,0)--(2.2,-.8)--(5.6,2.2)--cycle (2,.9)--(0,0) (2,.9)--(2.2,-.8) (2,.9)--(5.6,2.2) (2,.9)--(2.9,2.2) (2,.9)--(.7,2);
+\fill (5.6,2.2) circle(2.5pt) node[above]{$p$};
+\node[font=\small] at (2.6,-1.5){the horizon is joined to $p$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\emph{Why this is right.} If $p$ sees a face, the plane of this face has $p$ on one side and the old solid on the other, so the face is in the interior of the new hull or cut off by it. If $p$ does not see a face, all points including $p$ are still behind its plane, so it stays on the surface. The rest of the new surface consists of segments from $p$ that just touch the old solid. They touch it where visible meets not visible, along the horizon.
+
+\emph{Points in one plane.} The test is strict, so a face whose plane contains $p$ is kept. If $p$ is in this plane but outside the polygon, the sides of the polygon facing $p$ have visible faces behind them. They are on the horizon, and the new triangles extend the polygon within its own plane, which is what we want. Could a new triangle be degenerate, with $p$ on the line of its horizon edge? Then $p$ would be in the planes of both faces at that edge, neither would be visible, and the edge would not be on the horizon. So with exact arithmetic no special cases are left. With rounding errors these arguments fail, and the hull can fall apart.
+
+\paragraph{Finding the horizon.} Write each face as three directed sides $a\to b$, $b\to c$, $c\to a$. Two faces that share an edge use it in opposite directions, because both are anticlockwise from outside. So a side $u\to v$ of a visible face is on the horizon exactly when $v\to u$ is not a side of a visible face. The new face is $(u,v,p)$, which keeps the direction and so the orientation.
+
+\paragraph{Starting.} Find three points $a,b,c$ not on a line and a fourth point $d$ outside their plane. We start with a flat hull that has two faces, $(a,b,c)$ and $(a,c,b)$, the two sides of one sheet of paper. The point $d$ sees exactly one of them, the horizon is its three sides, and the ordinary step produces the tetrahedron.
+
+\begin{example}
+Start with $O=(0,0,0)$, $A=(2,0,0)$, $B=(0,2,0)$, $C=(0,0,2)$. The tetrahedron has 4 faces and volume $\frac86=\frac43$. Now add $p=(2,2,2)$.
+
+For the face $(A,B,C)$ the normal is $(-2,2,0)\times(-2,0,2)=(4,4,4)$ and $p-A=(0,2,2)$, so $V=16>0$: visible. The other three faces are in the planes $x=0$, $y=0$, $z=0$, and $p$ is on the same side of each as the solid, so they are not visible. The horizon is $A\to B\to C\to A$. The face $ABC$ is replaced by $ABp$, $BCp$, $CAp$.
+
+The new hull has $5$ corners and $4-1+3=6=2\cdot5-4$ faces. The tetrahedron $ABCp$ adds $\frac{16}6=\frac83$, so the volume is now $4$.
+\end{example}
+
+\cppfile{geometry-3d-transforms/hull3.hpp}{Incremental convex hull with area and volume}
+
+\paragraph{Cost.} Adding a point looks at all faces, at most $2n-4$, and does constant work for each. So the total is $O(n^2)$ time, plus $n^2$ bits for the table of directed sides. For $n=2500$ points on a sphere, where every point is a corner, the listing takes about 0.03 seconds.
+
+The $O(n^2)$ is spent on testing faces that are not visible. A faster version inserts the points in random order and keeps, for each face, a list of the later points that see it, and the reverse lists. When a face is created on the horizon edge $uv$, its list is chosen from the lists of the two old faces at $uv$. This brings the expected time to $O(n\log n)$. We do not prove or show it, since contest problems with a 3D hull almost always allow $O(n^2)$.
+
+\paragraph{Volume and area.} The volume is the sum of the tetrahedra from one fixed point of the hull to all faces. The surface area adds half the length of each face's normal. If a task asks for the number of flat sides and not of triangles, count the different planes: divide each normal by the greatest common divisor of its coordinates and store it with its offset in a set.
+
+\section{Inversion: turning circles into lines}
+
+Take a point $O$, the \emph{centre}, and a number $k>0$. \emph{Inversion} sends every point $P\ne O$ to the point $P'$ on the ray from $O$ through $P$ with
+\[ |OP|\cdot|OP'|=k . \]
+Near points go far away and far points come close. Points at distance $\sqrt k$ from $O$ stay. Doing it twice brings every point back.
+
+\begin{theorem}
+Let $O$ be the centre of an inversion.
+\begin{enumerate}
+\item A line through $O$ goes to itself.
+\item A circle through $O$ goes to a line not through $O$, and the reverse.
+\item A circle not through $O$ goes to a circle not through $O$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+The first part follows from the definition.
+
+For the second, let $OD$ be a diameter of the circle and $D'$ the image of $D$. Let $P$ be another point of the circle. From $|OP||OP'|=|OD||OD'|$ we get $|OP|/|OD|=|OD'|/|OP'|$. So the triangles $OPD$ and $OD'P'$, which share the angle at $O$, are similar, and the angle at $D'$ equals the angle at $P$. The angle at $P$ is $90^\circ$, since $OD$ is a diameter. Hence $P'$ is on the line through $D'$ perpendicular to $OD$. Reading this backwards gives the reverse.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.85]
+\coordinate (O) at (0,0);\coordinate (D) at (3,0);\coordinate (Dp) at (5,0);\coordinate (P) at (1.92,1.44);\coordinate (Q) at (5,3.75);
+\draw[thick,ink] (1.5,0) circle(1.5);\draw[thick,accent] (5,-1.5)--(5,4.2) node[right,font=\small]{image of the circle};
+\draw (O)--(Dp);\draw (O)--(Q);\draw[thick,leaf] (P)--(D);
+\draw[thin] ($(P)!.22cm!(O)$)--($(P)!.22cm!(O)+(.132,-.176)$)--($(P)!.22cm!(D)$);\draw[thin] (4.78,0)--(4.78,.22)--(5,.22);
+\foreach \x/\d/\n in {O/left/O,D/below right/D,Dp/below right/D',P/above/P,Q/right/P'}\fill (\x) circle(2.3pt) node[\d]{$\n$};
+\end{tikzpicture}
+\end{center}
+
+For the third, let the circle have centre $C$ and radius $r$, and let $w=|OC|^2-r^2$, which is not 0. A line through $O$ that meets the circle in $P$ and $Q$ satisfies $|OP|\cdot|OQ|=|w|$. To see this, let $h$ be the distance from $C$ to the line and $g$ the distance from $O$ to the middle of $PQ$. Half of $PQ$ is $\sqrt{r^2-h^2}$, so the product is $|g^2-(r^2-h^2)|=\big||OC|^2-r^2\big|$. If $O$ is outside, $P$ and $Q$ are on the same side of $O$. Then $|OP'|=k/|OP|=\frac kw|OQ|$, so $P'$ is the point $Q$ scaled from $O$ by the factor $\frac kw$. As $P$ goes around the circle, so does $Q$. The image is the whole circle scaled by $\frac kw$. If $O$ is inside, $P$ and $Q$ are on opposite sides and the same holds with the negative factor $\frac kw$.
+\end{proof}
+
+The proof also gives the formulas: the image of the circle has centre $O+\frac kw(C-O)$ and radius $\frac k{|w|}r$. This new centre is \emph{not} the inverse of the old centre.
+
+Since every point has exactly one image, two curves have as many common points after inversion as before, apart from $O$. Circles that touch at a point other than $O$ go to curves that touch. Two circles that touch \emph{at} $O$ share only $O$, so they go to lines with no common point: parallel lines. Distances change by a simple rule. The triangles $OPQ$ and $OQ'P'$ are similar for the same reason as above, and so
+\[ |P'Q'|=\frac{k\,|PQ|}{|OP|\,|OQ|}. \]
+
+\cppfile{geometry-3d-transforms/inversion.hpp}{Inversion of points, circles and lines}
+
+\subsection{When to use it}
+
+Look for a point that many circles pass through. Inverting there turns all these circles into lines, and there are many more tools for lines.
+
+As an example, take $n$ points and ask for the largest number that are on one common circle through the origin. Trying every pair to fix the circle and counting the others costs $O(n^3)$. After inversion at the origin the question is: what is the largest number of points on one line that misses the origin? For each point $i$, compute the directions to all later points $j$ and count equal directions. The first point of the best line, in input order, sees all the others in one direction. This is $O(n^2\log n)$ with a map.
+
+\begin{example}
+Take $(2,4)$, $(1,3)$, $(8,4)$, $(10,0)$, $(0,5)$ and $k=100$. The point $(2,4)$ has squared length 20, so it goes to $(2,4)\cdot\frac{100}{20}=(10,20)$. Similarly $(1,3)\to(10,30)$, $(8,4)\to(10,5)$, $(10,0)\to(10,0)$ and $(0,5)\to(0,20)$. The first four images are on the line $x=10$. So those four points are on a circle through the origin. Its diameter runs from $O$ to the inverse of $(10,0)$, the point of the line closest to $O$. This is $(10,0)$ again: centre $(5,0)$, radius 5. For example, $(2,4)$ is at distance $\sqrt{9+16}=5$.
+\end{example}
+
+We can even stay with integers. Write $A=|a|^2$ and $B=|b|^2$. The direction from $a/A$ to $b/B$ is the same as that of $bA-aB$, after multiplying by $AB>0$. Dividing by the greatest common divisor and fixing the sign makes equal directions equal pairs. If $a$, $b$ and the origin are on a line, there is no circle, and the pair is skipped.
+
+\cppfile{geometry-3d-transforms/most_on_circle.hpp}{Most points on a circle through the origin}
+
+\begin{pitfall}
+Points close to $O$ go very far away and lose precision. Choose $k$ near the typical squared distance, so that images have a similar size to the input, and invert back only at the end. Always ask first what happens to $O$ itself and to lines through $O$.
+\end{pitfall}
+
+\section{Manhattan distance is a rotated square}
+
+The \emph{Manhattan distance} of two points is $|\Delta x|+|\Delta y|$, where $\Delta x$ and $\Delta y$ are the differences of their coordinates. The \emph{Chebyshev distance} is $\max(|\Delta x|,|\Delta y|)$. The second is easier to handle, because it treats the coordinates separately. The bridge is an identity for two numbers:
+\[ |p|+|q|=\max(|p+q|,\,|p-q|). \]
+If $p$ and $q$ have the same sign, $|p+q|$ is the sum of the sizes and $|p-q|$ is not larger. With opposite signs the roles are swapped.
+
+\begin{idea}
+Replace $(x,y)$ by $(u,v)=(x+y,\,x-y)$. The Manhattan distance of two points becomes the Chebyshev distance of their images.
+\end{idea}
+
+All places within Manhattan distance $r$ of a centre form a square standing on its corner. After the change it is an ordinary square with side $2r$, parallel to the axes.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62]
+\draw[-{Stealth}] (-2.8,0)--(3,0) node[right]{$x$};\draw[-{Stealth}] (0,-2.8)--(0,2.9) node[above]{$y$};
+\fill[soft,opacity=.7] (2,0)--(0,2)--(-2,0)--(0,-2)--cycle;\draw[thick,ink] (2,0)--(0,2)--(-2,0)--(0,-2)--cycle;
+\fill[accent] (2,0) circle(3pt) node[above right,black]{$A$} (0,2) circle(3pt) node[above right,black]{$B$} (-2,0) circle(3pt) node[above left,black]{$C$} (0,-2) circle(3pt) node[below right,black]{$D$};
+\draw[-{Stealth},very thick] (4.4,0)--(6.4,0);
+\begin{scope}[xshift=10.8cm]
+\fill[soft,opacity=.7] (-2,-2) rectangle (2,2);\draw[-{Stealth}] (-2.8,0)--(3,0) node[right]{$u=x+y$};\draw[-{Stealth}] (0,-2.8)--(0,2.9) node[above]{$v=x-y$};
+\draw[thick,ink] (-2,-2) rectangle (2,2);
+\fill[accent] (2,2) circle(3pt) node[above right,black]{$A$} (2,-2) circle(3pt) node[below right,black]{$B$} (-2,-2) circle(3pt) node[below left,black]{$C$} (-2,2) circle(3pt) node[above left,black]{$D$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+So ``how many points are within Manhattan distance $r$'' becomes a rectangle count, which a sweep with a Fenwick tree (\chref{fenwick-tree}) or a k-d tree (\chref{kd-tree}) can answer. To go back, use $x=(u+v)/2$ and $y=(u-v)/2$. For integer $x$ and $y$, $u$ and $v$ are both even or both odd. A solution in $(u,v)$ with different parity is not a grid point, and forgetting this is a common mistake.
+
+\subsection{The farthest pair}
+
+Which two of $n$ points have the largest Manhattan distance? Comparing all pairs is $O(n^2)$. In the new coordinates we want the largest $\max(|\Delta u|,|\Delta v|)$ over all pairs. The order of the two maximums does not matter, so it is the larger of ``the largest $|\Delta u|$'' and ``the largest $|\Delta v|$'', that is, the larger of $\max u-\min u$ and $\max v-\min v$.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{\qquad}r@{}}
+\toprule
+ & $A(1,2)$ & $B(4,6)$ & $C(7,1)$ & $D(3,-2)$ & range\\\midrule
+$u=x+y$ & 3 & 10 & 8 & 1 & 9\\
+$v=x-y$ & $-1$ & $-2$ & 6 & 5 & 8\\\bottomrule
+\end{tabular}
+\end{center}
+
+The answer is 9, from $B$ and $D$: indeed $|4-3|+|6+2|=9$.
+
+In $K$ dimensions a sum of absolute values is the maximum over all choices of signs, for example $|p|+|q|+|r|=\max(\pm p\pm q\pm r)$. For each of the $2^K$ choices, compute the signed sum of every point and take the range.
+
+\cppfile{geometry-3d-transforms/farthest.hpp}{Farthest pair in Manhattan distance}
+
+\section{Spanning tree in Manhattan distance}
+
+We want to connect $n$ points as cheaply as possible, where joining two points costs their Manhattan distance. As in \chref{delaunay-voronoi}, all $n(n-1)/2$ pairs are too many for Kruskal's algorithm, and we look for a short list of pairs that is enough.
+
+Divide the plane around a point $p$ into eight sectors of $45^\circ$. Consider the sector of points $q$ whose differences to $p$ satisfy $0\le\Delta y\le\Delta x$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.82]
+\fill[soft] (0,0)--(4.6,0)--(4.6,3.3)--(3.3,3.3)--cycle;
+\foreach \a in {0,45,...,315}\draw[gray] (0,0)--(\a:2.2);
+\draw[thick,ink] (0,0)--(4.8,0) (0,0)--(3.4,3.4);
+\coordinate (p) at (0,0);\coordinate (q) at (1.8,.9);\coordinate (r) at (4,1.8);
+\draw[very thick,leaf] (p)--(q);\draw[thick,leaf] (q)--(r);\draw[thick,accent,dashed] (p) to[bend right=12] (r);
+\draw[gray,dashed] (2.7,0)--(1.35,1.35);
+\fill (p) circle(2.6pt) node[above left]{$p$};\fill (q) circle(2.6pt) node[above]{$q$};\fill (r) circle(2.6pt) node[right]{$r$};
+\node[font=\small,right] at (5,2.7){$q$ is the nearest point to $p$ in the sector.};
+\node[font=\small,right] at (5,2.0){Any other $r$ there is at least as close to $q$ as to $p$.};
+\node[font=\small,right] at (5,1.3){So $pr$ can be replaced by $pq$ and $qr$.};
+\end{tikzpicture}
+\end{center}
+
+\begin{theorem}
+Join every point to the nearest other point in each of its eight sectors, choosing the one with smaller $\Delta x$ if two are equally near (in the coordinates of the sector). These edges contain a minimum spanning tree.
+\end{theorem}
+\begin{proof}
+Suppose first that all points are different. We show for every pair $p,r$ that $p$ and $r$ are connected by a chain of chosen edges, none longer than $d(p,r)$, where $d$ is the Manhattan distance. This is enough: Kruskal's algorithm on all pairs joins two groups through $pr$ only if no chain of edges at most that long joins them already. So the chosen edges connect the same groups at every length, and give a tree of the same cost.
+
+Take the pairs in order of $d(p,r)$, and those with equal distance in order of \emph{decreasing} $m(p,r)=\min(|\Delta x|,|\Delta y|)$. Assume the claim holds for all earlier pairs. Put $p$ at the origin and turn or mirror the picture so that $r=(c,d)$ with $0\le d\le c$. Let $q=(a,b)$ be the chosen point in this sector. If $q=r$ we are done. Otherwise $a+b\le c+d$, so the edge $pq$ is short enough, and it remains to show that the pair $q,r$ is earlier than $p,r$.
+\begin{itemize}
+\item $a\le c$ and $b\le d$: the distance $d(q,r)=(c+d)-(a+b)$ is smaller than $c+d$.
+\item $a\le c$ and $b>d$: $d(q,r)=(c-a)+(b-d)=(c+d)-(a-b)-2d\le c+d$, because $b\le a$. Equality needs $a=b$ and $d=0$. Then the differences of $q$ and $r$ are $c-a$ and $a$. Both are positive, since $2a\le c$. So $m(q,r)>0=m(p,r)$, and the pair is earlier.
+\item $a>c$: a tie $a+b=c+d$ would have been decided for $r$, so $a+b<c+d$ and $b<d$. Then $d(q,r)=(a-c)+(d-b)=(c+d)+(a-b)-2c$. As $a-b\le a+b<c+d\le2c$, this is smaller than $c+d$.
+\end{itemize}
+If some points are equal, the program below joins them in a chain with edges of length 0, and the last one of the chain takes part for all of them.
+\end{proof}
+
+\subsection{Finding the partners with a sweep}
+
+An edge found from one end need not be found from the other. If $r$ is in some sector of $p$, then $p$ is in the opposite sector of $r$. The proof starts from either end, so four sectors that cover a half-plane are enough. We handle one sector and then change the coordinates, by swapping $x$ and $y$ or by changing the sign of $x$, to bring the next one into place.
+
+For the sector $0\le\Delta y\le\Delta x$, process the points in increasing order of $x+y$, and by $x$ for ties. For points in the sector of $p$, this is the order of distance from $p$. So the \emph{first} later point that falls in the sector of $p$ is its partner. We keep a set of \emph{open} points that still wait for a partner. A new point $i$ must find all open points $j$ with
+\[ y_j\le y_i \quad\text{and}\quad x_j-y_j\le x_i-y_i , \]
+which is the sector condition written with separate sides.
+
+\begin{claim}
+Among the open points, a smaller $y$ comes with a larger $x-y$.
+\end{claim}
+\begin{proof}
+Let $j$ and $l$ be open with $y_j\ge y_l$ and suppose $x_j-y_j\ge x_l-y_l$. Then $j$ is in the sector of $l$. Adding twice the first inequality to the second gives $x_j+y_j\ge x_l+y_l$, so $j$ came after $l$, or they are equal points. When the later one arrived, the other had found its partner and was no longer open.
+\end{proof}
+
+So go through the open points with $y_j\le y_i$ from the highest downwards. The value $x_j-y_j$ grows on the way. Stop at the first point that violates the second condition, since all further ones violate it too. Every point passed before the stop gets $i$ as its partner and is removed. For the order the program uses a map with the key $-y$.
+
+\begin{example}
+Take $A(0,0)$, $B(1,3)$, $C(4,1)$, $D(5,4)$, with $x+y$ equal to $0,4,5,9$.
+\begin{enumerate}
+\item $A$ opens.
+\item $B$: below it is $A$, with $x-y=0$. For $B$, $x-y=-2$. Since $0>-2$, stop. Open: $B$, $A$.
+\item $C$, with $x-y=3$: the points with $y\le1$ are only $A$, and $0\le3$. So $A$ gets the partner $C$, at distance 5. Open: $B$, $C$.
+\item $D$, with $x-y=1$: from the top, $B$ has $-2\le1$ and gets the partner $D$, at distance 5. Next is $C$ with $3>1$: stop.
+\end{enumerate}
+The other three sectors add $AB$ with length 4 and $CD$ with length 4, among others. The tree is $AB$, $CD$ and one edge of length 5, with total 13.
+\end{example}
+
+\cppfile{geometry-3d-transforms/manhattan_mst.hpp}{Minimum spanning tree in Manhattan distance}
+
+In each of the four turns, every point is inserted once and removed at most once. The list has at most $4n$ edges, and everything costs $O(n\log n)$. For $n=200\,000$ the listing takes about 0.3 seconds. For Chebyshev distance, first apply the change of coordinates backwards. To avoid halves, use $(x+y,x-y)$ again: all distances are then doubled, because the Manhattan distance of the images is $|\Delta x+\Delta y|+|\Delta x-\Delta y|=2\max(|\Delta x|,|\Delta y|)$.
+
+\needspace{8cm}
+\begin{problems}
+\prob{Codeforces}{New York Hotel}{https://codeforces.com/problemset/problem/491/B}{2100}
+\prob{SPOJ}{Convex Hull 3D}{https://www.spoj.com/problems/CH3D/}{Medium}
+\prob{Codeforces}{Multidimensional Queries}{https://codeforces.com/problemset/problem/1093/G}{2300}
+\prob{Kattis}{The Worm in the Apple}{https://open.kattis.com/problems/worminapple}{Hard}
+\prob{Library Checker}{Manhattan MST}{https://judge.yosupo.jp/problem/manhattanmst}{Hard}
+\prob{oj.uz}{Pairs}{https://oj.uz/problem/view/IOI07_pairs}{Hard}
+\prob{Kattis}{Stars in a Can}{https://open.kattis.com/problems/starsinacan}{Hard}
+\prob{Codeforces}{Martian Food}{https://codeforces.com/problemset/problem/77/E}{2800}
+\prob{Codeforces}{Drawing Circles is Fun}{https://codeforces.com/problemset/problem/372/E}{3000}
+\prob{Codeforces}{Hongcow Draws a Circle}{https://codeforces.com/problemset/problem/744/D}{3200}
+\end{problems}
