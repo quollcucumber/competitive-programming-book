@@ -1,0 +1,225 @@
+\chapter{Divisor Functions and Euler's Totient}\label{ch:euler-totient}
+\chapterinfo{3}{\chref{modular-arithmetic}, \chref{sieves}}{$O(\sqrt n)$ for one number, $O(n)$ for all numbers up to $n$}
+
+Three functions of a positive integer $n$ turn up again and again: how many divisors $n$ has, what they add up to, and how many of the numbers $1,\dots,n$ are coprime to $n$. Counting directly takes about $n$ steps for each. All three can be read off from the prime factorisation, and for the same reason. This chapter works out that reason, then uses the third function to handle powers modulo numbers that are not prime.
+
+Throughout, $n = p_1^{e_1}\cdots p_k^{e_k}$ is the factorisation of $n$, with different primes $p_1,\dots,p_k$ and exponents $e_i\ge1$. The symbol $\prod$ means a product in the same way that $\sum$ means a sum, and an empty product is $1$.
+
+\section{Counting and adding divisors}
+
+Write $\tau(n)$ (``tau'') for the number of positive divisors of $n$, and $\sigma(n)$ (``sigma'') for their sum. For $n = 6$ the divisors are $1,2,3,6$, so $\tau(6) = 4$ and $\sigma(6) = 12$.
+
+As \chref{sieves} explained, a divisor of $n$ is built by choosing for each prime $p_i$ an exponent $f_i$ from $0,1,\dots,e_i$, and different choices give different divisors. There are $e_i+1$ options for each prime, and the choices are independent, so
+\[ \tau(n) = (e_1+1)(e_2+1)\cdots(e_k+1). \]
+
+\begin{example}
+Take $n = 72 = 2^3\cdot 3^2$. The divisors form a grid. The column fixes the power of $2$ and the row fixes the power of $3$.
+\begin{center}
+\begin{tikzpicture}[x=1.5cm,y=0.8cm,every node/.style={font=\small}]
+\foreach \a/\p in {0/1,1/2,2/4,3/8}{\node[text=ink] at (\a,1){$2^{\a}=\p$};
+ \foreach \b/\q in {0/1,1/3,2/9}{\pgfmathtruncatemacro{\v}{\p*\q}\node[draw=ink!50,fill=soft!60,minimum width=1.3cm,minimum height=0.62cm] at (\a,-\b){\v};}}
+\foreach \b/\q/\s in {0/1/15,1/3/45,2/9/135}{\node[text=ink] at (-1.2,-\b){$3^{\b}=\q$};\node[text=accent,anchor=west] at (3.7,-\b){row sum $\s = 15\cdot\q$};}
+\end{tikzpicture}
+\end{center}
+There are $4\cdot3 = 12$ divisors. The first row adds up to $1+2+4+8 = 15$. The other rows are that row times $3$ and times $9$. So the total is $15\cdot(1+3+9) = 15\cdot13 = 195$.
+\end{example}
+
+The same grouping works with any number of primes. If you expand the product
+\[ \sigma(n) = \prod_{i=1}^{k}\bigl(1 + p_i + p_i^2 + \dots + p_i^{e_i}\bigr), \]
+you pick one term from each bracket, and every divisor appears exactly once. Each bracket is a geometric sum. It equals $(p_i^{e_i+1}-1)/(p_i-1)$, because multiplying the bracket by $p_i - 1$ makes everything cancel except the first and last terms. If you need $\sigma(n)$ modulo a prime $q$, either add the terms up one by one or divide with an inverse. The inverse does not exist when $p_i \equiv 1 \pmod q$; the bracket is then congruent to $e_i+1$.
+
+\section{Euler's totient}
+
+Let $\varphi(n)$ (``phi'', called Euler's \emph{totient}) be the number of integers $x$ with $1 \le x \le n$ and $\gcd(x,n) = 1$. For $n = 12$ these are $1,5,7,11$, so $\varphi(12)=4$. Also $\varphi(1) = 1$, since $\gcd(1,1)=1$. Because $\gcd(0,n) = n = \gcd(n,n)$, we may count over $0,1,\dots,n-1$ instead and get the same number. That will be convenient, since these are the remainders modulo $n$.
+
+\textbf{Prime powers.} Let $n = p^e$ with $p$ prime and $e \ge 1$. A number shares a factor with $p^e$ exactly when it is a multiple of $p$. Among $1,\dots,p^e$ there are $p^{e-1}$ multiples of $p$. So
+\[ \varphi(p^e) = p^e - p^{e-1} = p^{e-1}(p-1). \]
+
+\textbf{Coprime parts.} For the general case we want to split $n$ into its prime powers.
+
+\begin{theorem}\label{euler-totient:mult}
+If $\gcd(a,b)=1$, then $\varphi(ab) = \varphi(a)\,\varphi(b)$.
+\end{theorem}
+
+Before the proof, look at $a = 6$, $b=5$. Write the numbers $0,\dots,29$ in $5$ rows of $6$. The shaded ones are coprime to $30$.
+\begin{center}
+\begin{tikzpicture}[x=1.05cm,y=0.68cm,every node/.style={font=\small}]
+\foreach \n in {0,...,29}{\pgfmathtruncatemacro{\c}{mod(\n,6)}\pgfmathtruncatemacro{\r}{\n/6}
+ \pgfmathtruncatemacro{\s}{(mod(\n,2)!=0&&mod(\n,3)!=0)?(mod(\n,5)!=0?2:1):0}
+ \ifnum\s=2 \node[draw=ink,fill=mint,minimum width=0.95cm,minimum height=0.58cm,font=\small\bfseries] at (\c,-\r){\n};\fi
+ \ifnum\s=1 \node[draw=ink!40,fill=warm!60,minimum width=0.95cm,minimum height=0.58cm] at (\c,-\r){\n};\fi
+ \ifnum\s=0 \node[draw=ink!15,text=black!35,minimum width=0.95cm,minimum height=0.58cm] at (\c,-\r){\n};\fi}
+\foreach \c in {0,...,5}\node[text=accent,font=\scriptsize] at (\c,0.7){col \c};
+\node[anchor=west,text width=5cm] at (6,-2){Columns 1 and 5 are the ones coprime to 6. In each of them the remainders modulo 5 are all different, so exactly one entry (orange) is a multiple of 5.};
+\end{tikzpicture}
+\end{center}
+There are $\varphi(6) = 2$ good columns with $\varphi(5) = 4$ good entries each, so $\varphi(30) = 8$.
+
+\begin{proof}
+Write $0,1,\dots,ab-1$ in a table with $a$ columns and $b$ rows, so that column $c$ contains $c, c+a, c+2a,\dots,c+(b-1)a$. A number is coprime to $ab$ exactly when it is coprime to both $a$ and $b$, because a prime that divides $ab$ divides $a$ or $b$.
+
+All entries $c + ja$ in column $c$ have the same gcd with $a$, namely $\gcd(c,a)$. So either the whole column is coprime to $a$ or none of it is. There are $\varphi(a)$ columns of the first kind.
+
+Now take one column. If two entries $c+ja$ and $c+j'a$ had the same remainder modulo $b$, then $b \mid (j-j')a$. As $\gcd(a,b)=1$, Euclid's lemma gives $b \mid j-j'$, and since $0\le j,j'<b$ this means $j=j'$. So the $b$ entries have $b$ different remainders modulo $b$, which must be all of $0,\dots,b-1$, once each. Whether an entry is coprime to $b$ depends only on its remainder, so exactly $\varphi(b)$ entries of the column are coprime to $b$. In total that makes $\varphi(a)\varphi(b)$ numbers.
+\end{proof}
+
+A prime power $p_i^{e_i}$ is coprime to the product of the others, so we can split them off one at a time:
+\[ \varphi(n) = \prod_{i=1}^k p_i^{e_i-1}(p_i-1) = n\prod_{i=1}^k\Bigl(1-\frac1{p_i}\Bigr). \]
+For $n = 360 = 2^3\cdot3^2\cdot5$ this gives $4\cdot1\cdot3\cdot2\cdot1\cdot4 = 96$. In code, start with $n$ and for each prime do \code{result = result / p * (p - 1)}. The division is exact at every step, because the factor $p$ of $n$ is still there.
+
+\cppfile{euler-totient/single_value.hpp}{$\tau$, $\sigma$ and $\varphi$ of one number}
+
+\section{All values up to a limit}
+
+A function $f$ on the positive integers is \emph{multiplicative} if $f(1) = 1$ and $f(ab) = f(a)f(b)$ whenever $\gcd(a,b)=1$. All three of our functions are: $\varphi$ by the theorem, and $\tau$ and $\sigma$ because their formulas have one factor per prime, and coprime $a$ and $b$ share no primes. A multiplicative function is determined by its values at prime powers.
+
+The linear sieve from \chref{sieves} reaches every composite once as $x = p\cdot i$, where $p$ is the smallest prime factor of $x$. We compute $f(x)$ at that moment, when $f(i)$ is already known. There are two cases.
+
+\begin{itemize}
+\item \textbf{$p \nmid i$.} Then $p$ and $i$ are coprime, so $f(x) = f(p)f(i)$.
+\item \textbf{$p \mid i$.} Then $x$ contains $p$ at least twice. Split $x = q\cdot r$, where $q$ is the largest power of $p$ dividing $x$. If $r>1$, both parts are smaller than $x$ and $f(x) = f(q)f(r)$. If $r = 1$, then $x$ is a power of $p$, and we need a rule for going from $p^{e-1}$ to $p^{e}$.
+\end{itemize}
+
+To find $q$ quickly, store for each $x$ the value $\operatorname{low}(x)$, the largest power of its smallest prime factor that divides it. It is $p$ in the first case and $\operatorname{low}(i)\cdot p$ in the second. The rules for prime powers are short: $\varphi(p^{e}) = p\,\varphi(p^{e-1})$ for $e\ge2$, $\tau(p^e) = \tau(p^{e-1})+1$, and $\sigma(p^e) = p\,\sigma(p^{e-1}) + 1$. For the last one, multiplying $1+p+\dots+p^{e-1}$ by $p$ gives everything except the $1$.
+
+For $x = 12$: the sieve arrives with $p = 2$ and $i = 6$, and $2 \mid 6$. Since $\operatorname{low}(6) = 2$, we get $\operatorname{low}(12) = 4$ and split $12 = 4\cdot3$. So $\sigma(12) = \sigma(4)\sigma(3) = 7\cdot4 = 28$, which is $1+2+3+4+6+12$.
+
+\cppfile{euler-totient/multiplicative_sieve.hpp}{$\tau$, $\sigma$ and $\varphi$ up to $n$ in linear time}
+
+The same code computes any multiplicative function if you change the value at primes and the rule for prime powers. For $\varphi$ alone there is a shortcut: if $p\mid i$, then $\varphi(pi) = p\,\varphi(i)$, because multiplying by a prime that is already present multiplies $n$ by $p$ and leaves the brackets $(1-1/p_i)$ alone. You then do not need \code{low}.
+
+\section{Sums over divisors}
+
+We write $\sum_{d\mid n}$ for a sum over all positive divisors $d$ of $n$. There is a tidy identity for the totient.
+
+\begin{theorem}[Gauss]\label{euler-totient:gauss}
+For every $n\ge1$, $\displaystyle\sum_{d \mid n}\varphi(d) = n$.
+\end{theorem}
+\begin{proof}
+Look at the $n$ fractions $\frac1n,\frac2n,\dots,\frac nn$ and reduce each to lowest terms. Every denominator that appears is a divisor of $n$. How many have denominator $d$? A reduced fraction $\frac cd$ with $1 \le c \le d$ and $\gcd(c,d) = 1$ equals $\frac{c\cdot(n/d)}{n}$, so it is on the list, and there are $\varphi(d)$ such $c$. Each of the $n$ fractions is counted for exactly one $d$.
+\end{proof}
+
+\begin{example}[The twelve fractions for $n=12$]
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}
+\toprule
+$d$ & fractions with denominator $d$ & $\varphi(d)$\\\midrule
+1 & $\frac11$ & 1\\[1pt]
+2 & $\frac12$ & 1\\[1pt]
+3 & $\frac13,\ \frac23$ & 2\\[1pt]
+4 & $\frac14,\ \frac34$ & 2\\[1pt]
+6 & $\frac16,\ \frac56$ & 2\\[1pt]
+12 & $\frac1{12},\ \frac5{12},\ \frac7{12},\ \frac{11}{12}$ & 4\\\midrule
+ & & total 12\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\subsection{Using it to take gcds out of a sum}
+
+Consider $S(n) = \gcd(1,n) + \gcd(2,n)+\dots+\gcd(n,n)$. Group the terms by the value $d$ of the gcd. We have $\gcd(i,n) = d$ exactly when $i = dj$ with $1\le j\le n/d$ and $\gcd(j,n/d) = 1$. So there are $\varphi(n/d)$ such $i$, and
+\[ S(n) = \sum_{d\mid n} d\cdot\varphi\Bigl(\frac nd\Bigr). \]
+For $n = 6$: $1\cdot\varphi(6)+2\cdot\varphi(3)+3\cdot\varphi(2)+6\cdot\varphi(1) = 2+4+3+6 = 15$, and directly $1+2+3+2+1+6 = 15$. This grouping step is the main tool in \chref{mobius-inversion}.
+
+\subsection{Computing divisor sums for every $n$}
+
+Given any values $f(1),\dots,f(n)$, let $F(x) = \sum_{d\mid x} f(d)$. To get all $F(x)$, let each $d$ add $f(d)$ to its multiples. That is a harmonic sum, so it takes $O(n \log n)$. The step can also be undone. Go through $d$ in increasing order. When we reach $d$, the contributions of all smaller divisors have been subtracted, so what is left in $F(d)$ is $f(d)$. Then subtract it from the larger multiples of $d$. Applied to $F(x) = x$, Gauss's identity says that this recovers $\varphi$.
+
+\cppfile{euler-totient/sum_over_divisors.hpp}{Divisor sums for all $n$, and back}
+
+\section{Euler's theorem}
+
+Fermat's little theorem says $a^{p-1}\equiv1$ modulo a prime $p$ that does not divide $a$. The number $p-1$ is $\varphi(p)$, and the proof carries over to every modulus $m \ge 1$.
+
+\begin{theorem}[Euler]\label{euler-totient:euler}
+If $\gcd(a,m)=1$, then $a^{\varphi(m)}\equiv1\pmod m$.
+\end{theorem}
+\begin{proof}
+Let $r_1,\dots,r_{\varphi(m)}$ be the remainders modulo $m$ that are coprime to $m$. Multiply each by $a$. The result $ar_i$ is again coprime to $m$, since no prime factor of $m$ divides $a$ or $r_i$. If $ar_i\equiv ar_j$, multiply by $a^{-1}$, which exists because $\gcd(a,m)=1$, to get $r_i \equiv r_j$. So $ar_1,\dots,ar_{\varphi(m)}$ are the same remainders in another order. Their products are congruent:
+\[ a^{\varphi(m)}\,r_1r_2\cdots r_{\varphi(m)} \equiv r_1r_2\cdots r_{\varphi(m)}\pmod m. \]
+The product of the $r_i$ is coprime to $m$, so it has an inverse, and we may cancel it.
+\end{proof}
+
+For example $\varphi(10) = 4$ and $7^4 = 2401 \equiv 1 \pmod{10}$. Exponents of $7$ therefore only matter modulo $4$, and $7^{222} \equiv 7^{2} = 49\equiv 9\pmod{10}$, because $222 = 55\cdot4+2$.
+
+Two remarks. First, $a^{\varphi(m)-1}$ is an inverse of $a$ modulo $m$, but the extended Euclidean algorithm gives the inverse without factorising $m$. Second, $\varphi(m)$ need not be the \emph{smallest} positive exponent $t$ with $a^{t}\equiv1$. That smallest exponent is called the \emph{order} of $a$ modulo $m$. It divides $\varphi(m)$: write $\varphi(m) = qt+s$ with $0\le s<t$. Then $a^s \equiv a^{\varphi(m)}(a^{t})^{-q}\equiv1$, and since $t$ was the smallest positive one, $s=0$. To find the order, start with $\varphi(m)$ and remove prime factors one at a time as long as the power stays $1$. \chref{discrete-log-roots} continues from there.
+
+\section{When the base is not coprime}
+
+If $\gcd(a,m)>1$, no positive power of $a$ is ever $1$ modulo $m$. Look at the powers of $2$ modulo $12$, starting with $2^0$:
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small},v/.style={circle,draw=ink,fill=white,minimum size=0.75cm},>={Stealth}]
+\node[v] (a) at (0,0){1};\node[v] (b) at (1.8,0){2};\node[v,fill=mint] (c) at (3.6,0){4};\node[v,fill=mint] (d) at (5.7,0){8};
+\draw[->](a)--node[above]{$\times2$}(b);\draw[->](b)--node[above]{$\times2$}(c);
+\draw[->](c) to[bend left=35] node[above]{$\times2$}(d);\draw[->](d) to[bend left=35] node[below]{$\times 2$}(c);
+\node[anchor=west,text width=6.3cm] at (7,0){A tail ($1,2$) and then a cycle ($4,8$). The tail has length 2 and the cycle has length 2.};
+\end{tikzpicture}
+\end{center}
+Large exponents can still be reduced, provided we never step back into the tail.
+
+\begin{theorem}\label{euler-totient:general}
+Let $m\ge1$ and let $a\ge0$ be any integer. If $e\ge\varphi(m)$, then
+\[ a^e\equiv a^{(e \bmod \varphi(m)) + \varphi(m)}\pmod m. \]
+\end{theorem}
+\begin{proof}
+Write $e' = (e\bmod\varphi(m))+\varphi(m)$. Both $e$ and $e'$ are at least $\varphi(m)$, and they differ by a multiple of $\varphi(m)$.
+
+Split $m = u\cdot v$. The part $u$ collects the prime powers of $m$ whose prime divides $a$, and $v$ collects the others. Then $\gcd(u,v)=1$ and $\gcd(a,v)=1$.
+
+\emph{Modulo $v$.} By Euler's theorem $a^{\varphi(v)}\equiv1$. Since $\varphi(m) = \varphi(u)\varphi(v)$, the exponents $e$ and $e'$ differ by a multiple of $\varphi(v)$. So $a^e\equiv a^{e'}\pmod v$.
+
+\emph{Modulo $u$.} Let $p^k$, with $k\ge1$, be one of the prime powers in $u$. As $p\mid a$, the number $a^e$ is divisible by $p^e$. We have $e \ge\varphi(m)\ge\varphi(p^k) = p^{k-1}(p-1)\ge 2^{k-1}\ge k$, where the last step holds because doubling $1$ repeatedly keeps up with adding $1$. So $p^k\mid a^e$, and in the same way $p^k \mid a^{e'}$. This holds for every prime power in $u$, so both powers are $0$ modulo $u$.
+
+The difference $a^e - a^{e'}$ is divisible by $u$ and by $v$. These are coprime, so it is divisible by $uv = m$.
+\end{proof}
+
+The condition $e\ge\varphi(m)$ matters. With $m = 12$, $a=2$, $e=1$ we have $\varphi(12)=4$, and the formula would give $2^{5} = 32\equiv8$ instead of $2$.
+
+\subsection{Towers of exponents}
+
+A \emph{tower} is a nested power such as $a_1^{a_2^{a_3}}$, evaluated from the top, so it means $a_1^{(a_2^{a_3})}$. We want it modulo $m$, for positive integers $a_1,\dots,a_k$. The exponent is far too large to compute, but the theorem tells us that two facts about it suffice: its remainder modulo $\varphi(m)$, and whether it is at least $\varphi(m)$. The remainder is the same problem again, with a shorter tower and the smaller modulus $\varphi(m)$.
+
+For the second fact, compute the true size of each part of the tower but cap it at a large constant $C$, larger than any modulus. If the exponent has been capped, it is at least $C$. A base of at least $2$ raised to it exceeds $C$ as well, because $2^C > C$, so capping the exponent never spoils a capped result.
+
+\begin{claim}
+Applying $\varphi$ repeatedly to $m \geq 2$ reaches $1$ after at most $1+\log_2 m$ steps.
+\end{claim}
+\begin{proof}
+If $m$ is even, then $\varphi(m)\le m/2$, since no even number is coprime to $m$. If $m\ge3$, then $\varphi(m)$ is even: $\gcd(x,m) = \gcd(m-x,m)$, so the numbers coprime to $m$ come in pairs $x, m-x$. The two are never equal, because $x = m/2$ would divide $m$ and be greater than $1$ when $m>2$ is even. So after the first step every value is even until it reaches $1$, and each further step at least halves it.
+\end{proof}
+
+Modulo $1$ everything is $0$, so the recursion stops there no matter how tall the tower is.
+
+\begin{example}
+Compute $7^{3^{5}}\bmod 20$. Here $\varphi(20) = 8$, so we need $3^5$ modulo $8$. As $\varphi(8) = 4$, we need $5$ modulo $4$, which is $1$, and $5\ge4$, so the exponent becomes $1+4 = 5$. Then $3^5 = 243\equiv3\pmod 8$. Since $243\ge8$, the next exponent is $3+8 = 11$. Finally $7^2 = 49\equiv9$, $7^4\equiv81\equiv1$, so $7^{11} = 7^{8}\cdot7^2\cdot7\equiv 1 \cdot 9\cdot7 = 63\equiv3\pmod{20}$.
+
+Check: $7$ is coprime to $20$ and $7^4\equiv1$, while $243 = 60\cdot4+3$. So the answer is $7^3 = 343\equiv3$ as well.
+\end{example}
+
+\cppfile{euler-totient/tower.hpp}{A power tower modulo $m$}
+
+The code factorises $m$, $\varphi(m)$, $\varphi(\varphi(m))$ and so on by trial division. After the first two, these at least halve each time, so the square roots form a decreasing geometric sum and the total is $O(\sqrt m)$ for all of them together. If you have many queries with the same $m$, compute that chain of moduli once.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Reducing the exponent modulo $m$.} The exponent is reduced modulo $\varphi(m)$, the base modulo $m$.
+\item \textbf{Using $a^{e\bmod\varphi(m)}$ without a coprimality check.} When $a$ and $m$ share a factor you must add $\varphi(m)$, and only if the true exponent is at least $\varphi(m)$.
+\item \textbf{Fractions in $n\prod(1-1/p)$.} Do it with integers and divide first: \code{result / p * (p - 1)}.
+\item \textbf{Size of $\sigma$.} It can exceed $n$ by a factor of several, so $\sigma$ needs \code{long long} well before $n$ does.
+\item \textbf{Multiplicative needs coprime arguments.} $\varphi(4)=2$, while $\varphi(2)\cdot\varphi(2) = 1$.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Sum of Divisors}{https://atcoder.jp/contests/abc172/tasks/abc172_d}{Easy}
+\prob{Kattis}{Relatives}{https://open.kattis.com/problems/relatives}{Easy}
+\prob{Kattis}{Farey Sequence Length}{https://open.kattis.com/problems/farey}{Easy}
+\prob{CSES}{Divisor Analysis}{https://cses.fi/problemset/task/2182}{Medium}
+\prob{Codeforces}{Same GCDs}{https://codeforces.com/problemset/problem/1295/D}{1800}
+\prob{Codeforces}{The Holmes Children}{https://codeforces.com/problemset/problem/776/E}{2100}
+\prob{Codeforces}{Madoka and The Best University}{https://codeforces.com/problemset/problem/1717/E}{2200}
+\prob{Kattis}{GCD Sum}{https://open.kattis.com/problems/gcdsum}{Hard}
+\prob{Kattis}{Exponial}{https://open.kattis.com/problems/exponial}{Hard}
+\prob{Codeforces}{Please, another Queries on Array?}{https://codeforces.com/problemset/problem/1114/F}{2400}
+\prob{Codeforces}{Power Tower}{https://codeforces.com/problemset/problem/906/D}{2700}
+\end{problems}
