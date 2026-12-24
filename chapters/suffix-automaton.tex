@@ -1,0 +1,266 @@
+\chapter{Suffix Automata}\label{ch:suffix-automaton}
+\chapterinfo{5}{\chref{tries}, \chref{prefix-function}, \chref{suffix-array}}{$O(n)$ to build for a fixed alphabet, $O(m)$ to look up a word of length $m$}
+
+We want a machine that knows every substring of a string $s$ of length $n$. Feed it a word $w$ one letter at a time, and it should tell us at the end whether $w$ occurs in $s$, in time proportional to the length of $w$ and independent of $n$.
+
+A trie of all suffixes of $s$ (\chref{tries}) does this. Each substring is one path from the root. The trouble is its size: the suffixes have $1 + 2 + \dots + n$ letters in total, and for a string like \code{abcdef...} hardly any of the paths overlap. With $n = 10^5$ that means billions of nodes.
+
+Look at what the trie stores twice. In the string \code{abbab}, the word \code{bba} occurs in one place, and so does \code{abba}, ending at the same letter. Whatever can follow the one can follow the other, so the parts of the trie below these two nodes are identical copies. The suffix automaton merges such nodes. We will see that at most $2n$ nodes remain, and that the merged machine can be built directly, letter by letter, without ever writing down the trie.
+
+\section{Strings that end in the same places}
+
+Positions in $s$ are numbered from $0$, and $s[i..j)$ is the substring at positions $i, \dots, j-1$.
+
+\begin{definition}
+For a non-empty substring $w$ of $s$, $\mathrm{endpos}(w)$ is the set of positions at which an occurrence of $w$ in $s$ ends (the position of its last letter). For the empty string we take all positions together with $-1$. Two substrings are \emph{equivalent} if their endpos sets are equal, and a set of all substrings with one common endpos is a \emph{class}.
+\end{definition}
+
+For $s = \code{abbab}$, the word \code{b} ends at positions $1, 2, 4$ and \code{ab} at $1, 4$. Both \code{abb} and \code{bb} end only at $2$, so they are equivalent. Here is the complete list.
+
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}
+\toprule
+class & endpos & strings\\\midrule
+0 & $\{-1,0,1,2,3,4\}$ & empty string\\
+1 & $\{0, 3\}$ & \code{a}\\
+2 & $\{1, 4\}$ & \code{ab}\\
+3 & $\{2\}$ & \code{abb}, \code{bb}\\
+4 & $\{1, 2, 4\}$ & \code{b}\\
+5 & $\{3\}$ & \code{abba}, \code{bba}, \code{ba}\\
+6 & $\{4\}$ & \code{abbab}, \code{bbab}, \code{bab}\\\bottomrule
+\end{tabular}
+\end{center}
+
+(The numbering looks odd. It is the order in which the algorithm will create them.) Two facts about classes carry the whole chapter.
+
+\begin{lemma}\label{suffix-automaton:nested}
+Let $u$ and $w$ be substrings of $s$ with $|u| \le |w|$. If $u$ is a suffix of $w$, then $\mathrm{endpos}(w) \subseteq \mathrm{endpos}(u)$. If not, the two sets have no common element.
+\end{lemma}
+\begin{proof}
+If $u$ is a suffix of $w$, then wherever $w$ ends, $u$ ends too. For the second part, suppose both end at the same position $e$. Then $u$ consists of the last $|u|$ letters up to $e$ and $w$ of the last $|w|$ letters up to $e$. So $u$ is a suffix of $w$.
+\end{proof}
+
+\begin{lemma}\label{suffix-automaton:interval}
+In a class, let $w$ be a longest string and let $\ell$ be the smallest length that occurs. Then the class consists of exactly the suffixes of $w$ with lengths $\ell, \ell+1, \dots, |w|$.
+\end{lemma}
+\begin{proof}
+All members end at a common position, so by Lemma~\ref{suffix-automaton:nested} the shorter ones are suffixes of $w$, and there is only one of each length. Take a suffix $v$ of $w$ of length between $\ell$ and $|w|$, and let $u$ be the member of length $\ell$. Then $u$ is a suffix of $v$ and $v$ is a suffix of $w$, so $\mathrm{endpos}(w) \subseteq \mathrm{endpos}(v) \subseteq \mathrm{endpos}(u)$. The outer two are equal, so all three are.
+\end{proof}
+
+So a class is described by its longest string and one number. We write $\mathrm{len}(v)$ for the length of the longest string in class $v$. Take that longest string and remove letters from the front. For a while we stay in the class. At length $\ell - 1$ we fall into a different class, whose strings occur in more places.
+
+\begin{definition}
+The \emph{suffix link} $\mathrm{link}(v)$ of a class $v \ne 0$ is the class of the longest suffix of $v$'s strings that is not in $v$.
+\end{definition}
+
+That suffix is the longest string of its own class. (If a longer string $x$ were in that class, it would have the shorter one, $y$, as a suffix. Let $u$ be the shortest string of $v$, so $u$ is one letter longer than $y$ and $\mathrm{endpos}(u) \subseteq \mathrm{endpos}(y) = \mathrm{endpos}(x)$. By Lemma~\ref{suffix-automaton:nested} and $|x| \ge |u|$, $u$ is a suffix of $x$, so $\mathrm{endpos}(x) \subseteq \mathrm{endpos}(u)$. Then $u$ and $y$ would be equivalent, but they are in different classes.) Therefore the lengths in class $v$ are exactly
+\[ \mathrm{len}(\mathrm{link}(v)) + 1, \;\dots,\; \mathrm{len}(v). \]
+
+Each link leads to a smaller $\mathrm{len}$, so the links form a tree with class $0$ at the root. For \code{abbab}:
+
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small},st/.style={draw=ink,rounded corners=3pt,fill=mint,align=center,inner sep=4pt},x=1.15cm]
+\node[st] (0) at (0,0){\textbf{0}\quad empty};
+\node[st] (1) at (-3.2,-1.4){\textbf{1}\quad\code{a}\\$\{0,3\}$};
+\node[st] (4) at (3.2,-1.4){\textbf{4}\quad\code{b}\\$\{1,2,4\}$};
+\node[st] (5) at (-3.2,-3.1){\textbf{5}\quad\code{abba}, \code{bba}, \code{ba}\\$\{3\}$};
+\node[st] (2) at (1.5,-3.1){\textbf{2}\quad\code{ab}\\$\{1,4\}$};
+\node[st] (3) at (5,-3.1){\textbf{3}\quad\code{abb}, \code{bb}\\$\{2\}$};
+\node[st] (6) at (1.5,-4.8){\textbf{6}\quad\code{abbab}, \code{bbab}, \code{bab}\\$\{4\}$};
+\foreach \a/\b in {1/0,4/0,5/1,2/4,3/4,6/2}\draw[-{Stealth},accent,dashed,thick] (\a)--(\b);
+\end{tikzpicture}
+\end{center}
+
+The arrows are the suffix links. The endpos of a class contains the endpos sets of its children, and those are disjoint from each other by Lemma~\ref{suffix-automaton:nested}. Going up from any string through the links lists all its suffixes, one group at a time.
+
+\section{The automaton}
+
+If $u$ and $w$ are in the same class $v$ and $c$ is a letter, then $uc$ and $wc$ (the strings with $c$ appended) are equivalent as well: both end at the positions $e+1$ with $e \in \mathrm{endpos}(u)$ and $s[e+1] = c$. So we may draw one edge with letter $c$ from class $v$ to the class of $wc$, if $wc$ occurs at all.
+
+\begin{definition}
+The \emph{suffix automaton} of $s$ has the classes as states. For every state $v$ and letter $c$ such that $wc$ is a substring of $s$ for the strings $w$ in $v$, there is an edge $v \xrightarrow{\,c\,} (\text{class of } wc)$.
+\end{definition}
+
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small},st/.style={draw=ink,circle,fill=mint,minimum size=0.75cm,inner sep=0pt},e/.style={-{Stealth},ink,thick},x=1cm,y=1cm]
+\foreach \v/\x/\y in {0/0/0,1/2.2/0,2/4.4/0,3/6.6/0,5/8.8/0,6/11/0,4/3.3/-1.9}\node[st] (\v) at (\x,\y){\v};
+\draw[e] (0)--node[above]{\code{a}}(1);\draw[e] (1)--node[above]{\code{b}}(2);\draw[e] (2)--node[above]{\code{b}}(3);
+\draw[e] (3)--node[above]{\code{a}}(5);\draw[e] (5)--node[above]{\code{b}}(6);
+\draw[e] (0)--node[below left]{\code{b}}(4);\draw[e] (4)--node[above left]{\code{b}}(3);\draw[e] (4) to[bend right=18] node[below]{\code{a}}(5);
+\end{tikzpicture}
+\end{center}
+
+Every path from state $0$ spells a substring, and every substring is spelled by exactly one path, which ends in its class. Check it on \code{bba}: $0 \to 4 \to 3 \to 5$. The word \code{baa} goes $0 \to 4 \to 5$ and is then stuck, because it does not occur. This state machine has $7$ states, while the trie of all suffixes of \code{abbab} has $12$ nodes.
+
+\section{Building it one letter at a time}
+
+Suppose the automaton of $s$ is ready and we append a letter $c$. Let $n = |s|$, so the new letter is at position $n$, and let \emph{last} be the state that contains the whole string $s$. What changes?
+
+The only strings that gain an end position are the suffixes of $sc$, and what they gain is $n$. Every one of them has the form $wc$ with $w$ a suffix of $s$. The suffixes of $s$ are the strings found in the states $\mathit{last}, \mathrm{link}(\mathit{last}), \mathrm{link}(\mathrm{link}(\mathit{last})), \dots, 0$. We call this list the \emph{chain}. We walk along it from the longest strings to the shortest and ask of each state $p$ whether it already has an edge with letter $c$.
+
+\textbf{No edge.} Then $wc$ is new for all strings $w$ in $p$. Its endpos is just $\{n\}$. All the new strings together form one class, a new state that we call $\mathit{cur}$, with $\mathrm{len}(\mathit{cur}) = n + 1$. We add the edge $p \to \mathit{cur}$ and go on along the chain. State $\mathit{last}$ itself is always of this kind, since $sc$ is longer than anything that occurs in $s$.
+
+\textbf{First state with an edge.} If $p$ has the edge, then so do all later states of the chain, because their strings are suffixes of those of $p$ and occur wherever those occur. So stop here. Let $q$ be the state the edge leads to, and let $x$ be the longest string of $p$. Then $xc$ is the longest suffix of $sc$ that occurred before, it belongs to class $q$, and the link of $\mathit{cur}$ must go to the class of $xc$. The question is whether $q$ is still a proper class after the new occurrence.
+
+\begin{itemize}
+\item If $\mathrm{len}(q) = \mathrm{len}(p) + 1$, then $xc$ is the longest string of $q$, and all strings of $q$ are suffixes of it. They all gain the end position $n$ and stay equivalent. Set $\mathrm{link}(\mathit{cur}) = q$, and we are done.
+\item If $\mathrm{len}(q) > \mathrm{len}(p) + 1$, then $q$ has members longer than $xc$. They are not suffixes of $sc$ (else a longer $w$ would have been found first), so they do not gain $n$, while $xc$ and the shorter members do. The class has to be split.
+\end{itemize}
+
+To split, create a state $\mathit{copy}$ for $xc$ and the shorter members of $q$, with $\mathrm{len}(\mathit{copy}) = \mathrm{len}(p)+1$. State $q$ keeps the longer members and its $\mathrm{len}$. The \emph{clone} step sets everything else.
+\begin{enumerate}
+\item The edges of $\mathit{copy}$ are those of $q$. Nothing has been read after the new letter yet, so what can follow these strings is what could follow them before.
+\item $\mathrm{link}(\mathit{copy})$ is the old $\mathrm{link}(q)$, since the shortest strings of $q$ are now the shortest of $\mathit{copy}$.
+\item $\mathrm{link}(q) = \mathrm{link}(\mathit{cur}) = \mathit{copy}$.
+\item Some edges into $q$ have to be moved to $\mathit{copy}$: those coming from strings $w$ such that $wc$ is now in $\mathit{copy}$. Such a $w$ is a suffix of $x$, so these are the edges with letter $c$ into $q$ from $p$ and from the states after it on the chain. Walk on from $p$ and redirect until an edge leads elsewhere. After that point none can lead to $q$, because the strings $wc$ only get shorter and have left the class.
+\end{enumerate}
+
+If the chain runs out without finding an edge, $c$ is a letter that never occurred, and $\mathrm{link}(\mathit{cur}) = 0$.
+
+No other class changes. If a class contains a suffix $y$ of $sc$ that occurred before, $y$ is a suffix of $xc$. When $y$ is not in $q$, its class is reached from $q$ through links, so even the longest string of that class is a suffix of $xc$ and the whole class gains $n$.
+
+\section{Watching it work}
+
+We build \code{abbab}. Solid arrows are edges and dashed red arrows are links. Each picture shows the state after the step.
+
+\begin{example}[Appending \code{a}, then \code{b}]
+\code{a}: $\mathit{last} = 0$ has no edge \code{a}. Create state 1 with $\mathrm{len} = 1$ and the edge $0\to 1$. The chain is finished, so $\mathrm{link}(1) = 0$.
+
+\code{b}: the chain is $1, 0$ and neither has an edge \code{b}. Create state 2 with $\mathrm{len} = 2$ and edges from both. $\mathrm{link}(2) = 0$. State 2 holds \code{ab} and \code{b}, which so far both end only at position 1.
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small},st/.style={draw=ink,circle,fill=white,minimum size=0.7cm,inner sep=0pt},e/.style={-{Stealth},ink,thick},l/.style={-{Stealth},accent,dashed,thick},x=1cm,y=1cm]
+\node[st] (0) at (0,0){0};\node[st] (1) at (2.6,0){1};\node[st] (2) at (5.2,0){2};
+\draw[e] (0)--node[above]{\code{a}}(1);\draw[e] (1)--node[above]{\code{b}}(2);\draw[e] (0) to[bend right=50] node[below]{\code{b}}(2);
+\draw[l] (1) to[bend left=30] (0);\draw[l] (2) to[bend right=50] (0);
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\begin{example}[Appending the second \code{b}: a clone]
+Create $\mathit{cur} = 3$ with $\mathrm{len} = 3$. The chain is $2, 0$. State 2 has no edge \code{b}, so add $2 \to 3$. State 0 has one, so $p = 0$ and $q = 2$. Here $\mathrm{len}(q) = 2$ but $\mathrm{len}(p) + 1 = 1$. State 2 contains \code{ab} and \code{b}, and only \code{b} is a suffix of \code{abb}. The two now have different end positions, $\{1\}$ and $\{1, 2\}$.
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small},st/.style={draw=ink,circle,fill=white,minimum size=0.7cm,inner sep=0pt},e/.style={-{Stealth},ink,thick},l/.style={-{Stealth},accent,dashed,thick},x=1cm,y=1cm]
+\node[st] (0) at (0,0){0};\node[st] (1) at (2.6,0){1};\node[st] (2) at (5.2,0){2};\node[st] (3) at (7.8,0){3};\node[st,fill=mint] (4) at (3.9,-2){4};
+\draw[e] (0)--node[above]{\code{a}}(1);\draw[e] (1)--node[above]{\code{b}}(2);\draw[e] (2)--node[above]{\code{b}}(3);
+\draw[e] (0) to[bend right=12] node[above]{\code{b}}(4);\draw[e] (4) to[bend left=8] node[above left]{\code{b}}(3);
+\draw[l] (1) to[bend right=35] (0);\draw[l] (2)--(4);\draw[l] (3) to[bend left=28] (4);\draw[l] (4) to[bend left=32] (0);
+\end{tikzpicture}
+\end{center}
+State 4 is the copy, with $\mathrm{len} = 1$. It received the edge $2 \to 3$ as $4 \to 3$, the old link of 2 (to state 0), and the edge \code{b} from state 0, which is redirected. States 2 and 3 link to it.
+\end{example}
+
+\begin{example}[Appending \code{a} and \code{b}: no clone]
+\code{a}: $\mathit{cur} = 5$, $\mathrm{len} = 4$. The chain is $3, 4, 0$. States 3 and 4 get the edge \code{a} to 5. State 0 has an edge \code{a} to $q = 1$, and $\mathrm{len}(1) = 1 = \mathrm{len}(0)+1$. So $\mathrm{link}(5) = 1$.
+
+\code{b}: $\mathit{cur} = 6$, $\mathrm{len} = 5$. The chain is $5, 1, 0$. State 5 gets the edge \code{b} to 6. State 1 has an edge \code{b} to $q = 2$, and $\mathrm{len}(2) = 2 = \mathrm{len}(1) + 1$. So $\mathrm{link}(6) = 2$. This is the automaton drawn in the previous section. Note that state 2 no longer contains \code{b}, so the test succeeds.
+\end{example}
+
+\cppfile{suffix-automaton/sam.hpp}{Suffix automaton}
+
+\section{Why it is small and fast}
+
+\textbf{States.} We start with one state. The first letter adds one more and every other letter adds at most two, so for $n \ge 1$ there are at most $2 + 2(n-1) = 2n$ states.
+
+\textbf{Edges.} For each state other than 0, mark the last edge of the path that spells its longest string. If we remove the last letter from the longest string of a state, we get the longest string of the state before, so the marked edges form a tree rooted at state 0. For an unmarked edge from $u$ to $v$, take the marked path from $0$ to $u$, then this edge, then the longest path that continues from $v$. It spells a word that cannot be extended to the right, so it is a suffix of $s$. The unmarked edge is the first unmarked one on the path of that suffix, so different unmarked edges give different suffixes. There are at most $n$ of them, and at most $2n - 1$ marked ones, which makes fewer than $3n$ edges.
+
+\textbf{Time.} Creating or copying a state costs the size of the alphabet, a constant here. What needs an argument is the two loops along the chain. Let $D$ be the number of links from $\mathit{last}$ to state $0$, so the chain has $D + 1$ states. When we append a letter, suppose the first loop runs over $j$ states and the second redirects the edges of $m$ states. Compare the chain before with the new chain, which starts at $\mathit{cur}$. Apart from state 0, each state on the new chain consists of strings $wc$, where the $w$ are suffixes of $s$, and strings $w$ from one old state always lead to one new state. So we can assign the old chain states to the new ones, and each new state gets at least one. The $j$ states of the first loop all go to $\mathit{cur}$. The $m$ redirected ones all go to $\mathit{copy}$. Hence the new value satisfies
+\[ D' \;\le\; (D + 1) - (j-1) - \max(m - 1, 0). \]
+$D$ rises by at most $1$ per letter and never drops below $0$. So over the whole string the terms $j - 1$ and $m - 1$ sum to at most $n$, and both loops together make at most $3n$ steps. A single letter can be expensive, but the total is $O(n)$.
+
+With a large alphabet, replace the array by a \code{map}. Memory drops to the $3n$ edges, and the time becomes $O(n \log k)$ for $k$ different letters.
+
+\section{Counting}
+
+\textbf{Different substrings.} Each one belongs to exactly one state, and state $v$ holds $\mathrm{len}(v) - \mathrm{len}(\mathrm{link}(v))$ of them. Add this over all $v \neq 0$. For \code{abbab}, in the order of the table: $1 + 1 + 2 + 1 + 3 + 3 = 11$.
+
+\textbf{Occurrences.} The number of times a string occurs is the size of its endpos. Every position $e$ is in the endpos of the state that was $\mathit{cur}$ when letter $e$ was appended, and that state contains the whole prefix $s[0..e]$, which ends at $e$ only once. The states that have $e$ in their endpos are those with a suffix of this prefix, that is, that state and everything above it in the link tree. So give each non-clone state the value $1$, each clone and the root $0$, and sum over subtrees. In the tree above, states $1,2,3,5,6$ start with $1$. State 2 gets $1 + 1 = 2$, and state 4 gets $0 + 2 + 1 = 3$, which agrees with \code{b} occurring three times.
+
+No recursion is needed. A link always leads to a smaller $\mathrm{len}$, so we can process the states in decreasing order of $\mathrm{len}$ and add each value to the link's. Lengths are at most $n$, so counting sort gives that order.
+
+\cppfile{suffix-automaton/counts.hpp}{Order by length, occurrences and distinct substrings}
+
+Other information about end positions travels the same way: the smallest end position, the largest, or whole sets of positions merged from children to parents (small to large, or mergeable segment trees, \chref{small-to-large}). The field \code{firstEnd} is even simpler. A new state gets its own position, and a copy takes over the value of $q$, because the members of a class share their first occurrence. The first occurrence of a word $w$ found in state $v$ starts at $\mathrm{firstEnd}(v) - |w| + 1$.
+
+The edges form an acyclic graph, because each edge makes the spelled word longer. That allows dynamic programming over \emph{paths}, with results such as the number of different words that continue from a state. The order by $\mathrm{len}$ is again a valid processing order: an edge from $u$ to $v$ has $\mathrm{len}(v) \ge \mathrm{len}(u) + 1$. Keep the two graphs apart. Paths in the edge graph add letters at the end and count different words. The link tree removes letters at the front and counts occurrences.
+
+\section{Reading another text}
+
+Take a second string $t$ and ask, for each position $i$ in $t$, for the length of the longest suffix of $t[0..i]$ that occurs somewhere in $s$. We keep the current match as a pair: a state $v$ and the length $\mathit{len}$ of the matched string, which is one of the strings in $v$. When the next letter $c$ of $t$ arrives there are two cases.
+\begin{itemize}
+\item There is an edge $c$ from $v$. Follow it and add one to the length.
+\item There is no edge. Then no string in $v$ can be continued by $c$, however short. The next candidate is the longest string of $\mathrm{link}(v)$, so move there, set the length to its $\mathrm{len}$, and try again. If even state 0 has no edge, the match is empty.
+\end{itemize}
+
+\begin{example}[Matching $t = \code{babba}$ against $s = \code{abbab}$]
+\begin{center}\small
+\begin{tabular}{@{}cclcl@{}}
+\toprule
+letter & start state & action & new state, length & match\\\midrule
+\code{b} & 0 & edge to 4 & 4, 1 & \code{b}\\
+\code{a} & 4 & edge to 5 & 5, 2 & \code{ba}\\
+\code{b} & 5 & edge to 6 & 6, 3 & \code{bab}\\
+\code{b} & 6 & no edge; link to 2, length 2; edge to 3 & 3, 3 & \code{abb}\\
+\code{a} & 3 & edge to 5 & 5, 4 & \code{abba}\\\bottomrule
+\end{tabular}
+\end{center}
+The longest match has length 4, so \code{abba} is the longest common substring of the two.
+\end{example}
+
+\cppfile{suffix-automaton/matching.hpp}{Longest match ending at each position}
+
+Each letter of $t$ raises the length by at most one, and each step along a link lowers it by at least one. So there are at most $|t|$ link steps, and the scan takes $O(|t|)$. This is the same two-counter argument as for KMP (\chref{prefix-function}), and the automaton plays the role of a failure function for all substrings at once.
+
+If you need the state of one particular substring $s[i..j]$ and not a search from the front, start at the state that was $\mathit{cur}$ for position $j$. That state holds the prefix $s[0..j]$, and $s[i..j]$ is a suffix of it. Climb the links to the highest state whose $\mathrm{len}$ is still at least $j - i + 1$. With binary lifting on the link tree (\chref{lca}) this takes $O(\log n)$.
+
+\section{Several strings in one automaton}
+
+Now let there be strings $s_1, \dots, s_k$ with total length $L$, and we want one automaton of all their substrings. An end position becomes a pair (string number, position). The definitions and lemmas above did not use that there was only one string, so classes, links and edges have the same meaning.
+
+For the construction, begin each string with $\mathit{last} = 0$. The step for a letter works as before, with one new situation: $\mathit{last}$ may already have an edge $c$, because the string read so far (again called $s$) followed by $c$ occurred in an earlier string. Then $sc$ is not new, and creating a state $\mathit{cur}$ would be wrong. It would get no strings at all. Let $q$ be the target of that edge.
+\begin{itemize}
+\item If $\mathrm{len}(q) = \mathrm{len}(\mathit{last})+1$, move to $q$.
+\item Otherwise split $q$ as before and move to the copy.
+\end{itemize}
+
+The reasoning about splitting is the same as in the single string case, with $p = \mathit{last}$ and the longest string $x$ of $p$ equal to the current string. For that to hold, $\mathit{last}$ must always be a state whose longest string is the current string. It is, in all three outcomes: $\mathit{cur}$, $q$ and $\mathit{copy}$ each have $\mathrm{len} = \mathrm{len}(\mathit{last}) + 1$.
+
+As before, the first letter adds one state and every other letter at most two, so there are at most $2L$. In the listing, \code{target} contains the part that is shared by both cases.
+
+\cppfile{suffix-automaton/generalised.hpp}{Automaton of several strings}
+
+For questions like ``in how many of the given strings does this word occur'', summing over subtrees counts a string several times if it contains the word more than once. The function \code{stringsContaining} walks each string through the automaton again. At each prefix it climbs the links and marks states until it meets one already marked for this string. Everything above that one has been marked as well.
+
+\begin{claim}
+This marks $O(L \sqrt{L})$ states in total.
+\end{claim}
+\begin{proof}
+Consider one string of length $a$. It marks at most $2L$ states, since the automaton has no more. It also marks at most $a(a+1)/2$ states, since each marked state contains at least one substring of it. For strings with $a > \sqrt{L}$ use the first bound. There are fewer than $\sqrt{L}$ of them, for a total of $O(L\sqrt{L})$. For the others use the second bound: $a(a+1)/2 \le a\sqrt{L}$ for $1 \le a \le \sqrt L$, and the sum of all $a$ is at most $L$.
+\end{proof}
+
+In practice it is far less. If you need a guaranteed $O(L \log L)$, merge sets of string numbers along the link tree from small to large.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Array sizes.} There are up to $2n$ states, not $n$. An array of $26$ integers for each of $2 \cdot 10^6$ states takes about $200$ MB, so check the memory limit first.
+\item \textbf{Counting clones.} A clone starts with $0$ occurrences. The matter is easy to miss because strings without clones give right answers.
+\item \textbf{Comparing lengths.} The test is $\mathrm{len}(q) = \mathrm{len}(p) + 1$ with $p$ the state where the loop stopped, not $\mathit{last}$.
+\item \textbf{Length of the match.} While reading a text, the current length is not $\mathrm{len}(v)$. It can be any value the state allows. After following a link it is $\mathrm{len}$ of the new state, and after an edge it is one more than before.
+\item \textbf{Creating \code{cur} when the edge exists.} With several strings this produces an empty state with $\mathrm{len}(\mathrm{link}(v)) = \mathrm{len}(v)$. Sums over lengths survive, but orders by length and occurrence sets do not.
+\item \textbf{References into a growing vector.} \code{push\_back} may move all states. Do not hold a reference to \code{st[p]} while adding a state.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{SPOJ}{Substrings}{https://www.spoj.com/problems/NSUBSTR/}{Medium}
+\prob{SPOJ}{Longest Common Substring II}{https://www.spoj.com/problems/LCS2/}{Medium}
+\prob{CSES}{Substring Distribution}{https://cses.fi/problemset/task/2110}{Medium}
+\prob{CSES}{Substring Order II}{https://cses.fi/problemset/task/2109}{Medium}
+\prob{Codeforces}{String}{https://codeforces.com/problemset/problem/123/D}{2300}
+\prob{Codeforces}{Good Substrings}{https://codeforces.com/problemset/problem/316/G3}{2400}
+\prob{AtCoder}{Substring Sort}{https://atcoder.jp/contests/abc280/tasks/abc280_h}{Hard}
+\prob{Codeforces}{Cyclical Quest}{https://codeforces.com/problemset/problem/235/C}{2700}
+\prob{Codeforces}{Expensive Strings}{https://codeforces.com/problemset/problem/616/F}{2700}
+\prob{Codeforces}{Forensic Examination}{https://codeforces.com/problemset/problem/666/E}{3100}
+\prob{Codeforces}{Security}{https://codeforces.com/problemset/problem/1037/H}{3200}
+\prob{Codeforces}{Cool Slogans}{https://codeforces.com/problemset/problem/700/E}{3300}
+\end{problems}

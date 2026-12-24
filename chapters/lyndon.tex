@@ -1,0 +1,251 @@
+\chapter{Lyndon Words and Minimal Rotation}\label{ch:lyndon}
+\chapterinfo{4}{\chref{prefix-function}, \chref{suffix-array}}{$O(n)$ for the factorisation and the minimal rotation, $O(n\log n)$ for all runs}
+
+A necklace has $n$ beads, each marked with a letter. Depending on where you start reading, you get up to $n$ different strings, the \emph{rotations}. To decide whether two necklaces are the same, it helps to choose one rotation in a way that does not depend on the starting point, and the natural choice is the smallest one in dictionary order. Comparing all rotations letter by letter takes $O(n^2)$.
+
+This chapter solves the problem in linear time, and it introduces the strings behind it. \emph{Lyndon words} are the strings that are already the smallest reading of their own necklace. Every string can be cut into Lyndon words in exactly one natural way, and that decomposition controls the order of suffixes, rotations and even all repetitions in the string.
+
+We use the dictionary order: at the first position where two strings differ the smaller letter decides, and a proper prefix of a string is smaller than the string. Positions are numbered from $0$, and $s[i..j)$ stands for the letters at positions $i, \dots, j-1$. \emph{Proper} means shorter than the whole string, and suffixes are non-empty unless we say otherwise.
+
+\section{Lyndon words}
+
+\begin{definition}
+A non-empty string $w$ is a \emph{Lyndon word} if it is strictly smaller than each of its proper suffixes.
+\end{definition}
+
+Every single letter is a Lyndon word, because it has no proper suffix. \code{aab} is one: its proper suffixes \code{ab} and \code{b} are larger. \code{aba} is not, since the suffix \code{a} is smaller. \code{abab} is not either, since \code{ab} is a prefix of it and therefore smaller. In general no proper suffix can also be a prefix.
+
+\begin{claim}\label{lyndon:rotation}
+$w$ is a Lyndon word exactly when it is strictly smaller than all its other rotations.
+\end{claim}
+\begin{proof}
+Write $w = uv$ with non-empty $u$ and $v$. The corresponding rotation is $vu$.
+
+Let $w$ be a Lyndon word. Then $uv < v$. As $uv$ is longer than $v$, it is not a prefix of it, so the two differ at some position inside $v$, where $uv$ has the smaller letter. The same position decides $uv < vu$.
+
+Now let $w$ be smaller than all its other rotations, and suppose it has a proper suffix $v$ with $v < w$. If they differ at a position inside $v$, then $vu < w$, a contradiction. Otherwise $v$ is a prefix of $w$, so $w = uv = vt$ with $|t| = |u|$. From $vt = w < vu$ we get $t < u$. From $uv = w < tv$, where $tv$ is also a rotation of $w = vt$, we get $u \le t$. These contradict each other.
+\end{proof}
+
+The next lemma lets us build larger Lyndon words from smaller ones.
+
+\begin{lemma}\label{lyndon:join}
+If $u$ and $v$ are Lyndon words and $u < v$, then $uv$ is a Lyndon word.
+\end{lemma}
+\begin{proof}
+We first show $uv < v$. If $u$ is not a prefix of $v$, then $u$ and $v$ differ at a position inside $u$, and that position decides $uv < v$. If $v = ut$, then $t$ is a proper suffix of $v$, so $v < t$, and putting $u$ in front of both gives $uv < ut = v$.
+
+Now take any proper suffix of $uv$. If it is $v$, we are done. If it is a proper suffix $v'$ of $v$, then $v' > v > uv$. The remaining ones have the form $xv$ with $x$ a proper suffix of $u$. Then $x > u$, and since $x$ is shorter than $u$, it cannot have $u$ as a prefix. So $x$ and $u$ differ at a position inside $x$, where $x$ has the larger letter, and $xv > uv$.
+\end{proof}
+
+\section{Every string is a falling sequence of Lyndon words}
+
+\begin{theorem}[Chen, Fox, Lyndon]\label{lyndon:factor}
+Every non-empty string $s$ can be written in exactly one way as $s = w_1 w_2 \cdots w_k$ with Lyndon words $w_1 \ge w_2 \ge \dots \ge w_k$.
+\end{theorem}
+\begin{proof}
+\emph{There is one.} Cut $s$ into single letters. As long as two neighbouring pieces $u, v$ satisfy $u < v$, join them. By Lemma~\ref{lyndon:join} all pieces stay Lyndon words. The number of pieces falls each time, so this ends, and then no piece is smaller than the next.
+
+\emph{There is only one.} We show that $w_1$ must be the longest prefix of $s$ that is a Lyndon word. Suppose a longer prefix $q$ is a Lyndon word. It ends inside or at the end of some factor $w_{i+1}$ with $i \ge 1$, so $q = w_1 \cdots w_i\, x$ where $x$ is a non-empty prefix of $w_{i+1}$. Then
+\[ x \le w_{i+1} \le w_1 \le q, \]
+because $x$ is a prefix of $w_{i+1}$ and $w_1$ is a prefix of $q$. But $x$ is a proper suffix of $q$, so $q < x$. This is a contradiction. So $w_1$ is determined by $s$. Remove it and repeat with the rest.
+\end{proof}
+
+For example, \code{bababbabaa} is \code{b\,|\,ababb\,|\,ab\,|\,a\,|\,a}. The proof gives us a useful fact to keep: \textbf{the first factor is the longest Lyndon prefix}. There is a second one. \textbf{The last factor is the smallest suffix of $s$.} A suffix that starts in factor $w_i$ begins with a suffix $x$ of $w_i$, and $x \ge w_i \ge w_k$. If $i<k$, it is $x$ followed by something more, so it is strictly larger than $w_k$. If $i = k$, it is $x$, and equality holds only for the whole of $w_k$.
+
+\section{Duval's algorithm}
+
+Joining neighbours until nothing changes works, but we can do it in one scan with three positions and no extra memory. The idea is to read $s$ from left to right and keep, behind the factors that are final, a part that is still open.
+
+The open part always has the form
+\[ s[i..j) = w\,w \cdots w\,w', \]
+where $w$ is a Lyndon word that is repeated $m \ge 1$ times, and $w'$ is a proper prefix of $w$ (possibly empty). Let $p = |w|$. The variable $k = j - p$ marks the letter one period before $j$, the one that $s[j]$ is compared with.
+
+\begin{center}
+\begin{tikzpicture}[x=0.62cm,y=0.62cm,font=\small]
+\fill[black!10] (0,0) rectangle (3,1);
+\foreach \a in {3,6,9}{\fill[mint] (\a,0) rectangle (\a+3,1);\draw[ink] (\a,0) rectangle (\a+3,1);\node at (\a+1.5,0.5){$w$};}
+\fill[mint!50] (12,0) rectangle (14,1);\draw[ink] (12,0) rectangle (14,1);\node at (13,0.5){$w'$};
+\draw[ink!60] (0,0) rectangle (3,1);\node at (1.5,0.5){final};
+\draw[accent,thick] (14,0) rectangle (15,1);\node at (14.5,0.5){$c$};
+\draw[ink!40,dashed] (15,0)--(17.5,0) (15,1)--(17.5,1);
+\node at (3,-0.6){$i$};\node at (14.5,-0.6){$j$};\node at (11.5,-0.6){$k$};
+\draw[-{Stealth},accent] (14.5,1.15) to[bend right=30] node[above]{compare} (11.5,1.15);
+\end{tikzpicture}
+\end{center}
+
+At the start of a round $j = i + 1$ and $k = i$: the open part is one letter. Now let $c = s[j]$ and $b = s[k]$.
+
+\begin{description}
+\item[$c = b$.] The repetition goes on. Increase $j$ and $k$.
+\item[$c > b$.] The whole open part together with $c$ becomes \emph{one} Lyndon word. Set $k = i$ and increase $j$, so that the new $w$ is all of $s[i..j)$ and $p = j - i$.
+\item[$c < b$, or $s$ has ended.] The $m$ complete copies of $w$ are final factors. Move $i$ to the start of $w'$ and begin a new round there.
+\end{description}
+
+The first case needs no proof. The other two do.
+
+\begin{claim}\label{lyndon:grow}
+If $c > b$, then $w\cdots w\,w'c$ is a Lyndon word.
+\end{claim}
+\begin{proof}
+First we show that $w'c$ is one. If $w'$ is empty, it is a single letter. Otherwise look at a proper suffix. It is $zc$ with $z$ a proper suffix of $w'$, possibly empty. In $w$, the prefix $w'$ is followed by $b$, so $w$ has a suffix that starts with $zb$. It is a proper suffix, so it is larger than $w$. Let $y$ be the first $|z|$ letters of $w$ and $a$ the letter after them. Since $|z| < |w'|$, the word $w'c$ also starts with $ya$. The suffix being larger than $w$ means that $z > y$, or $z = y$ and $b \ge a$. In the first case $zc > w'c$. In the second $c > b \ge a$, so again $zc > w'c$.
+
+Next, $w < w'c$, because after the common prefix $w'$ the letters are $b < c$. By Lemma~\ref{lyndon:join}, $ww'c$ is a Lyndon word. It has $w$ as a proper prefix, so $w < ww'c$ and we can put another $w$ in front in the same way, until all $m$ copies are there.
+\end{proof}
+
+\begin{claim}\label{lyndon:cut}
+If $c < b$ or the string has ended, then the copies of $w$ are the next $m$ factors of the factorisation.
+\end{claim}
+\begin{proof}
+Let $r$ be the rest of the string from the start of $w'$ on, and let $f$ be the first factor of $r$ (if $r$ is not empty). We show $f \le w$. If $|f| \le |w'|$, then $f$ is a prefix of $w'$ and so of $w$, which gives $f \le w$. If $f$ is longer, it begins with $w'c$, and $c < b$ gives $f < w$. So the $m$ copies of $w$ followed by the factors of $r$ are Lyndon words in non-increasing order. By Theorem~\ref{lyndon:factor} there is only one such way, so this is the factorisation.
+\end{proof}
+
+\begin{example}[Duval on \code{bababbabaa}]
+Each entry shows $j$ and the comparison of $s[j]$ with $s[k]$.
+\begin{center}\small
+\begin{tabular}{@{}clll@{}}
+\toprule
+$i$ & comparisons & open part at the end & factors cut\\\midrule
+0 & $1{:}\ \code{a}<\code{b}$ & \code{b} & \code{b}\\
+1 & $2{:}\ \code{b}>\code{a}$, \ $3{:}\ \code{a}=\code{a}$, \ $4{:}\ \code{b}=\code{b}$, & & \\
+ & $5{:}\ \code{b}>\code{a}$, \ $6{:}\ \code{a}=\code{a}$, \ $7{:}\ \code{b}=\code{b}$, & & \\
+ & $8{:}\ \code{a}=\code{a}$, \ $9{:}\ \code{a}<\code{b}$ & \code{ababb}\,$\cdot$\,\code{aba} & \code{ababb}\\
+6 & $7{:}\ \code{b}>\code{a}$, \ $8{:}\ \code{a}=\code{a}$, \ $9{:}\ \code{a}<\code{b}$ & \code{ab}\,$\cdot$\,\code{a} & \code{ab}\\
+8 & $9{:}\ \code{a}=\code{a}$, \ end & \code{a}\,$\cdot$\,\code{a} & \code{a}, \code{a}\\\bottomrule
+\end{tabular}
+\end{center}
+In the second round the open part is first \code{ab}, then grows to \code{abab} with $w = \code{ab}$ twice. The \code{b} at position 5 is larger than the \code{a} at position 3, and the whole of \code{ababb} becomes one word. Then \code{aba} follows as the start of a second copy. When it breaks off, only \code{ababb} is final, and the letters \code{aba} are read again.
+\end{example}
+
+\cppfile{lyndon/duval.hpp}{Lyndon factorisation}
+
+\textbf{Cost.} Some letters are read again, but not many. A round that cuts $m$ copies of length $p$ has read $mp + |w'| + 1$ letters at most. As $|w'| < p \le mp$, that is at most $2mp$ letters, and $i$ moves forward by $mp$. All rounds together move $i$ by $n$, so there are at most $2n$ comparisons.
+
+\section{The smallest rotation}
+
+The rotation starting at $x$ is $s[x], s[x+1], \dots$ with positions taken modulo $n$. We keep two candidates $i$ and $j$ for the start of the smallest rotation and the number $k$ of letters in which they are known to agree. Compare the letters at $i + k$ and $j + k$.
+
+If they are equal, increase $k$. Suppose the letter at $i + k$ is larger. Then the rotation from $i$ loses to the one from $j$. The important point is that the starts $i+1, \dots, i+k$ lose as well.
+
+\begin{claim}
+If the rotations from $i$ and $j$ agree in $k$ letters and then $i$ has the larger letter, none of the starts $i, i+1, \dots, i+k$ gives a smallest rotation.
+\end{claim}
+\begin{proof}
+For $0 \le t \le k$ compare the rotations from $i+t$ and $j+t$. They agree in $k - t$ letters, and after that come the letters at $i + k$ and $j + k$. The first is larger, so the rotation from $j + t$ is strictly smaller than the one from $i + t$.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[x=0.6cm,y=0.6cm,font=\small]
+\foreach \y/\n in {0/i,-1.5/j}{\fill[mint] (0,\y) rectangle (5,\y+1);\draw[ink] (0,\y) rectangle (5,\y+1);\node[anchor=east] at (-0.2,\y+0.5){from $\n$};}
+\node at (2.5,0.5){$k$ equal letters};\node at (2.5,-1){$k$ equal letters};
+\draw[accent,thick] (5,0) rectangle (6,1);\node at (5.5,0.5){\code{c}};\draw[accent,thick] (5,-1.5) rectangle (6,-0.5);\node at (5.5,-1){\code{a}};
+\draw[dashed,ink] (2,1.3)--(2,-1.8);\node[anchor=south] at (2,1.2){$t$};
+\node[anchor=west,align=left] at (6.8,-0.25){starting $t$ letters later,\\ the same \code{c} against \code{a} decides};
+\end{tikzpicture}
+\end{center}
+
+So $i$ may jump to $i + k + 1$, and $k$ starts again at $0$. The other case is the mirror image. If the two candidates meet, move one of them on by one.
+
+\cppfile{lyndon/min_rotation.hpp}{Start of the smallest rotation}
+
+\begin{example}[\code{bacabaab}]
+\begin{center}\small
+\begin{tabular}{@{}cccll@{}}
+\toprule
+$i$ & $j$ & equal letters $k$ & then & action\\\midrule
+0 & 1 & 0 & \code{b} against \code{a} & $i = 1$ meets $j$, so $j = 2$\\
+1 & 2 & 0 & \code{a} against \code{c} & $j = 3$\\
+1 & 3 & 1 (\code{a}) & \code{c} against \code{b} & $i = 3$ meets $j$, so $j = 4$\\
+3 & 4 & 0 & \code{a} against \code{b} & $j = 5$\\
+3 & 5 & 1 (\code{a}) & \code{b} against \code{a} & $i = 5$ meets $j$, so $j = 6$\\
+5 & 6 & 1 (\code{a}) & \code{a} against \code{b} & $j = 8 = n$, stop\\\bottomrule
+\end{tabular}
+\end{center}
+The answer is $5$, the rotation \code{aabbacab}.
+\end{example}
+
+\textbf{Why the result is right.} At any time, every start below $\max(i, j)$ other than $i$ and $j$ has been ruled out, because a candidate moves only past starts covered by the claim. A smallest rotation is never ruled out. If one candidate leaves the string, the smallest start must be the other one. If the loop ends because $k = n$, the rotations from $i$ and $j$ are equal. Then the string looks the same after turning it by $d = |i - j|$. Let $x$ be the smallest correct start. It cannot be greater than $\max(i,j)$, since then $x - d$ would be a smaller correct start. So it is $i$ or $j$, both are correct, and the function returns the smaller.
+
+\textbf{Cost.} Every failed comparison with $k$ equal letters before it moves a candidate by at least $k + 1$. The candidates move by at most about $2n$ in total before one leaves the string, and the last streak has at most $n$ letters. That makes at most about $3n$ comparisons.
+
+Two strings are rotations of each other exactly when their smallest rotations are equal, and the smallest rotation can be stored in a set or a hash map. By Claim~\ref{lyndon:rotation}, the smallest rotation is a Lyndon word, unless the string is a shorter string repeated several times, in which case it is a Lyndon word repeated.
+
+\section{Longest Lyndon word at each position}
+
+Duval's algorithm finds the longest Lyndon word that starts at position $0$. For the last topic we need it for every start.
+
+\begin{claim}\label{lyndon:next}
+Let $e$ be the first position after $i$ whose suffix $s[e..n)$ is smaller than $s[i..n)$, or $e = n$ if there is none. Then $s[i..e)$ is the longest Lyndon word starting at $i$.
+\end{claim}
+\begin{proof}
+\emph{It is a Lyndon word.} Let $i < t < e$. The suffix at $t$ is larger than the one at $i$. Suppose $s[t..e)$ is not larger than $s[i..e)$. Then no differing letter can decide in favour of $t$ before position $e$, and none can decide against it, as the suffix at $t$ is larger. So $s[t..e)$ is equal to the beginning of $s[i..e)$. Remove these $e - t$ equal letters from both suffixes: the suffix at $e$ is larger than the suffix at $t' = i + e - t$. For $e = n$ this is impossible, since the empty string is not larger than anything. For $e < n$, the position $t'$ lies strictly between $i$ and $e$, so the suffix at $t'$ is larger than the one at $i$. Then so is the suffix at $e$, against its choice.
+
+\emph{No longer one is.} Suppose $s[i..b)$ with $b > e$ is a Lyndon word. Its proper suffix $s[e..b)$ is larger, and because it is shorter, a differing letter decides this. The same letter makes the suffix at $e$ larger than the one at $i$, a contradiction.
+\end{proof}
+
+Finding the next smaller suffix for all $i$ is the ``next smaller element'' problem, which a stack solves (\chref{monotonic-stack-queue}). Two suffixes are compared through their longest common prefix in $O(1)$ (\chref{suffix-array}).
+
+\section{Runs: all repetitions at once}
+
+A string of length $m$ has \emph{period} $p$ if letters at distance $p$ are always equal. \code{abcabcab} has period 3.
+
+\begin{definition}
+A \emph{run} of $s$ is a triple $(l, r, p)$ such that $p$ is the smallest period of $s[l..r)$, the length $r - l$ is at least $2p$, and the period cannot be extended: $l = 0$ or $s[l-1] \ne s[l-1+p]$, and $r = n$ or $s[r] \neq s[r-p]$.
+\end{definition}
+
+\begin{center}
+\begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\small]
+\foreach \c [count=\i from 0] in {m,i,s,s,i,s,s,i,p,p,i}{\node[draw=ink!50,minimum width=0.75cm,minimum height=0.5cm,inner sep=0pt] at (\i+0.5,0){\code{\c}};\node[font=\scriptsize,text=ink!70] at (\i+0.5,0.95){\i};}
+\draw[accent,very thick,|-|] (1,-1.1)--(8,-1.1);\node[anchor=west] at (11.4,-1.1){$(1, 8, 3)$};
+\foreach \a in {2,5,8}\draw[ink,very thick,|-|] (\a,-2.1)--(\a+2,-2.1);
+\node[anchor=west] at (11.4,-2.1){$(2,4,1)$, $(5,7,1)$, $(8,10,1)$};
+\end{tikzpicture}
+\end{center}
+
+Every \emph{square}, a substring $xx$, lies inside a run whose period divides $|x|$. (Take the smallest period $p$ of $xx$. Together with $|x|$ it satisfies the condition of Fine and Wilf, which \chref{palindromic-tree} proves, so $p$ divides $|x|$. Then extend $xx$ in both directions as far as the period $p$ holds.) So the list of runs describes all repetitions in the string. A string can contain about $n^2/4$ occurrences of squares, for example \code{aaaa...a}, but only few runs. Kolpakov and Kucherov proved in 1999 that the number is $O(n)$. In 2015 Bannai and others proved with Lyndon words that it is less than $n$, and that the sum of $(r-l)/p$ over all runs is less than $3n$. We leave those two exact bounds unproved. The idea behind them gives an algorithm, and that part we can prove.
+
+\begin{claim}\label{lyndon:runs}
+Let $(l, r, p)$ be a run. Under the normal order of the letters or under the reversed one, there is a position $i$ in the run such that the longest Lyndon word starting at $i$ has length $p$ and lies inside the run.
+\end{claim}
+\begin{proof}
+If $r < n$, choose the order in which $s[r]$ is smaller than $s[r-p]$. If $r = n$, either order will do. Look at the $p$ words of length $p$ that start at $l, \dots, l+p-1$. They lie inside the run and are all rotations of $s[l..l+p)$. They are all different: two equal ones would make the string $s[l..l+p)$ a repetition of a shorter one, and the run would have a smaller period. So exactly one of them, $w = s[i..i+p)$, is smallest, and by Claim~\ref{lyndon:rotation} it is a Lyndon word.
+
+From $i$ on, the string reads $w \cdots w w'$ up to position $r$, and then it ends or has a letter smaller than the one a period earlier. This is the third case of Duval's algorithm. By Claim~\ref{lyndon:cut} the first factor of $s[i..n)$ is $w$, and the first factor is the longest Lyndon prefix.
+\end{proof}
+
+So this finds every run: for both orders and every $i$, take the longest Lyndon word $s[i..e)$, set $p = e - i$, and extend the period $p$ as far as possible to both sides. To the right we compare the suffixes starting at $i$ and $e$, and to the left the prefixes ending there. If the resulting piece has length at least $2p$, report it.
+
+Nothing false is reported either. The extension makes the piece maximal for the period $p$. If it had a smaller period $q$, then $s[i..e)$ would have the period $q$ too, and its last $p - q$ letters would equal its first $p - q$ letters. But no proper suffix of a Lyndon word is also a prefix.
+
+This gives at most $2n$ reports, two for each $i$, and different positions may report the same run, so we sort and remove duplicates. It also shows that there are at most $2n$ runs.
+
+\begin{example}[\code{mississippi} under the normal order]
+At $i = 4$ the suffix is \code{issippi}. The next smaller suffix is \code{ippi} at $e = 7$, so the longest Lyndon word is \code{iss} and $p = 3$. To the right, the suffixes at $4$ and $7$ agree in one letter, so $r = 7 + 1 = 8$. To the left, the prefixes ending before $4$ and before $7$ agree in three letters (\code{iss}), and then \code{m} meets \code{i}, so $l = 4 - 3 = 1$. The length is $7 \ge 6$: report $(1, 8, 3)$.
+
+At $i = 1$ the next smaller suffix starts at $4$, and the same run is found again. At $i = 8$ the suffix \code{ppi} has the next smaller suffix \code{pi} at $9$, which leads to $(8, 10, 1)$.
+
+In \code{aab} the run \code{aa} is followed by a larger letter. The normal order finds the word \code{aab} at position $0$ and \code{ab} at position $1$. Only the reversed order, where \code{b} is smaller than \code{a}, finds $(0, 2, 1)$.
+\end{example}
+
+\cppfile{lyndon/runs.hpp}{All runs of a string}
+
+When the order of the letters is reversed, a proper prefix still counts as smaller than the whole. That is why \code{smaller} returns true in both orders if suffix $a$ ends first. The common prefixes come from a structure for $s$ and the common suffixes from one for the reversed string. Building these takes $O(n \log n)$ and dominates the running time.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Strict or not.} Equal factors are allowed in the factorisation, so \code{aaa} has three factors. A Lyndon word itself is strictly smaller than its suffixes, so \code{aa} is not one.
+\item \textbf{Cutting too much.} In the third case of Duval only complete copies of $w$ are final. The rest $w'$ must be read again.
+\item \textbf{Candidates that meet.} If $i = j$ is not repaired in the search for the smallest rotation, all $n$ letters agree and the answer is wrong.
+\item \textbf{Smallest suffix and smallest rotation.} They can start at different places. For \code{aabaa} the smallest suffix is \code{a} at position $4$, but the smallest rotation \code{aaaab} starts at $3$.
+\item \textbf{Largest instead of smallest.} Turn the letters around and not the string. Reversing the string changes the set of suffixes.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Lyndon Factorization}{https://judge.yosupo.jp/problem/lyndon_factorization}{Easy}
+\prob{SPOJ}{Glass Beads}{https://www.spoj.com/problems/BEADS/}{Easy}
+\prob{CSES}{Minimal Rotation}{https://cses.fi/problemset/task/1110}{Medium}
+\prob{Library Checker}{Run Enumerate}{https://judge.yosupo.jp/problem/runenumerate}{Hard}
+\prob{Codeforces}{Have You Ever Heard About the Word?}{https://codeforces.com/problemset/problem/319/D}{2800}
+\prob{Codeforces}{Cutting the Line}{https://codeforces.com/problemset/problem/594/E}{3100}
+\prob{Codeforces}{Speckled Band}{https://codeforces.com/problemset/problem/1043/G}{3500}
+\end{problems}
