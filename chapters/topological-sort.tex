@@ -1,0 +1,213 @@
+\chapter{Topological Sorting and DAGs}\label{ch:topological-sort}
+\chapterinfo{2}{\chref{graph-traversal}, \chref{dp-introduction}}{$O(n + m)$ for ordering, cycle detection and each DP in this chapter, where $n$ is the number of vertices and $m$ the number of edges}
+
+Some things have to happen before others. You cannot paint a frame that has not been built, and you cannot build it before the parts arrive. Given a list of such rules, we want an order that respects all of them, or a proof that no such order exists.
+
+The rules form a directed graph. Each task is a vertex, and an edge $u \to v$ means ``$u$ must come before $v$''. A \emph{topological order} of a directed graph is a list of all its vertices, each exactly once, in which every edge goes from an earlier vertex to a later one.
+
+Trying every order means $n!$ lists for $n$ tasks. That is already $3.6$ million for $n = 10$. We shall find an order in time proportional to the size of the input.
+
+\section{When does an order exist?}
+
+If the graph has a directed cycle $v_0 \to v_1 \to \dots \to v_k \to v_0$, there is no topological order: $v_0$ would have to come before $v_1$, which comes before $v_2$, and so on, until $v_0$ has to come before itself. A directed graph without directed cycles is called a \emph{directed acyclic graph}, or DAG.
+
+It turns out that a cycle is the only obstacle. To see why, ask which vertex could come first. It must be one with no incoming edges. The number of edges into a vertex is its \emph{indegree}, so we want a vertex of indegree 0.
+
+\begin{claim}
+Every DAG with at least one vertex has a vertex of indegree 0.
+\end{claim}
+\begin{proof}
+Suppose every vertex has an incoming edge. Start anywhere and keep walking backwards along incoming edges. We are never stuck, but there are only $n$ vertices, so within $n$ steps we come back to a vertex already visited. The part of the walk between the two visits, read forwards, is a directed cycle. A DAG has none, so the assumption was wrong.
+\end{proof}
+
+Put such a vertex first and delete it together with its outgoing edges. Deleting things cannot create a cycle, so what is left is again a DAG, and it has a vertex of indegree 0 again. Repeating this until nothing is left produces a topological order. So a directed graph has a topological order if and only if it is a DAG.
+
+\section{Kahn's algorithm}
+
+The argument above is already an algorithm. Done naively, searching for a vertex of indegree 0 in each round takes $O(n)$ per round and $O(n^2)$ in total. But the indegrees change only a little per round: deleting $u$ lowers the indegree of $v$ by one for each edge $u \to v$. So a vertex can become free only at the moment when one of its incoming edges is deleted, and that is when we check it.
+
+\begin{idea}
+Keep for each vertex the number of incoming edges that have not been deleted yet. Keep a queue of vertices for which this number is 0. Repeatedly take one out, append it to the order, and lower the number for each vertex it points to. Whenever a number drops to 0, that vertex joins the queue.
+\end{idea}
+
+\begin{example}
+Six tasks for building a small machine. The number under the name is the task's duration in days, which we need only later.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.66cm,inner sep=0pt,font=\small},e/.style={-{Stealth},thick,ink},l/.style={font=\scriptsize,align=center}]
+\node[v] (3) at (0,0) {3};\node[v] (1) at (0,-2.1) {1};\node[v] (4) at (3,0) {4};\node[v] (0) at (3,-2.1) {0};\node[v] (5) at (6,0) {5};\node[v] (2) at (6,-2.1) {2};
+\draw[e] (3)--(4);\draw[e] (1)--(4);\draw[e] (1)--(0);\draw[e] (4)--(5);\draw[e] (4)--(2);\draw[e] (0)--(2);
+\node[l,above=1pt of 3] {design\\3 days};\node[l,below=1pt of 1] {order parts\\2 days};\node[l,above=1pt of 4] {frame\\4 days};
+\node[l,below=1pt of 0] {wiring\\2 days};\node[l,above=1pt of 5] {paint\\1 day};\node[l,below=1pt of 2] {test\\2 days};
+\end{tikzpicture}
+\end{center}
+
+The columns 0 to 5 hold the number of undeleted incoming edges. A dot means that the vertex has been placed.
+\begin{center}\small
+\begin{tabular}{@{}lccccccl@{}}
+\toprule
+Placed & 0 & 1 & 2 & 3 & 4 & 5 & Queue afterwards\\\midrule
+start & 1 & 0 & 2 & 0 & 2 & 1 & 1, 3\\
+1 & 0 & $\cdot$ & 2 & 0 & 1 & 1 & 3, 0\\
+3 & 0 & $\cdot$ & 2 & $\cdot$ & 0 & 1 & 0, 4\\
+0 & $\cdot$ & $\cdot$ & 1 & $\cdot$ & 0 & 1 & 4\\
+4 & $\cdot$ & $\cdot$ & 0 & $\cdot$ & $\cdot$ & 0 & 2, 5\\
+2 & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & 0 & 5\\
+5 & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & empty\\\bottomrule
+\end{tabular}
+\end{center}
+The order is $1, 3, 0, 4, 2, 5$. Each of the six edges goes from left to right in it.
+\end{example}
+
+In the code, vertices are only ever appended to the order, and they are also taken from the queue in the order they were appended. So one array can play both roles, with an index \code{i} marking the front of the queue.
+
+\cppfile{topological-sort/kahn.hpp}{Kahn's algorithm}
+
+\textbf{Cost.} Every vertex enters the queue at most once, and its outgoing edges are looked at once, when it is placed. Together with counting the indegrees that is $O(n + m)$.
+
+\textbf{Cycles.} If the graph has a cycle, no vertex on it can ever be placed, since each one waits for the one before it. The order then has fewer than $n$ vertices. Conversely, if the queue runs empty while vertices are left over, each of those still has an incoming edge from another leftover vertex, and the walk from the proof above finds a cycle among them. So comparing the size of the result with $n$ is a complete test for cycles. Note that the leftover vertices need not all be on cycles. Vertices that can only be started after a cycle is finished are left over too.
+
+\subsection{Choosing among several orders}
+
+The queue may hold several vertices at once, and any of them may go next. That freedom can be used. Suppose we want the order that is \emph{lexicographically smallest}: its first vertex is as small as possible, among those its second is as small as possible, and so on. The vertices that can go next are exactly those of indegree 0, and whichever we choose, the rest can always be completed. So taking the smallest available vertex each time is optimal. Replace the queue by a min-heap (\chref{heaps}). The cost becomes $O(m + n \log n)$, because each vertex enters and leaves the heap once.
+
+If the queue never holds more than one vertex, there was never a choice and the topological order is unique. Otherwise there are at least two orders. In the unique case every two consecutive vertices of the order are joined by an edge, because if they were not, swapping them would give a second valid order.
+
+\section{Topological order from DFS}
+
+DFS gives a second method, which is useful when you are already running a DFS or want to see the cycle itself. Consider the moment when the recursive call on a vertex $u$ ends. We say that $u$ is \emph{finished} at that moment.
+
+\begin{claim}
+In a DFS of a DAG, for every edge $u \to v$, vertex $v$ finishes before $u$.
+\end{claim}
+\begin{proof}
+Look at the moment when the call on $u$ tries the edge to $v$. There are three possibilities.
+\begin{enumerate}
+\item $v$ has not been visited. Then it is visited now, by a call inside the call on $u$, and the inner call ends first.
+\item $v$ is already finished. Then it finished before $u$, which is still running.
+\item The call on $v$ is still running. All running calls are nested in one another along a chain of edges, so there is a path from $v$ to $u$. With the edge $u \to v$ it closes a cycle. This cannot happen in a DAG.\qedhere
+\end{enumerate}
+\end{proof}
+
+So appending each vertex to a list as it finishes, and reversing the list at the end, gives a topological order.
+
+\begin{example}[The same six tasks with DFS]
+Starts are tried in the order $0, 1, \dots, 5$ and neighbours from smallest to largest.
+\begin{itemize}
+\item Start at 0. It leads to 2, which has no outgoing edges. So 2 finishes, then 0.
+\item Start at 1. Its neighbour 0 is finished. It leads to 4, whose neighbour 2 is finished, and on to 5. So 5 finishes, then 4, then 1.
+\item 2 is finished already. Start at 3. Its neighbour 4 is finished, so 3 finishes. Vertices 4 and 5 are finished already.
+\end{itemize}
+The finishing sequence is $2, 0, 5, 4, 1, 3$. Reversed, it is $3, 1, 4, 5, 0, 2$, which is a different order from the one before and just as valid.
+\end{example}
+
+\subsection{Printing a cycle}
+
+The third case in the proof is how we catch cycles. Give each vertex one of three states: \emph{unseen}, \emph{active} (its call is running) or \emph{done}. An edge from $u$ to an active vertex $v$ closes a cycle, and the cycle consists of the active vertices from $v$ up to $u$. If we store the active vertices in a list as we go down, the cycle is the tail of that list, starting at $v$.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,minimum size=0.66cm,inner sep=0pt,font=\small},d/.style={v,fill=black!12},a/.style={v,fill=warm},e/.style={-{Stealth},thick,ink}]
+\node[a] (a) at (0,0) {$a$};\node[a] (b) at (1.6,0) {$b$};\node[a] (c) at (3.2,0) {$c$};\node[a] (u) at (4.8,0) {$u$};\node[d] (x) at (1.6,-1.3) {$x$};\node[d] (y) at (3.2,-1.3) {$y$};
+\draw[e] (a)--(b);\draw[e] (b)--(c);\draw[e] (c)--(u);\draw[e] (b)--(x);\draw[e] (u)--(y);\draw[e] (x)--(y);
+\draw[e,accent,ultra thick] (u) to[bend right=40] (b);
+\node[font=\small,anchor=west,text width=6.4cm] at (6,-0.4) {Shaded in orange: active. Grey: done. The edge $u \to b$ ends in an active vertex, so $b \to c \to u \to b$ is a cycle. The edge $u \to y$ ends in a done vertex and is harmless.};
+\end{tikzpicture}
+\end{center}
+
+Conversely, if the graph has a cycle, DFS always meets such an edge. Let $v$ be the first vertex of the cycle to be visited, and let $u$ be the one before it on the cycle. While $v$ is active, DFS reaches everything on the cycle, since nothing on it was visited earlier. In particular $u$ becomes active while $v$ is active, and then tries the edge $u \to v$.
+
+\cppfile{topological-sort/dfs_order.hpp}{Topological order by DFS, or a directed cycle}
+
+Two states are not enough. If you only record ``visited'', the edge $u \to y$ in the picture looks the same as the edge $u \to b$, and you would report a cycle in graphs that have none.
+
+\section{Dynamic programming on a DAG}\label{topological-sort:dp}
+
+A topological order tells you when it is safe to compute something. Suppose each vertex $v$ needs a value $f(v)$ that depends on the values of the vertices with an edge into $v$. If we handle vertices in topological order, all those values are ready by the time we get to $v$. This is dynamic programming (\chref{dp-introduction}) with the vertices as states and the edges as transitions. In fact every DP has such a graph behind it, and ``in which order do I fill the table'' is a question about its topological order.
+
+\subsection{Longest chain: how early can we finish?}
+
+Go back to the machine. Let $d(v)$ be the duration of task $v$, and assume that enough people are available to run any number of tasks at once. When is the earliest possible end of each task?
+
+Let $f(v)$ be the earliest time at which $v$ can be finished. Task $v$ can start only when all its prerequisites are finished, and there is no reason to wait longer. So
+\[ f(v) = d(v) + \max_{u \to v} f(u), \]
+where the maximum runs over all edges into $v$ and is taken to be 0 if there are none.
+
+\begin{example}
+Using the order $1, 3, 0, 4, 2, 5$ from before:
+\begin{center}\small
+\begin{tabular}{@{}ccccl@{}}
+\toprule
+$v$ & $d(v)$ & Edges from & $f(v)$ & \\\midrule
+1 & 2 & none & 2 & \\
+3 & 3 & none & 3 & \\
+0 & 2 & 1 & $2 + 2 = 4$ & \\
+4 & 4 & 1, 3 & $4 + \max(2, 3) = 7$ & had to wait for 3\\
+2 & 2 & 0, 4 & $2 + \max(4, 7) = 9$ & had to wait for 4\\
+5 & 1 & 4 & $1 + 7 = 8$ & had to wait for 4\\\bottomrule
+\end{tabular}
+\end{center}
+The whole project takes 9 days. Following the ``had to wait for'' column back from task 2 gives the chain $3 \to 4 \to 2$ with $3 + 4 + 2 = 9$ days. It is called the \emph{critical path}. Making any task outside it faster would not help at all.
+\end{example}
+
+If you unroll the formula, $f(v)$ is the largest total duration of any path that ends in $v$. So the same code solves the longest path problem on a DAG, with weights on the vertices. For weights on the edges, let $w(u,v)$ be the weight of the edge from $u$ to $v$, and use $\max_{u \to v} \left(f(u) + w(u, v)\right)$ instead. Replacing the maximum by a minimum gives shortest paths on a DAG in $O(n+m)$, and negative weights are no problem.
+
+On graphs with cycles, no polynomial-time algorithm is known for the longest path that visits no vertex twice. The problem is NP-hard. The order is what makes it easy here: a path in a DAG can never come back.
+
+\subsection{Counting paths}
+
+Let $c(v)$ be the number of different paths from a fixed vertex $s$ to $v$. Every such path other than the single vertex $s$ has a last edge $u \to v$. Paths with different last edges are different, and a path ending with that edge is a path from $s$ to $u$ followed by it. So
+\[ c(s) = 1, \qquad c(v) = \sum_{u \to v} c(u) \quad \text{for } v \ne s. \]
+In our example with $s = 1$ this gives $c(1) = 1$, $c(0) = 1$, $c(4) = 1$, $c(5) = 1$ and $c(2) = c(0) + c(4) = 2$. For $v = 3$ the sum is empty, so $c(3) = 0$.
+
+The numbers can be huge. A row of $k$ diamonds has $2^k$ paths, so problems usually ask for the count modulo some number.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\scriptsize},e/.style={-{Stealth},thick,ink}]
+\foreach \i/\c in {0/1,1/2,2/4,3/8} \node[v,fill=soft] (a\i) at (\i*2.4,0) {\c};
+\foreach \i/\c in {0/1,1/2,2/4} {\node[v] (b\i) at (\i*2.4+1.2,0.75) {\c};\node[v] (c\i) at (\i*2.4+1.2,-0.75) {\c};
+ \pgfmathtruncatemacro{\j}{\i+1}\draw[e] (a\i)--(b\i);\draw[e] (a\i)--(c\i);\draw[e] (b\i)--(a\j);\draw[e] (c\i)--(a\j);}
+\node[font=\small,anchor=west] at (7.9,0) {$c(v)$ written in each vertex};
+\end{tikzpicture}
+\end{center}
+
+\cppfile{topological-sort/dag_dp.hpp}{Earliest finishing times and path counts}
+
+Both functions push values forward along outgoing edges instead of collecting them along incoming ones. This is only a matter of convenience: we have \code{adj}, which lists outgoing edges. When \code{u} comes up in the order, all edges into it start at earlier vertices, so its value is final before it is passed on.
+
+\subsection{What does not add up}
+
+A tempting third example is ``how many vertices are reachable from $v$?'' It looks as if we could add up the answers of the out-neighbours. But a vertex reachable through two of them would be counted twice, as happens in every diamond above. Paths can be split by their last edge into groups that do not overlap. Reachable vertices cannot. In general you have to keep the whole set for each vertex. With one bit per vertex that costs about $nm/64$ steps and $n^2$ bits, as in \chref{bitset-tricks}.
+
+Before writing a DAG DP that sums, ask whether each object is counted through exactly one edge. For a maximum or a minimum, counting something twice does no harm.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Edges the wrong way round.} ``$a$ depends on $b$'' means the edge goes from $b$ to $a$. Write the direction down before coding. If all edges are reversed, a topological order comes out exactly backwards.
+\item \textbf{Forgetting the cycle test.} Kahn's algorithm does not crash on a cyclic graph. It quietly returns a short list, and a DP on that list gives wrong values.
+\item \textbf{Repeated edges.} If the input contains $u \to v$ twice, the counter for $v$ must be raised twice and lowered twice. The code above does this. Removing duplicates in only one of the two places breaks it. For counting paths, check whether the statement treats equal edges as different.
+\item \textbf{Starting values for a DP from one source.} In \code{countPaths}, unreachable vertices keep the value 0, which is right for a sum. For longest paths from a fixed start, they need $-\infty$ and must not be used for transitions. Vertices that come before $s$ in the order are not reachable from $s$.
+\item \textbf{``Smallest order'' has two meanings.} The lexicographically smallest list is not the same as giving vertex 0 the earliest possible place, then vertex 1, and so on. With three vertices and the single edge $2 \to 0$, the first is $1, 2, 0$ and the second is $2, 0, 1$.
+\item \textbf{Recursion depth when testing at home.} Judges mostly give the stack the full memory limit, but a local terminal often allows only 8 MB, and a path of $2 \cdot 10^5$ vertices can overflow that. On Linux, \code{ulimit -s unlimited} fixes it. Kahn's algorithm has no recursion.
+\end{itemize}
+\end{pitfall}
+
+\section{Graphs that are secretly DAGs}
+
+Many graphs come with a topological order for free. If every edge leads to a larger number, a later day or a smaller remaining amount, sorting by that quantity is enough, and no algorithm from this chapter is needed. It is worth looking for such a quantity first.
+
+When a graph does have cycles, you can still get a DAG out of it by merging each group of vertices that can reach each other into one. That is the subject of \chref{scc}, and the DP from this chapter then runs on the merged graph.
+
+\begin{problems}
+\prob{CSES}{Course Schedule}{https://cses.fi/problemset/task/1679}{Easy}
+\prob{Kattis}{Pick up sticks}{https://open.kattis.com/problems/pickupsticks}{Easy}
+\prob{AtCoder}{Longest Path}{https://atcoder.jp/contests/dp/tasks/dp_g}{Easy}
+\prob{Kattis}{Build Dependencies}{https://open.kattis.com/problems/builddeps}{Easy}
+\prob{CSES}{Round Trip II}{https://cses.fi/problemset/task/1678}{Medium}
+\prob{CSES}{Longest Flight Route}{https://cses.fi/problemset/task/1680}{Medium}
+\prob{Codeforces}{Fox And Names}{https://codeforces.com/problemset/problem/510/C}{1600}
+\prob{USACO}{Timeline}{https://usaco.org/index.php?page=viewproblem2\&cpid=1017}{Medium}
+\prob{Codeforces}{Substring}{https://codeforces.com/problemset/problem/919/D}{1700}
+\prob{Codeforces}{Directing Edges}{https://codeforces.com/problemset/problem/1385/E}{2000}
+\prob{USACO}{Milking Order}{https://usaco.org/index.php?page=viewproblem2\&cpid=838}{Medium}
+\prob{oj.uz}{Bitaro's Party}{https://oj.uz/problem/view/JOI18_bitaro}{Hard}
+\end{problems}
