@@ -4,7 +4,20 @@
 #include "graph-traversal/bipartite.hpp"
 #include "graph-traversal/grid_bfs.hpp"
 #include "graph-traversal/zero_one_bfs.hpp"
+#include <pthread.h>
 #define CHECK(c) do { if (!(c)) { cerr << "failed line " << __LINE__ << "\n"; exit(1); } } while (0)
+
+// Deep recursion needs more than the default 8 MB stack of a local shell.
+void withBigStack(void (*f)()) {
+    static void (*job)();
+    job = f;
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setstacksize(&a, 512u << 20);
+    pthread_t t;
+    CHECK(pthread_create(&t, &a, [](void*) -> void* { job(); return nullptr; }, nullptr) == 0);
+    pthread_join(t, nullptr);
+}
 const int INF = 1e9;
 
 vector<vector<int>> floyd(vector<vector<int>> d) {
@@ -14,7 +27,7 @@ vector<vector<int>> floyd(vector<vector<int>> d) {
     return d;
 }
 
-int main() {
+void run() {
     mt19937 rng(1);
     for (int it = 0; it < 20000; it++) {
         int n = rng() % 9, m = n ? rng() % 13 : 0;
@@ -131,3 +144,5 @@ int main() {
     vector<string> g(2000, string(2000, '.'));
     CHECK(gridDistances(g, {{0, 0}})[1999][1999] == 3998);
 }
+
+int main() { withBigStack(run); }
