@@ -1,0 +1,216 @@
+\chapter{Linear Programming and Simplex}\label{ch:simplex}
+\chapterinfo{5}{\chref{gaussian-elimination}, \chref{max-flow}}{$O(nm)$ per pivot for $n$ variables and $m$ constraints; few pivots in practice, exponentially many in the worst case}
+
+A bakery has 4 hours of oven time, 9 kg of flour and 3 kg of butter. A batch of biscuits uses 1 hour, 1 kg of flour and 1 kg of butter and earns 3. A batch of bread uses 1 hour and 3 kg of flour and earns 2. Batches can be fractional. How much of each should it bake?
+
+Write $x$ for the batches of biscuits and $y$ for the batches of bread. The question becomes
+\[ \text{maximise } 3x + 2y \quad\text{subject to}\quad x + y \le 4,\quad x + 3y \le 9,\quad x \le 3,\quad x, y \ge 0. \]
+A \emph{linear program}, or LP, is any problem of this kind: a linear quantity to maximise or minimise, under linear inequalities, over real numbers. A surprising number of problems have this shape, including shortest paths, maximum flow and two-player games. This chapter gives an algorithm that solves small LPs directly. It also covers duality, which is useful even when you never run the algorithm, and explains when the best answer is guaranteed to be an integer.
+
+\section{Standard form}
+
+We fix one shape. There are $n$ variables $x_1, \dots, x_n$ and $m$ constraints. The numbers $a_{ij}$, $b_i$ and $c_j$ are given.
+\[ \text{maximise } \sum_{j=1}^{n} c_j x_j \quad\text{subject to}\quad \sum_{j=1}^{n} a_{ij} x_j \le b_i \ \ (1 \le i \le m), \qquad x_j \ge 0 \ \ (1 \le j \le n). \]
+The quantity being maximised is the \emph{objective}. A point $(x_1, \dots, x_n)$ that satisfies all the inequalities is \emph{feasible}. In short notation with vectors and a matrix: maximise $c \cdot x$ with $Ax \le b$ and $x \ge 0$.
+
+Everything else can be rewritten into this form.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+You have & Write instead\\\midrule
+minimise $c \cdot x$ & maximise $-c \cdot x$, then negate the answer\\
+$\sum a_{ij}x_j \ge b_i$ & $\sum (-a_{ij})x_j \le -b_i$\\
+$\sum a_{ij}x_j = b_i$ & both $\le b_i$ and $\ge b_i$\\
+a variable $x_j$ that may be negative & $x_j = u - v$ with new variables $u, v \ge 0$\\
+minimise the largest of several expressions $e_1, e_2, \dots$ & minimise a new variable $t$ with $e_i \le t$ for each $i$\\
+minimise $|e|$ & minimise $t$ with $e \le t$ and $-e \le t$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{The picture}
+
+With two variables, each constraint keeps one side of a line, and the feasible points form a convex polygon. All points where the objective equals some value $z$ lie on a line, and increasing $z$ slides that line in a fixed direction. We want the last position in which it still touches the polygon.
+
+\begin{center}
+\begin{tikzpicture}[scale=1.25,>={Stealth[length=2.2mm]}]
+\fill[soft](0,0)--(3,0)--(3,1)--(1.5,2.5)--(0,3)--cycle;
+\draw[->](-0.2,0)--(5.1,0)node[right]{$x$};\draw[->](0,-0.2)--(0,4.0)node[above]{$y$};
+\draw[ink](0.2,3.8)--(4.2,-0.2);\node[ink,font=\small]at(4.55,0.28){$x+y=4$};
+\draw[ink](-0.3,3.1)--(4.4,1.533);\node[ink,font=\small,right]at(4.4,1.55){$x+3y=9$};
+\draw[ink](3,-0.25)--(3,3.5)node[above,font=\small]{$x=3$};
+\draw[accent,dashed](1.35,3.475)--(3.55,0.175);\node[accent,font=\small]at(1.35,3.72){$3x+2y=11$};
+\draw[->,very thick,leaf](0,0)--(2.93,0);\draw[->,very thick,leaf](3,0)--(3,0.93);
+\foreach \p/\a/\t in {(0,0)/below left/{(0,0)},(3,0)/below right/{(3,0)},(1.5,2.5)/above right/{},(0,3)/left/{(0,3)}}{\fill \p circle(1.6pt);\node[font=\scriptsize,\a]at \p{$\t$};}
+\fill[accent](3,1)circle(2.2pt);\node[font=\scriptsize,right]at(3.06,1.0){$(3,1)$};
+\end{tikzpicture}
+\end{center}
+
+The best point here is the corner $(3, 1)$ with value $11$. The picture suggests an algorithm: start at a corner, walk along an edge to a neighbouring corner that is better, and stop when no neighbour is better. The green arrows show such a walk. This is the simplex algorithm. In more dimensions we cannot look at a picture, so we need to do the walk with algebra.
+
+\section{Pivots by hand}
+
+For each constraint, introduce a \emph{slack variable}: the amount by which the left side is below the right side. In the bakery,
+\begin{align*}
+s_1 &= 4 - x - y\\
+s_2 &= 9 - x - 3y\\
+s_3 &= 3 - x\\
+z &= 0 + 3x + 2y
+\end{align*}
+and a point is feasible exactly when $x, y, s_1, s_2, s_3$ are all at least $0$. We wrote $z$ for the objective.
+
+Such a system is called a \emph{dictionary}. The variables on the left are \emph{basic}, and those on the right are \emph{nonbasic}. Setting all nonbasic variables to $0$ gives a point, which we can read off from the constants: here $x = y = 0$ and $(s_1, s_2, s_3) = (4, 9, 3)$. This is the corner $(0, 0)$. In general, the zero variables are the tight inequalities, and a corner is a place where enough inequalities are tight to fix the point.
+
+\begin{idea}
+In the row for $z$, a nonbasic variable with a positive coefficient is worth increasing. Increase it until some basic variable is about to become negative. Then let these two variables swap sides.
+\end{idea}
+
+\begin{example}[Worked example: two pivots]
+\textbf{First pivot.} In $z = 3x + 2y$ the variable $x$ has the larger coefficient, so $x$ enters. Keep $y = 0$. The rows allow $x \le 4$ (from $s_1$), $x \le 9$ (from $s_2$) and $x \le 3$ (from $s_3$). The tightest is $s_3$, so $s_3$ leaves. Solve its row for $x$, giving $x = 3 - s_3$, and substitute this everywhere:
+\begin{align*}
+x &= 3 - s_3\\
+s_1 &= 1 + s_3 - y\\
+s_2 &= 6 + s_3 - 3y\\
+z &= 9 - 3s_3 + 2y
+\end{align*}
+Setting $s_3 = y = 0$ gives $x = 3$ and $z = 9$. We are at the corner $(3, 0)$.
+
+\textbf{Second pivot.} Only $y$ has a positive coefficient, so $y$ enters. The limits are $y \le 1$ from $s_1$ and $y \le 6/3 = 2$ from $s_2$. The row of $x$ does not contain $y$ and gives no limit. So $s_1$ leaves, with $y = 1 + s_3 - s_1$:
+\begin{align*}
+x &= 3 - s_3\\
+y &= 1 + s_3 - s_1\\
+s_2 &= 3 - 2s_3 + 3s_1\\
+z &= 11 - s_3 - 2s_1
+\end{align*}
+Now $z = 11$ at the corner $(3, 1)$, and no coefficient in the last row is positive.
+\end{example}
+
+\subsection{Why we may stop}
+
+Every feasible point satisfies the equation $z = 11 - s_3 - 2s_1$, because the dictionaries are the same equations in a different arrangement. At a feasible point $s_1, s_3 \ge 0$, so $z \le 11$ there. We have reached $11$, so it is optimal. The argument works for any dictionary in which no coefficient in the row of $z$ is positive. It never used the picture.
+
+\subsection{Two other ways it can go}
+
+\textbf{Unbounded.} If the entering variable is not limited by any row, we can increase it forever and $z$ grows without limit. The LP has no maximum.
+
+\textbf{No progress.} If a basic variable is already $0$, it may limit the entering variable to $0$. The pivot then changes the dictionary but not the point. This is called a \emph{degenerate} pivot. It is harmless once, but a series of degenerate pivots can return to an earlier dictionary and loop forever.
+
+If every pivot increases $z$, no dictionary can repeat, and since a dictionary is determined by which $m$ of the $n + m$ variables are basic, there are finitely many. So looping needs an unbroken run of degenerate pivots. \emph{Bland's rule} prevents it: number the variables, and among all candidates to enter, and among all rows tied for the tightest limit, always take the variable with the smallest number. It is a theorem that this never cycles. The proof is a page of case analysis and we do not include it. Bland's rule tends to need more pivots than taking the largest coefficient, so our code uses the largest coefficient and switches to Bland's rule while the point is not moving. As soon as $z$ grows we are safe from repeats and can switch back.
+
+\section{Starting when the origin is not allowed}
+
+The first dictionary needs all constants $b_i \ge 0$. If some $b_i$ is negative, the origin violates that constraint and we must first find some feasible corner. The trick is to use the same algorithm on a helper problem.
+
+Add one new variable $x_0 \ge 0$ and relax every constraint to $\sum_j a_{ij}x_j \le b_i + x_0$. For large $x_0$ everything is satisfied. The original problem is feasible exactly when the relaxed one has a solution with $x_0 = 0$. So maximise $-x_0$ and see if the maximum is $0$.
+
+Its first dictionary has rows $s_i = b_i - \sum_j a_{ij}x_j + x_0$, still with negative constants. One special pivot fixes that. Let row $r$ have the most negative constant $b_r$. Bring $x_0$ in and let $s_r$ leave, so $x_0 = -b_r + \sum_j a_{rj}x_j + s_r$. The constant of row $r$ becomes $-b_r > 0$, and that of any other row $i$ becomes $b_i - b_r \ge 0$, since $b_r$ was the smallest. From there the ordinary algorithm runs.
+
+This is \emph{phase 1}. If it ends with $x_0 > 0$, the LP is \emph{infeasible}. Otherwise $x_0 = 0$. Should $x_0$ still be basic, pivot it out with any nonzero entry in its row, which moves nothing because its value is $0$. From then on we never let $x_0$ enter again. Then \emph{phase 2} continues with the true objective from the feasible corner.
+
+\begin{example}[Phase 1 in small]
+Take the constraints $-x - y \le -2$ (that is, $x + y \ge 2$) and $x \le 3$. The helper dictionary is $s_1 = -2 + x + y + x_0$, $\ s_2 = 3 - x + x_0$, with objective $-x_0$. The special pivot gives $x_0 = 2 - x - y + s_1$, then $s_2 = 5 - 2x - y + s_1$, and the objective is $-2 + x + y - s_1$. Now $x$ enters. Its limits are $2$ from $x_0$ and $5/2$ from $s_2$. So $x_0$ leaves and $x = 2$. The objective is $0$ and $(2, 0)$ is a feasible corner.
+\end{example}
+
+\section{The code}
+
+The program stores each row as an equation with everything except the constant on the left. For a row with basic variable $B$ and nonbasic variables $N_1, N_2, \dots$, the entries $D_{ij}$ mean
+\[ B + \sum_j D_{ij} N_j = \text{constant}. \]
+So a limit on the entering column $s$ comes from entries $D_{is} > 0$ and equals the constant divided by $D_{is}$. The rows of the objectives use the same convention with $z$ as $B$, which is why they start as $-c_j$ and why a \emph{negative} entry marks a useful variable.
+
+Pivot on row $r$, column $s$, with $p = D_{rs}$. The row says $B_r + p N_s + \sum_{j \ne s} D_{rj}N_j = \text{constant}$. Dividing by $p$ expresses $N_s$ through the others: the entries become $D_{rj}/p$, and the old basic variable $B_r$ gets the entry $1/p$. In another row $i$ we replace $N_s$ by this, so $D_{ij}$ becomes $D_{ij} - D_{is}D_{rj}/p$, and the entry for $B_r$ is $-D_{is}/p$. The new column $s$ belongs to $B_r$, so nothing has to move in memory.
+
+\cppfile{simplex/simplex.hpp}{Two-phase simplex}
+
+A pivot costs $O(nm)$. The number of pivots is usually a small multiple of $m$, though there are LPs in which the largest-coefficient rule visits all $2^n$ corners of a distorted cube. For $n = m = 200$ expect well under a second on ordinary inputs. The numbers are \code{long double}. If the input has very different magnitudes, scale it first so that the entries are close to $1$.
+
+\section{Duality: proving a bound}
+
+Forget the algorithm for a moment. How could you convince somebody that the bakery cannot earn more than $11$? Combine the constraints. Take the first one twice and the third one once:
+\[ 2(x + y) + 1 \cdot x \le 2 \cdot 4 + 1 \cdot 3, \qquad\text{that is}\qquad 3x + 2y \le 11. \]
+That is a complete proof in one line. Let us search for such proofs in general.
+
+Multiply constraint $i$ by a number $y_i \ge 0$ (nonnegative, so that the inequality keeps its direction) and add everything:
+\[ \sum_{j} \Bigl(\sum_i y_i a_{ij}\Bigr) x_j \;\le\; \sum_i y_i b_i. \]
+If the coefficient of each $x_j$ on the left is at least $c_j$, then because $x_j \ge 0$ the left side is at least $\sum_j c_j x_j$, and $\sum_i y_i b_i$ is an upper bound for the objective. We want the best such bound, and finding it is again an LP:
+\[ \text{minimise } \sum_{i=1}^{m} b_i y_i \quad\text{subject to}\quad \sum_{i=1}^{m} a_{ij} y_i \ge c_j \ \ (1 \le j \le n), \qquad y_i \ge 0. \]
+It is called the \emph{dual}, and the original is the \emph{primal}. The dual has one variable per primal constraint and one constraint per primal variable. What we just showed is \emph{weak duality}: every feasible $y$ of the dual gives a value at least as large as every feasible $x$ of the primal.
+
+\begin{theorem}[Strong duality]
+If the primal has an optimal solution, so does the dual, and the two optimal values are equal.
+\end{theorem}
+\begin{proof}
+Run the simplex algorithm with a rule that terminates. The last dictionary has the row
+\[ z = z^* - \sum_{i=1}^{m} y_i s_i - \sum_{j=1}^{n} t_j x_j, \]
+where $z^*$ is the optimal value, and all $y_i, t_j \ge 0$ (a coefficient is $0$ if the variable is basic). The final row is only a rearrangement of the original equations. So if we substitute $s_i = b_i - \sum_j a_{ij}x_j$ and $z = \sum_j c_j x_j$, both sides become the same linear function of $x_1, \dots, x_n$. Compare them piece by piece.
+
+The constant terms give $0 = z^* - \sum_i y_i b_i$, so $\sum_i b_i y_i = z^*$. The coefficients of $x_j$ give $c_j = \sum_i y_i a_{ij} - t_j$, so $\sum_i a_{ij} y_i = c_j + t_j \ge c_j$. Thus $y$ is feasible for the dual and has value $z^*$. By weak duality nothing smaller is possible.
+\end{proof}
+
+The proof also says where to find $y$: in the last objective row, under the slack variables. In the bakery $z = 11 - 2s_1 - 0 s_2 - s_3$, so $y = (2, 0, 1)$, the multipliers we used above. The code returns them as \code{y}.
+
+\textbf{Complementary slackness.} When $x$ and $y$ are both optimal, all inequalities in the weak duality argument are equalities. So $y_i > 0$ is possible only if constraint $i$ is tight, and $x_j > 0$ only if the $j$-th dual constraint is tight. The flour constraint is not tight at $(3, 1)$, where $3 + 3 = 6 < 9$, and its multiplier is $0$. A useful way to read $y_i$ is as a price: how much the optimum would grow per extra unit of $b_i$, for small changes.
+
+If the primal has variants, the dual follows with small changes. An equality constraint gives a dual variable that may have any sign. A primal variable that may have any sign gives a dual equality.
+
+\subsection{Duality without simplex}
+
+Many famous pairs are LP duals of each other: maximum flow and minimum cut, bipartite matching and vertex cover, longest increasing chain and cover by antichains. In a contest, writing down the dual is worth trying when the primal has many variables and few constraints. Its dual has few variables, and two dual variables mean a problem in the plane. It also turns ``minimise a maximum'' into ``maximise a minimum'', and sometimes the dual has an obvious greedy.
+
+\section{An application: matrix games}
+
+Two players choose at the same time. The row player picks a row $i$, the column player picks a column $j$, and the column player pays the row player $P_{ij}$. Each may use probabilities. The row player wants probabilities $p_1, \dots, p_k$ over the $k$ rows such that the expected payment is at least $v$ \emph{whatever} column is chosen, with $v$ as large as possible:
+\[ \text{maximise } v \quad\text{subject to}\quad \sum_i p_i P_{ij} \ge v \text{ for every column } j, \quad \sum_i p_i = 1, \quad p_i \ge 0. \]
+
+There is a neat way to put this in standard form. Adding a constant to all payments adds it to $v$ and changes nothing else, so assume all $P_{ij} > 0$. Then $v > 0$, and we can divide by it. With $p'_i = p_i / v$ the constraints become $\sum_i p'_i P_{ij} \ge 1$, and $\sum_i p'_i = 1/v$. So we minimise $\sum_i p'_i$. Its dual is
+\[ \text{maximise } \sum_j q_j \quad\text{subject to}\quad \sum_j P_{ij} q_j \le 1 \text{ for every row } i, \quad q_j \ge 0, \]
+which is in standard form with positive right-hand sides, so phase 1 is not needed. The probabilities we want are its dual solution, scaled.
+
+\cppfile{simplex/matrix_game.hpp}{Value of a two-player zero-sum game}
+
+For the payments $\begin{pmatrix}3 & -1\\ -2 & 1\end{pmatrix}$, playing row 1 with probability $p$ earns $3p - 2(1-p) = 5p - 2$ against column 1 and $-p + (1 - p) = 1 - 2p$ against column 2. The smaller of the two is largest when they are equal, at $p = 3/7$, with value $1/7$. The code gives the same. By symmetry the column player's best strategy is the vector $q$, so strong duality says that both players can guarantee the same value. That is von Neumann's minimax theorem.
+
+\section{When is the answer an integer?}
+
+LPs allow fractions. Requiring integers makes the problem NP-hard in general. But for some matrices the simplex algorithm lands on integers by itself.
+
+A matrix is \emph{totally unimodular} if every square submatrix (choose some rows and equally many columns) has determinant $-1$, $0$ or $1$.
+
+\begin{theorem}
+If $A$ is totally unimodular and all $b_i$ are integers, every corner of $\{x : Ax \le b,\ x \ge 0\}$ has integer coordinates.
+\end{theorem}
+\begin{proof}
+At a corner, $n$ of the inequalities are tight and determine $x$ uniquely. Some of them say $x_j = 0$. Remove those variables. What remains is a square system $A'x' = b'$, where $A'$ is a submatrix of $A$ with nonzero determinant, so its determinant is $\pm 1$. By Cramer's rule each coordinate of $x'$ is a determinant of integers divided by $\det A' = \pm 1$, which is an integer.
+\end{proof}
+
+Two families cover most contest uses.
+
+\textbf{Intervals.} Suppose every row consists of zeros except for one block of consecutive ones. Then the matrix is totally unimodular. Any submatrix has the same form, so it is enough to look at the determinant of a square one, by induction on its size. If the first column is all zeros, the determinant is $0$. Otherwise, among the rows with a one in the first column, take one with the shortest block and subtract it from the others that have a one there. Those rows become blocks again (or zero), and the determinant does not change. Now the first column has a single one, and expanding along it leaves $\pm$ the determinant of a smaller matrix with the same form.
+
+\textbf{Bipartite graphs.} Let rows be vertices, columns be edges, and put a one where the vertex is an endpoint. For a bipartite graph this is totally unimodular. Take a square submatrix. If some column is zero, the determinant is $0$. If some column has exactly one one, expand along it and use induction. Otherwise each column has a one in a left vertex and a one in a right vertex, so the sum of the left rows equals the sum of the right rows, and the determinant is $0$.
+
+The second fact is the reason why matching and flow problems have integer optima. Bipartiteness matters. In a triangle, maximise $e_1 + e_2 + e_3$ where at each vertex the two incident edges sum to at most $1$. The LP optimum is $3/2$ with every $e_i = 1/2$, although a matching has one edge.
+
+\section{Practical advice}
+
+Before typing simplex, check whether the problem is a flow (each variable appears once with $+1$ and once with $-1$), a system of differences $x_u - x_v \le w$ (\chref{bellman-ford-floyd}), or an LP in two variables (\chref{half-plane-intersection}). Those have safer algorithms. Dense simplex is for LPs with up to a few hundred variables and constraints and no visible structure.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Rounding.} Compare with a tolerance, never with exact zero. If the answer should be an integer, round it and, when possible, check it.
+\item \textbf{Forgotten $x \ge 0$.} The standard form assumes it. A variable that may be negative has to be split.
+\item \textbf{Cycling.} A solver without protection against degenerate pivots may hang on inputs with many zeros in $b$.
+\item \textbf{Solving the wrong side.} If the primal has negative $b$ but $c \le 0$, the dual can start from the origin and needs no phase 1.
+\item \textbf{Fractions where integers are needed.} Unless you can show that the matrix is totally unimodular, or argue integrality in some other way, the LP only gives a bound.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Maximum Rent}{https://open.kattis.com/problems/maximumrent}{Easy}
+\prob{Kattis}{Cheese, If You Please}{https://open.kattis.com/problems/cheeseifyouplease}{Medium}
+\prob{Codeforces}{Freelancer's Dreams}{https://codeforces.com/problemset/problem/605/C}{2400}
+\prob{Kattis}{Goat Ropes}{https://open.kattis.com/problems/goatropes}{Hard}
+\prob{AtCoder}{Security Camera 2}{https://atcoder.jp/contests/abc224/tasks/abc224_h}{Hard}
+\prob{Codeforces}{Red and Black Tree}{https://codeforces.com/problemset/problem/375/E}{3000}
+\prob{Codeforces}{Cow and Exercise}{https://codeforces.com/problemset/problem/1307/G}{3100}
+\prob{Codeforces}{Fishingprince Plays With Array Again}{https://codeforces.com/problemset/problem/1696/G}{3300}
+\end{problems}
