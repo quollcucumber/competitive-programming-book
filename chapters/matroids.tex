@@ -99,10 +99,10 @@ Matching also suggests what to do instead. There, a matching that is stuck can s
 \begin{center}
 \begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,inner sep=1.5pt,minimum size=0.55cm,font=\small},lab/.style={font=\small,fill=white,inner sep=1.5pt}]
 \node[v](1) at (0,0){1};\node[v](2) at (2.2,0){2};\node[v](3) at (2.2,-1.9){3};\node[v](4) at (4.6,-1.9){4};
-\draw[accent,line width=2pt](1)--node[lab,above]{$a$ red}(2);
-\draw[ink,line width=2pt](2)--node[lab,right]{$b$ blue}(3);
-\draw[leaf,dashed,thick](1)--node[lab,below left]{$c$ green}(3);
-\draw[ink,dashed,thick](3)--node[lab,below]{$d$ blue}(4);
+\draw[accent,line width=2pt](1)--node[lab,above=3pt]{$a$ red}(2);
+\draw[ink,line width=2pt](2)--node[lab,right=3pt]{$b$ blue}(3);
+\draw[leaf,dashed,thick](1)--node[lab,below left=2pt]{$c$ green}(3);
+\draw[ink,dashed,thick](3)--node[lab,below=3pt]{$d$ blue}(4);
 \begin{scope}[shift={(8.2,0)},w/.style={draw=ink,rounded corners=2pt,minimum width=0.85cm,minimum height=0.6cm,font=\small},>={Stealth[length=2.2mm]}]
 \node[w,fill=soft](a) at (0,0){$a$};\node[w,fill=soft](b) at (0,-1.9){$b$};
 \node[w,fill=mint](c) at (3.4,0){$c$};\node[w,fill=warm](d) at (3.4,-1.9){$d$};
