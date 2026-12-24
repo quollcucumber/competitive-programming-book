@@ -168,7 +168,7 @@ Floyd's version spends three evaluations of $f$ and one gcd per round. The gcd i
 
 If $p$ divides one of the differences $D_1, D_2, \dots, D_{128}$, it divides their product, and it still divides the product after reducing modulo $n$, because $p$ divides $n$. So keep
 \[ q = D_1 D_2 \cdots D_{128} \bmod n \]
-and take a single gcd, $\gcd(q, n)$. One gcd becomes $128$ modular multiplications spread over the steps, which cost less.
+and take a single gcd, $\gcd(q, n)$. This replaces $128$ gcds by $128$ modular multiplications and one gcd.
 
 The danger is that a batch collects more than one prime factor. Then the gcd may be all of $n$ although the primes were found in different steps. The cure is to remember where the batch began (\code{back} in the code) and to replay it, now with a gcd in every step. During the replay we stop at the first difference that shares a factor with $n$. Only if that single gcd is $n$ do we need a new $c$.
 

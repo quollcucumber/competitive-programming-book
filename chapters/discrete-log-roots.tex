@@ -1,0 +1,265 @@
+\chapter{Primitive Roots, Discrete Logs and Modular Roots}\label{ch:discrete-log-roots}
+\chapterinfo{4}{\chref{modular-arithmetic}, \chref{euler-totient}, \chref{gcd-euclid}, \chref{hash-tables}}{Discrete log modulo $m$: $O(\sqrt m)$ time and memory. Square root modulo a prime $p$: $O(\log^2 p)$ worst case with Tonelli-Shanks, $O(\log p)$ expected with Cipolla}
+
+Fast exponentiation answers: given $a$, $x$ and a modulus $m$, what is $a^x \bmod m$? This chapter turns the question around in two ways.
+
+\begin{itemize}
+\item \textbf{Unknown exponent.} Given $a$, $b$ and $m$, find $x$ with $a^x \equiv b \pmod m$. Such an $x$ is called a \emph{discrete logarithm} of $b$ to base $a$.
+\item \textbf{Unknown base.} Given $k$, $a$ and a prime $p$, find $x$ with $x^k \equiv a \pmod p$. Such an $x$ is a $k$-th root of $a$ modulo $p$.
+\end{itemize}
+
+Over the real numbers we could use binary search, since powers grow. Modulo $m$ they jump around: the powers of $2$ modulo $13$ are $1, 2, 4, 8, 3, 6, 12, 11, \dots$. Being close to $b$ tells us nothing, and trying all exponents or all bases takes up to $m$ steps. With $m \approx 10^9$ or more we need structure instead of size. The structure is that powers repeat with a fixed period.
+
+\section{The order of a number}
+
+Let $m \ge 1$ and let $a$ be an integer with $\gcd(a, m) = 1$. There are only $m$ remainders, so among the powers $a^0, a^1, a^2, \dots$ two must agree modulo $m$, say $a^i \equiv a^j$ with $i < j$. Since $a$ has an inverse modulo $m$, we may cancel $a^i$ and get $a^{j-i} \equiv 1$. So some positive power of $a$ is $1$.
+
+\begin{definition}
+The \emph{order} of $a$ modulo $m$, written $\operatorname{ord}(a)$ when $m$ is fixed, is the smallest $e \ge 1$ with $a^e \equiv 1 \pmod m$.
+\end{definition}
+
+\begin{lemma}\label{discrete-log-roots:divides}
+$a^x \equiv 1 \pmod m$ exactly when $\operatorname{ord}(a)$ divides $x$. More generally, $a^x \equiv a^y$ exactly when $x \equiv y \pmod{\operatorname{ord}(a)}$.
+\end{lemma}
+\begin{proof}
+Let $e = \operatorname{ord}(a)$ and write $x = qe + r$ with $0 \le r < e$. Then $a^x = (a^e)^q a^r \equiv a^r$. If $r = 0$, this is $1$. If $r > 0$, it is not $1$, because $e$ is the smallest positive exponent giving $1$. For the second statement, cancel $a^y$ and apply the first one to $x - y$.
+\end{proof}
+
+Euler's theorem (\chref{euler-totient}) says $a^{\varphi(m)} \equiv 1$, where $\varphi(m)$ is the number of integers from $1$ to $m$ that have no common factor with $m$. So the order always divides $\varphi(m)$. For a prime $p$ it divides $p - 1$.
+
+\subsection{Computing the order}
+
+Start with $e = \varphi(m)$, a multiple of the order. For each prime $q$ dividing $e$, check whether $e/q$ still works, that is, whether $a^{e/q} \equiv 1$. As long as it does, replace $e$ by $e/q$.
+
+At the end no single prime can be removed from $e$. If $e$ were not the order, then $e = \operatorname{ord}(a) \cdot t$ for some $t > 1$. Any prime $q$ dividing $t$ could be removed, since $e/q$ would still be a multiple of the order. So $e$ is the order. (A prime $q$ handled early does not need another look later: if it could be removed from the final $e$, it could have been removed from the larger value as well.)
+
+For example, for $a = 3$ and $m = 13$ start with $e = 12 = 2^2 \cdot 3$. We have $3^6 \equiv 1$, so $e = 6$. Then $3^3 = 27 \equiv 1$, so $e = 3$. Finally $3^1 \not\equiv 1$, so the order is $3$.
+
+\section{Primitive roots}
+
+If some $g$ has the largest possible order $\varphi(m)$, its powers $g^0, g^1, \dots, g^{\varphi(m)-1}$ are all different. They are $\varphi(m)$ numbers without a common factor with $m$, so they are \emph{all} such numbers. Such a $g$ is a \emph{primitive root} modulo $m$.
+
+\begin{example}[Worked example: $g = 2$ modulo $13$]
+\begin{center}\small
+\begin{tabular}{@{}lcccccccccccc@{}}
+\toprule
+$x$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11\\\midrule
+$2^x \bmod 13$ & 1 & 2 & 4 & 8 & 3 & 6 & 12 & 11 & 9 & 5 & 10 & 7\\\bottomrule
+\end{tabular}
+\end{center}
+All of $1, \dots, 12$ appear, so $2$ is a primitive root modulo $13$. Put them around a clock with $12$ positions. Multiplying two numbers adds their positions, going round modulo $12$.
+
+\begin{center}
+\begin{tikzpicture}[n/.style={circle,draw=ink,fill=white,minimum size=0.7cm,inner sep=0pt,font=\small}]
+\draw[ink!30] (0,0) circle (2);
+\foreach \v [count=\i from 0] in {1,2,4,8,3,6,12,11,9,5,10,7}{
+ \node[n] (c\i) at ({90-\i*30}:2){\v};\node[font=\scriptsize,text=accent] at ({90-\i*30}:2.65){\i};}
+\begin{scope}[on background layer]\draw[leaf,thick] (c1.center)--(c5.center)--(c9.center)--cycle;\end{scope}
+\foreach \i/\v in {1/2,5/6,9/5}{\node[n,fill=mint] at ({90-\i*30}:2){\v};}
+\node[anchor=west,text width=5.8cm,font=\small] at (3.6,0){Outside: the exponent $x$. In the circle: $2^x \bmod 13$.\\[0.5em] $3 \cdot 8 = 24 \equiv 11$, and the positions satisfy $4 + 3 = 7$.\\[0.5em] The triangle joins $2, 6, 5$ at positions $1, 5, 9$. Tripling any of these positions gives $3$ modulo $12$, so all three numbers have the cube $8$.};
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+This picture is the main tool of the chapter: \emph{a primitive root turns multiplication modulo $p$ into addition modulo $p-1$}.
+
+\subsection{Do they exist?}
+
+\begin{theorem}
+Every prime $p$ has a primitive root. In fact it has exactly $\varphi(p-1)$ of them among $1, \dots, p-1$.
+\end{theorem}
+\begin{proof}
+Let $d$ divide $p - 1$, and suppose some $a$ has order $d$. The $d$ different numbers $1, a, a^2, \dots, a^{d-1}$ all satisfy $x^d \equiv 1$. A polynomial of degree $d$ has at most $d$ roots modulo a prime, so these are the only solutions of $x^d \equiv 1$. Therefore every element of order $d$ is one of the powers $a^i$ with $0 \le i < d$. The order of $a^i$ is the smallest $e$ such that $d$ divides $ie$, and that is $d / \gcd(i, d)$. It equals $d$ exactly when $\gcd(i, d) = 1$, which holds for $\varphi(d)$ values of $i$.
+
+So the number of elements of order $d$ is either $0$ or $\varphi(d)$. Every one of the $p - 1$ elements has some order dividing $p - 1$. Also $\sum_{d \mid p-1} \varphi(d) = p - 1$ (\chref{euler-totient}). If the count were $0$ for some $d$, the total would be less than $p - 1$. So it is $\varphi(d)$ for every $d$, and in particular for $d = p - 1$.
+\end{proof}
+
+For general moduli, primitive roots exist exactly for $m = 1, 2, 4$ and for $m = p^k$ and $m = 2p^k$, where $p$ is an odd prime and $k \ge 1$. We use only the prime case and leave the rest unproved. Modulo $8$, for instance, every odd number squares to $1$, so no order exceeds $2$ while $\varphi(8) = 4$.
+
+\subsection{Finding one}
+
+Try $g = 2, 3, 4, \dots$ and test each. By the argument for computing orders, $g$ is a primitive root exactly when $g^{(p-1)/q} \not\equiv 1$ for every prime $q$ dividing $p-1$. At most $15$ different primes divide a number below $10^{18}$, so one test is cheap.
+
+The number of candidates is small in practice, since a share of $\varphi(p-1)/(p-1)$ of all residues are primitive roots. For $p = 998\,244\,353$ the smallest one is $3$. Nobody has proved a bound as strong as what we observe.
+
+\cppfile{discrete-log-roots/primitive_root.hpp}{Order of an element and the smallest primitive root}
+
+The slow part is factoring $p - 1$ by trial division, $O(\sqrt p)$. For $p$ near $10^{18}$, replace it with the factorisation from \chref{miller-rabin-pollard}.
+
+\section{Discrete logarithms: baby steps and giant steps}
+
+We look for $x \ge 0$ with $a^x \equiv b \pmod m$. First assume $\gcd(a, m) = 1$. By Lemma~\ref{discrete-log-roots:divides} the powers repeat after $\operatorname{ord}(a) \le m$ steps, so if there is a solution, there is one with $0 \le x < m$. Trying them all takes $O(m)$ time.
+
+\begin{idea}[Meet in the middle]
+Let $k = \lceil \sqrt m\, \rceil$. Every $x$ from $1$ to $k^2$ can be written as $x = ik - j$ with $1 \le i \le k$ and $0 \le j < k$. Then
+\[ a^x \equiv b \iff a^{ik} \equiv b \cdot a^j . \]
+The left side depends only on $i$ and the right side only on $j$. Store the $k$ values of the right side in a hash table and look up the $k$ values of the left side.
+\end{idea}
+
+Multiplying by $a^j$ is allowed in both directions because $a$ has an inverse. The minus sign in $ik - j$ is there for convenience: with $x = ik + j$ we would have to compute inverses.
+
+The values $b \cdot a^j$ are the \emph{baby steps}, each one multiplication by $a$ away from the last. The values $a^{ik}$ are the \emph{giant steps}, each a multiplication by $a^k$.
+
+\begin{example}[Worked example: $2^x \equiv 39 \pmod{101}$]
+Here $k = \lceil\sqrt{101}\,\rceil = 11$. The baby steps are $39 \cdot 2^j \bmod 101$:
+\begin{center}\small
+\begin{tabular}{@{}lccccccccccc@{}}
+\toprule
+$j$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\\midrule
+$39 \cdot 2^j$ & 39 & 78 & 55 & 9 & 18 & 36 & 72 & 43 & 86 & \textbf{71} & 41\\\bottomrule
+\end{tabular}
+\end{center}
+A giant step multiplies by $2^{11} = 2048 \equiv 28$. The giant steps are $28, 77, 35, \mathbf{71}$ for $i = 1, 2, 3, 4$. The value $71$ is in the table at $j = 9$, so $x = 4 \cdot 11 - 9 = 35$.
+
+We computed $15$ powers, where trying exponents in order would have taken $36$.
+\end{example}
+
+To get the \emph{smallest} solution, take the first $i$ that hits. The exponents covered by $i$ are $(i-1)k + 1, \dots, ik$, and these blocks do not overlap. Inside a block, a larger $j$ means a smaller $x$, so if a value occurs for several $j$, the table keeps the largest. The exponent $x = 0$ is checked separately.
+
+\subsection{When \texorpdfstring{$a$ and $m$}{a and m} have a common factor}
+
+Let $g = \gcd(a, m) > 1$. Now $a$ has no inverse, so the equivalence above breaks. We peel off the common factor. First check $x = 0$. For $x \ge 1$, the number $a^x$ is divisible by $g$, and so is $m$, so $b$ must be divisible by $g$ too, or there is no solution. If it is, divide everything by $g$:
+\[ a^x \equiv b \pmod m \iff \frac ag \cdot a^{x-1} \equiv \frac bg \pmod{\frac mg} . \]
+This is the same kind of problem with a smaller modulus, an exponent smaller by one, and an extra factor on the left. Repeat until $a$ and the modulus have no common factor. Every round at least halves the modulus, so there are at most $\log_2 m$ rounds. Then run baby-step giant-step on $s \cdot a^{y} \equiv b'$, where $s$ is the collected factor (\code{start} in the code).
+
+\begin{example}[Worked example: $6^x \equiv 8 \pmod{44}$]
+$x = 0$ gives $1 \ne 8$. As $\gcd(6, 44) = 2$ divides $8$, we get $3 \cdot 6^{x-1} \equiv 4 \pmod{22}$. The exponent $x = 1$ would need $3 \equiv 4$, no. As $\gcd(6, 22) = 2$ divides $4$, we get $3 \cdot 3 \cdot 6^{x-2} \equiv 2 \pmod{11}$. The exponent $x = 2$ would need $9 \equiv 2$, no.
+
+Now $\gcd(6, 11) = 1$, and we solve $9 \cdot 6^y \equiv 2 \pmod{11}$. The powers of $6$ are $1, 6, 3, 7, 9, 10$, and $9 \cdot 10 = 90 \equiv 2$, so $y = 5$ and $x = 7$. Check: $6^7 = 279\,936 = 6362 \cdot 44 + 8$.
+\end{example}
+
+\cppfile{discrete-log-roots/bsgs.hpp}{Discrete logarithm for any base and modulus}
+
+Time and memory are $O(\sqrt m)$, with the hash table as the slow part. For $m = 10^{12}$ this is a table with a million entries. If you must answer $T$ queries with the same $a$ and $m$, change the balance. Use the form $x = ik + j$, store $a^j$ once in a table of size about $\sqrt{mT}$, and spend about $\sqrt{m/T}$ lookups per query.
+
+If $\operatorname{ord}(a)$ has only small prime factors, there is a much faster method (Pohlig-Hellman). It finds $x$ modulo each prime power dividing the order and joins the pieces with \chref{crt}.
+
+\section{\texorpdfstring{$k$}{k}-th roots modulo a prime}
+
+We want all $x$ with $x^k \equiv a \pmod p$, where $p$ is prime and $k \ge 1$. If $a = 0$, the only answer is $x = 0$. Otherwise take a primitive root $g$ and write both sides on the clock: $x = g^y$ with $y$ unknown, and $a = g^s$, where $s$ is a discrete logarithm we can compute. Then
+\[ g^{ky} \equiv g^s \pmod p \iff k y \equiv s \pmod{p-1} . \]
+The unknown has moved out of the base, and what remains is a linear congruence. With $d = \gcd(k, p-1)$, it has solutions only if $d$ divides $s$ (\chref{gcd-euclid}). In that case divide by $d$:
+\[ y \equiv \frac sd \cdot \Bigl(\frac kd\Bigr)^{-1} \pmod{M}, \qquad M = \frac{p-1}{d}. \]
+This is one value modulo $M$, so it gives $d$ values modulo $p-1$: $y, y + M, \dots, y + (d-1)M$. A nonzero $a$ therefore has either no $k$-th root or exactly $\gcd(k, p-1)$ of them.
+
+\begin{example}[Worked example: $x^6 \equiv 4 \pmod{31}$]
+A primitive root is $g = 3$, and $3^{18} \equiv 4$, so $s = 18$. We solve $6y \equiv 18 \pmod{30}$. Here $d = 6$ divides $18$, $M = 5$, and $y \equiv 3 \pmod 5$. The six exponents are $3, 8, 13, 18, 23, 28$, and the roots are
+\[ 3^3 \equiv 27,\quad 3^8 \equiv 20,\quad 3^{13} \equiv 24,\quad 3^{18} \equiv 4,\quad 3^{23} \equiv 11,\quad 3^{28} \equiv 7 . \]
+Going from one root to the next multiplies by $3^5 \equiv 26$. In contrast, $x^6 \equiv 3$ has no solution, since $3 = 3^1$ and $6$ does not divide $1$.
+\end{example}
+
+\cppfile{discrete-log-roots/kth_root.hpp}{All $k$-th roots modulo a prime}
+
+The cost is that of the discrete logarithm, $O(\sqrt p)$, plus the output: there can be as many as $p - 1$ roots, if $p - 1$ divides $k$. If you need just one root, stop after the first.
+
+\section{Square roots, much faster}
+
+For $k = 2$ we can avoid the logarithm entirely and handle primes near $10^{18}$. Let $p$ be an odd prime and $a \not\equiv 0$.
+
+\subsection{Which numbers have a square root?}
+
+Write $a = g^s$. By the last section with $d = 2$, a root exists exactly when $s$ is even. We can test this without knowing $s$. The number $h = g^{(p-1)/2}$ satisfies $h^2 \equiv 1$ and $h \not\equiv 1$, so $h \equiv -1$, as modulo a prime only $1$ and $-1$ square to $1$. Hence
+\[ a^{(p-1)/2} = \bigl(g^{(p-1)/2}\bigr)^s \equiv (-1)^s . \]
+This is \emph{Euler's criterion}: the power $a^{(p-1)/2}$ is $1$ if $a$ has a square root, and $-1$ if not. Half of the numbers $1, \dots, p-1$ are of each kind. If $r$ is a root, then the other one is $p - r$.
+
+\subsection{The easy case}
+
+If $p \equiv 3 \pmod 4$, then $(p+1)/4$ is an integer, and $r = a^{(p+1)/4}$ is a root, because
+\[ r^2 = a^{(p+1)/2} = a \cdot a^{(p-1)/2} \equiv a . \]
+
+\subsection{Tonelli-Shanks}
+
+In general write $p - 1 = 2^s q$ with $q$ odd. (This $s$ is a new one, counting factors of $2$.) Imitate the easy case and take
+\[ r = a^{(q+1)/2}, \qquad t = a^q, \qquad\text{so}\qquad r^2 = a \cdot t . \]
+If $t = 1$ we are done. Otherwise $t$ is the error, and we repair it step by step while keeping $r^2 \equiv a t$ true.
+
+What do we know about $t$? If $a$ has a square root, then $t^{2^{s-1}} = a^{(p-1)/2} \equiv 1$. So the order of $t$ divides $2^{s-1}$ and is itself a power of $2$. We multiply $t$ by suitable squares until its order has come down to $2^0 = 1$, which means $t = 1$.
+
+For that we need elements whose order is a power of $2$. Find any $z$ without a square root by trying $2, 3, 4, \dots$ and set $c = z^q$. Then $c^{2^{s-1}} = z^{(p-1)/2} \equiv -1$, so $c$ has order exactly $2^s$.
+
+\begin{idea}[One repair step]
+Let $c$ have order $2^m$ and $t$ order $2^i$, with $1 \le i < m$. Take $b = c^{2^{m-i-1}}$. It has order $2^{i+1}$, so $b^2$ has order $2^i$, like $t$. Replace
+\[ r \leftarrow r b, \qquad t \leftarrow t b^2, \qquad c \leftarrow b^2, \qquad m \leftarrow i . \]
+\end{idea}
+
+Then $r^2 \equiv at$ stays true, because both sides were multiplied by $b^2$. And the order of $t$ goes down. Before the step, both $t$ and $b^2$ have order $2^i$. So $t^{2^{i-1}}$ is not $1$ but its square is, which leaves only $-1$. The same holds for $b^2$. The new $t$ satisfies
+\[ (t b^2)^{2^{i-1}} = t^{2^{i-1}} \cdot (b^2)^{2^{i-1}} \equiv (-1)(-1) = 1, \]
+so its order divides $2^{i-1}$. The new $c$ has order $2^i$, more than the order of the new $t$, so the next step can start in the same way.
+
+\begin{example}[Worked example: a square root of $2$ modulo $97$]
+$96 = 2^5 \cdot 3$, so $s = 5$ and $q = 3$. The smallest number without a root is $z = 5$, and $c = 5^3 = 125 \equiv 28$. We start with $r = 2^2 = 4$ and $t = 2^3 = 8$. Indeed $r^2 = 16 = 2 \cdot 8$.
+
+\begin{center}\small
+\begin{tabular}{@{}ccccc|cc@{}}
+\toprule
+$m$ & $c$ & $r$ & $t$ & order of $t$ & $b$ & $b^2$\\\midrule
+5 & 28 & 4 & 8 & $2^4$ & $28$ & 8\\
+4 & 8 & 15 & 64 & $2^3$ & $8$ & 64\\
+3 & 64 & 23 & 22 & $2^2$ & $64$ & 22\\
+2 & 22 & 17 & 96 & $2^1$ & $22$ & 96\\
+1 & 96 & 83 & 1 & $2^0$ & &\\\bottomrule
+\end{tabular}
+\end{center}
+The answer is $r = 83$. Check: $83^2 = 6889 = 71 \cdot 97 + 2$. The other root is $97 - 83 = 14$.
+\end{example}
+
+\cppfile{discrete-log-roots/tonelli_shanks.hpp}{Square root modulo a prime by Tonelli-Shanks}
+
+There are at most $s$ repair steps, each with at most $s$ squarings, so the cost is $O(\log p + s^2)$ multiplications. Usually $s$ is small. For $998\,244\,353 = 2^{23} \cdot 119 + 1$ we have $s = 23$, still harmless. Finding $z$ takes two tries on average for a random choice. Trying $2, 3, 4, \dots$ is fast in practice, although good worst-case bounds are known only under unproved hypotheses.
+
+\subsection{Cipolla's method}
+
+There is another way, whose running time does not depend on $s$. Pick $t$ such that $w = t^2 - a$ has \emph{no} square root modulo $p$. Now invent a symbol $\omega$ with $\omega^2 = w$, in the way $i^2 = -1$ was invented for complex numbers. Compute with expressions $x + y\omega$, where $x$ and $y$ are integers modulo $p$:
+\[ (x_1 + y_1\omega)(x_2 + y_2\omega) = (x_1x_2 + y_1y_2w) + (x_1y_2 + x_2y_1)\,\omega . \]
+
+\begin{claim}
+$(t + \omega)^{(p+1)/2}$ is a square root of $a$, provided $a$ has one, and its $\omega$ part is $0$.
+\end{claim}
+\begin{proof}
+These expressions form a field: the inverse of $x + y\omega$ is $(x - y\omega)/(x^2 - y^2w)$, and the denominator is zero only for $x = y = 0$, since otherwise $w = (x/y)^2$ would have a square root.
+
+In the binomial expansion of $(t + \omega)^p$, all middle coefficients $\binom pi$ with $0 < i < p$ are divisible by $p$. So $(t + \omega)^p = t^p + \omega^p$. By Fermat, $t^p = t$. And $\omega^p = \omega \cdot w^{(p-1)/2} = -\omega$ by Euler's criterion. Therefore
+\[ (t + \omega)^{p+1} = (t - \omega)(t + \omega) = t^2 - w = a . \]
+So $R = (t+\omega)^{(p+1)/2}$ satisfies $R^2 = a$. In a field, $X^2 = a$ has at most two solutions. If $a$ has an ordinary root $r$, those are $r$ and $-r$, so $R$ is one of them and has no $\omega$ part.
+\end{proof}
+
+\begin{example}[Worked example: a square root of $10$ modulo $13$]
+Try $t = 1$: $w = 1 - 10 \equiv 4$, which has the root $2$, so it is useless. Try $t = 2$: $w = 4 - 10 \equiv 7$, and $7^6 \equiv -1$, good. We need $(2 + \omega)^7$ with $\omega^2 = 7$:
+\begin{align*}
+(2 + \omega)^2 &= 4 + 7 + 4\omega = 11 + 4\omega,\\
+(2 + \omega)^4 &= (11 + 4\omega)^2 = 121 + 112 + 88\omega \equiv 12 + 10\omega,\\
+(2 + \omega)^6 &= (12 + 10\omega)(11 + 4\omega) = 132 + 280 + 158\omega \equiv 9 + 2\omega,\\
+(2 + \omega)^7 &= (9 + 2\omega)(2 + \omega) = 18 + 14 + 13\omega \equiv 6 .
+\end{align*}
+Indeed $6^2 = 36 \equiv 10$.
+\end{example}
+
+How often is $t$ good? Suppose $a$ has a root. Consider pairs $(t, u)$ with $t^2 - u^2 \equiv a$, that is, $(t-u)(t+u) \equiv a$. The first factor can be any of $p-1$ nonzero values and determines the second, so there are $p - 1$ pairs. Two values of $t$, the roots of $a$, have the single partner $u = 0$. Every other $t$ for which $t^2 - a$ has a root has two partners, so there are $(p-3)/2$ of those. That leaves $p - 2 - (p-3)/2 = (p-1)/2$ good values, almost half of all, and a random $t$ needs about two tries.
+
+\cppfile{discrete-log-roots/cipolla.hpp}{Square root modulo a prime by Cipolla's method}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Exponents live modulo $p-1$.} When you add, multiply or compare exponents, reduce by $p - 1$ (or by the order), never by $p$.
+\item \textbf{Composite moduli.} The root methods here need a prime $p$. For a product of different primes, solve modulo each prime and combine by \chref{crt}. There may be many combinations.
+\item \textbf{Overflow.} For $p$ above about $3 \cdot 10^9$, a product of two residues does not fit into a signed 64-bit integer. The listings go through \code{\_\_int128}.
+\item \textbf{The value $0^0$.} The function \code{discreteLog} treats $0^0$ as $1$, and everything is $0$ when $m = 1$. Read the statement for what the judge wants.
+\item \textbf{Hash tables and hacks.} A table with a million entries is slow, and \code{unordered\_map} can be attacked on Codeforces. A sorted vector with binary search works too. See \chref{hash-tables}.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{Kattis}{Discrete Logging}{https://open.kattis.com/problems/discretelogging}{Medium}
+\prob{Library Checker}{Primitive Root}{https://judge.yosupo.jp/problem/primitive_root}{Medium}
+\prob{Library Checker}{Discrete Logarithm}{https://judge.yosupo.jp/problem/discrete_logarithm_mod}{Medium}
+\prob{Library Checker}{Sqrt Mod}{https://judge.yosupo.jp/problem/sqrt_mod}{Medium}
+\prob{AtCoder}{Sequence in mod P}{https://atcoder.jp/contests/abc270/tasks/abc270_g}{Medium}
+\prob{AtCoder}{Power Pair}{https://atcoder.jp/contests/abc212/tasks/abc212_g}{Hard}
+\prob{Codeforces}{Prefix Product Sequence}{https://codeforces.com/problemset/problem/487/C}{2300}
+\prob{Codeforces}{Lunar New Year and a Recursive Sequence}{https://codeforces.com/problemset/problem/1106/F}{2400}
+\prob{AtCoder}{Discrete Logarithm Problems}{https://atcoder.jp/contests/abc335/tasks/abc335_g}{Hard}
+\prob{Codeforces}{Levko and Sets}{https://codeforces.com/problemset/problem/360/D}{2600}
+\prob{Library Checker}{Kth Root (Mod)}{https://judge.yosupo.jp/problem/kth_root_mod}{Very hard}
+\prob{Codeforces}{Tokitsukaze and Powers}{https://codeforces.com/problemset/problem/1190/F}{3400}
+\end{problems}
