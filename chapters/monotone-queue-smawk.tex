@@ -1,0 +1,253 @@
+\chapter{Monotone Transitions, 1D/1D DP and SMAWK}\label{ch:monotone-queue-smawk}
+\chapterinfo{5}{\chref{divide-conquer-dp}, \chref{convex-hull-trick}, \chref{monotonic-stack-queue}}{$O(n\log n)$ for a DP that feeds on itself, $O(n+m)$ for the row minima of an $n\times m$ matrix}
+
+\chref{divide-conquer-dp} computes one layer of a DP from the layer before it. It fills in the middle state first, which is impossible when a state depends on earlier states of the \emph{same} layer. This chapter handles that case with a deque and binary search. The second half is about matrices whose best column moves in one direction, and about SMAWK, which finds all their row minima in linear time.
+
+\section{A DP that feeds on itself}
+
+A road has rest stops at positions $x_0 < x_1 < \dots < x_n$. We drive from stop $0$ to stop $n$ and choose where to sleep on the way. A day's drive of length $s$ costs $(s-L)^2$, where $L$ is the length we find most comfortable. What is the smallest total cost?
+
+Let $dp_i$ be the smallest cost of arriving at stop $i$, with $dp_0 = 0$. If the last day started at stop $j$,
+\begin{equation}\label{monotone-queue-smawk:rec}
+dp_i = \min_{0 \le j < i}\bigl(dp_j + c(j,i)\bigr), \qquad c(j,i) = (x_i - x_j - L)^2 .
+\end{equation}
+This is called a \emph{1D/1D} DP: the table has one dimension, and each entry tries one dimension of choices. Done directly it takes $O(n^2)$. We must know $dp_j$ before we can use $j$ as a choice, so the states have to be finished from left to right.
+
+This particular cost could be handled by \chref{convex-hull-trick}. With $|s-L|^3$ it could not. The method here only uses the quadrangle inequality, which for $a \le b \le b' \le d$ says
+\begin{equation}\label{monotone-queue-smawk:qi}
+c(a,b') + c(b,d) \le c(a,d) + c(b,b').
+\end{equation}
+Any convex function of $x_i - x_j$ satisfies it, as shown in \chref{divide-conquer-dp}.
+
+\section{Two candidates, one switch}
+
+Call $j$ a \emph{candidate} for the later states, and let $v_j(i) = dp_j + c(j,i)$ be what it offers to state $i$. Compare an older candidate $j$ with a newer one $k$, where $j < k$.
+
+\begin{claim}\label{monotone-queue-smawk:switch}
+If $v_k(i) < v_j(i)$ for some $i > k$, then $v_k(i') < v_j(i')$ for all $i' > i$.
+\end{claim}
+\begin{proof}
+Apply \eqref{monotone-queue-smawk:qi} to $j < k < i < i'$ and rearrange: $c(k,i') - c(j,i') \le c(k,i) - c(j,i)$. Adding $dp_k - dp_j$ to both sides gives $v_k(i') - v_j(i') \le v_k(i) - v_j(i) < 0$.
+\end{proof}
+
+So there is one switching point. Before it the older candidate is at least as good, and after it the newer one is strictly better. We can find it by binary search, because the comparison goes from ``no'' to ``yes'' once.
+
+\begin{idea}
+Keep, for every future state, the best candidate \emph{found so far}. By the claim these owners are in increasing order from left to right, so the future is split into pieces with one owner each. A new candidate takes over some suffix of the future, and nothing else changes.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[x=0.9cm,y=1cm,font=\small]
+\foreach \a/\b/\c/\t in {0/3/soft/j_1,3/7/mint/j_2,7/9/soft/j_3,9/12/mint/j_4}{\draw[draw=ink!60,fill=\c] (\a,0) rectangle node{$\t$} (\b,0.55);}
+\foreach \a/\b/\c/\t in {0/3/soft/j_1,3/5/mint/j_2,5/12/warm/{\text{new candidate } i}}{\draw[draw=ink!60,fill=\c] (\a,-1.5) rectangle node{$\t$} (\b,-0.95);}
+\draw[accent,densely dashed,thick] (5,0.75)--(5,-1.7);
+\node[anchor=east] at (-0.2,0.28){before};\node[anchor=east] at (-0.2,-1.22){after};
+\node[anchor=south] at (6,0.75){future states, left to right};
+\end{tikzpicture}
+\end{center}
+
+The new candidate beats $j_4$ and $j_3$ on their whole pieces, so those disappear. It beats $j_2$ on the right part only, and the binary search looks for the border inside that piece.
+
+\section{The deque algorithm}
+
+Store the pieces in a deque as triples $(j, from, to)$: candidate $j$ owns states $from..to$, both included. At the start, candidate $0$ owns $1..n$. For $i = 1, 2, \dots, n$:
+
+\begin{enumerate}
+\item Remove pieces from the front that end before $i$. The front piece now owns $i$, so $dp_i = v_j(i)$ for its owner $j$.
+\item Now $i$ is a candidate for $i+1..n$. Look at the last piece. If $i$ is strictly better at the first future state of that piece, it is better on the whole piece by the claim. Remove the piece and repeat.
+\item If a piece is left, $i$ is not better at its first state. Binary search in it for the first state where $i$ is strictly better. Shorten the piece to end just before that state.
+\item If $i$ won anything, append a piece for it that reaches to $n$.
+\end{enumerate}
+
+Why is the border never in an earlier piece? Let $s$ be the first future state of the last piece that remains, with owner $j$, and suppose $i$ is not strictly better than $j$ at $s$. If $i$ were strictly better than the owner at some state before $s$, it would also be strictly better than $j$ there, because the owner of a state is at least as good as every other old candidate. By the claim $i$ would then beat $j$ at $s$ as well, which is false.
+
+\begin{example}
+Let $x = [0,2,3,5,9,10,12]$ and $L = 4$, so $n = 6$. The last column lists the owners of the states that are still in the future.
+
+\begin{center}\small
+\begin{tabular}{@{}cccll@{}}
+\toprule
+$i$ & owner of $i$ & $dp_i$ & $v_i$ at states $i+1, \dots, 6$ & owners of $i+1, \dots, 6$\\\midrule
+0 & & 0 & 4, 1, 1, 25, 36, 64 & 0, 0, 0, 0, 0, 0\\
+1 & 0 & 4 & 13, 5, 13, 20, 40 & 0, 0, 1, 1, 1\\
+2 & 0 & 1 & 5, 5, 10, 26 & 0, 2, 2, 2\\
+3 & 0 & 1 & 1, 2, 10 & 3, 3, 3\\
+4 & 3 & 1 & 10, 2 & 3, 4\\
+5 & 3 & 2 & 6 & 4\\
+6 & 4 & 2 & &\\\bottomrule
+\end{tabular}
+\end{center}
+
+When $i = 4$ arrives, candidate 3 owns states 5 and 6 with offers $2$ and $10$. The new offers are $10$ and $2$, so candidate 4 takes state 6 only. Candidate 5 then offers $6$ for state 6, which is worse than $2$, and gets nothing.
+
+The answer is $2$. Following the owners back from 6 gives $6 \leftarrow 4 \leftarrow 3 \leftarrow 0$: days of length $5$, $4$ and $3$, costing $1 + 0 + 1$.
+\end{example}
+
+\cppfile{monotone-queue-smawk/online_convex.hpp}{1D/1D DP with the quadrangle inequality}
+
+Each candidate adds at most one piece and each piece is removed at most once, so the removals cost $O(n)$ in total. There is at most one binary search per state. The total is $O(n\log n)$ evaluations of $c$ and $O(n)$ memory. To rebuild the choices, store the owner used in step 1 for every $i$.
+
+\section{The reversed inequality: a stack}
+
+Suppose the inequality goes the other way:
+\[ c(a,b') + c(b,d) \ge c(a,d) + c(b,b'). \]
+This happens when the cost is a \emph{concave} function of the length, one whose growth slows down, such as $\sqrt{x_i - x_j}$. The proof of the claim now runs backwards: if the newer candidate $k$ is \emph{not} strictly better at $i$, it is not strictly better at any later state either. A new candidate is at its best right away and only gets worse compared with older ones.
+
+So a new candidate takes over a \emph{prefix} of the future. New pieces come in at the front, which is also where pieces are used up. One end is enough, and a stack replaces the deque.
+
+\begin{center}
+\begin{tikzpicture}[x=0.9cm,y=1cm,font=\small]
+\foreach \a/\b/\c/\t in {0/2/soft/j_4,2/5/mint/j_3,5/9/soft/j_2,9/12/mint/j_1}{\draw[draw=ink!60,fill=\c] (\a,0) rectangle node{$\t$} (\b,0.55);}
+\foreach \a/\b/\c/\t in {0/6.5/warm/{\text{new candidate } i},6.5/9/soft/j_2,9/12/mint/j_1}{\draw[draw=ink!60,fill=\c] (\a,-1.5) rectangle node{$\t$} (\b,-0.95);}
+\draw[accent,densely dashed,thick] (6.5,0.75)--(6.5,-1.7);
+\node[anchor=east] at (-0.2,0.28){before};\node[anchor=east] at (-0.2,-1.22){after};
+\end{tikzpicture}
+\end{center}
+
+If $i$ does not win at $i+1$, it never wins and we forget it. Otherwise, remove every piece that $i$ beats at its \emph{last} state, since then $i$ beats it on the whole piece. In the next piece $i$ loses at the last state, and binary search finds the last state where it still wins.
+
+\cppfile{monotone-queue-smawk/online_concave.hpp}{1D/1D DP with the reversed inequality}
+
+\begin{pitfall}[Which version do I need?]
+Convex cost of the length, minimum: deque. Concave cost of the length, minimum: stack. For a maximum, negate everything, which swaps the two. Both programs compile and run happily on the wrong kind of cost, so compare with the $O(n^2)$ loop on small random inputs.
+\end{pitfall}
+
+\section{Seeing it as a matrix}
+
+Put the offers in a table with a row $r$ for each state and a column $q$ for each candidate, and call the entry $A[r][q]$. The task is to find the smallest entry in each row. Take $n$ rows and $m$ columns, numbered from $0$.
+
+\begin{definition}
+A matrix is \emph{Monge} if for all rows $r < r'$ and columns $q < q'$
+\[ A[r][q] + A[r'][q'] \le A[r][q'] + A[r'][q]. \]
+It is \emph{totally monotone} if for all such rows and columns, $A[r][q] > A[r][q']$ implies $A[r'][q] > A[r'][q']$.
+\end{definition}
+
+With $A[r][q] = g(q) + c(q,r)$, being Monge is the same as the quadrangle inequality for $c$, because the terms $g(q)$ and $g(q')$ cancel.
+
+\begin{claim}
+Every Monge matrix is totally monotone. In a totally monotone matrix, the leftmost minimum of each row never moves left as we go down.
+\end{claim}
+\begin{proof}
+Rearrange the Monge condition: $A[r'][q'] - A[r'][q] \le A[r][q'] - A[r][q]$. If the right side is negative, so is the left. That is total monotonicity.
+
+For the second part, let $p$ be the leftmost minimum of row $r$. Every $q < p$ has $A[r][q] > A[r][p]$, so $A[r'][q] > A[r'][p]$ in each lower row $r'$. No column left of $p$ is the minimum there.
+\end{proof}
+
+Total monotonicity is what the algorithm below uses. It says that once a column loses to a column on its right, it keeps losing in all lower rows. If all entries are available from the start, the recursion of \chref{divide-conquer-dp} finds all row minima in $O((n+m)\log n)$. SMAWK, named after the initials of its five authors, needs only $O(n+m)$.
+
+\section{SMAWK}
+
+The plan is a recursion on the rows. Solve every second row, then fill in the others.
+
+\textbf{Filling in.} Suppose the minima of rows $1, 3, 5, \dots$ are known. Row $2$ has its minimum somewhere between those of rows $1$ and $3$, both included. These ranges share only endpoints, so filling in all the even rows costs $O(n+m)$ in total.
+
+\textbf{The trouble.} The number of rows halves each time, but the number of columns does not. With $m$ columns at each of $\log n$ levels we are back at $m\log n$. At most $n$ columns can contain a row minimum, so if $m > n$, some columns are useless. We need to throw them out in $O(m)$ time, without knowing the minima.
+
+\subsection{Reduce: throwing out columns}
+
+Go through the columns from left to right and keep a stack of survivors. We compare the survivor at height $h$ (counting from $0$) only in row $h$. When a new column $q$ arrives, let $p$ be the top of the stack, at height $h$:
+
+\begin{itemize}
+\item If $A[h][p] > A[h][q]$, then $p$ loses to $q$ in row $h$ and, by total monotonicity, in all rows below. We will see that $p$ was already beaten in the rows above. So $p$ is useless. Pop it, and compare $q$ with the new top.
+\item If $A[h][p] \le A[h][q]$, then $q$ is no better than $p$ in row $h$. It is no better in any row above either: if it were strictly better there, it would be strictly better in row $h$ too. So $q$ can only matter in rows below $h$. Push it at height $h+1$ if that row exists. Otherwise $q$ is useless.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[x=1.1cm,y=0.62cm,font=\small]
+\foreach \c in {0,1,2,3}{\foreach \r in {0,...,4}{
+ \pgfmathtruncatemacro\k{\r<\c ? 1 : 0}
+ \ifnum\k=1 \draw[draw=ink!40,fill=black!18] (\c,-\r) rectangle (\c+1,-\r-1);\else \draw[draw=ink!40,fill=white] (\c,-\r) rectangle (\c+1,-\r-1);\fi}
+ \node[draw=accent,thick,minimum width=0.95cm,minimum height=0.5cm] at (\c+0.5,-\c-0.5){};
+ \node at (\c+0.5,0.4){$p_\c$};}
+\foreach \r in {0,...,4}{\node[anchor=east] at (-0.1,-\r-0.5){row \r};\draw[draw=ink!40,fill=soft] (5.2,-\r) rectangle (6.2,-\r-1);}
+\node at (5.7,0.4){new $q$};\draw[-{Stealth},accent,thick] (5.15,-3.5)--(4.1,-3.5);
+\node[anchor=west,align=left] at (6.5,-2.5){grey: this survivor cannot\\be the leftmost minimum\\boxed: where it is compared};
+\end{tikzpicture}
+\end{center}
+
+The picture shows the invariant: \emph{the survivor at height $h$ is not needed in rows above row $h$}. It holds when a column is pushed, by the second bullet. That is exactly the missing step in the first bullet. A popped column was not needed above row $h$, and now it loses in row $h$ and below.
+
+Each column is pushed at most once and popped at most once, so this takes $O(m)$ comparisons and leaves at most as many columns as rows.
+
+\begin{example}
+Take this $4\times 7$ matrix. It is Monge.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.58cm,font=\small]
+\foreach \q in {0,...,6}{\node at (\q,0.85){\q};}
+\foreach \r/\vals/\b in {0/{8,3,7,5,13,16,30}/1,1/{16,7,7,1,5,4,14}/3,2/{32,19,15,5,5,0,6}/5,3/{56,39,31,17,13,4,6}/5}{
+ \node[anchor=east] at (-0.6,-\r){row \r};
+ \foreach \v [count=\q from 0] in \vals{
+  \ifnum\q=\b \node[draw=accent,fill=warm,minimum width=0.9cm,minimum height=0.52cm,inner sep=0] at (\q,-\r){\v};
+  \else \node[draw=ink!25,minimum width=0.9cm,minimum height=0.52cm,inner sep=0] at (\q,-\r){\v};\fi}}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Reduce} with rows $0,1,2,3$.
+\begin{itemize}
+\item Column 0 is pushed at height 0. Column 1 beats it in row 0 ($3 < 8$), so 0 goes and 1 takes its place.
+\item Column 2 loses in row 0 ($7 \ge 3$) and is pushed at height 1.
+\item Column 3 beats column 2 in row 1 ($1 < 7$). Column 2 goes. Against column 1 in row 0, $5 \ge 3$, so 3 is pushed at height 1.
+\item Column 4 loses in row 1 ($5 \ge 1$) and is pushed at height 2. Column 5 beats it in row 2 ($0 < 5$) and takes its place, because it loses to column 3 in row 1 ($4 \ge 1$).
+\item Column 6 loses in row 2 ($6 \ge 0$) and is pushed at height 3.
+\end{itemize}
+The survivors are columns $1,3,5,6$.
+
+\textbf{Recurse} on rows 1 and 3 with these four columns. The answers are column 3 for row 1 and column 5 for row 3.
+
+\textbf{Fill in.} Row 0 looks at survivors up to column 3: entries $3, 5$, so column 1. Row 2 looks from column 3 to column 5: entries $5, 0$, so column 5.
+\end{example}
+
+\cppfile{monotone-queue-smawk/smawk.hpp}{All row minima in linear time}
+
+Let $T(n,m)$ be the cost with $n$ rows and $m$ columns. Reduce costs $O(m)$ and leaves at most $n$ columns. Filling in costs $O(n)$, and the recursive call has $\lfloor n/2\rfloor$ rows and at most $n$ columns. So
+\[ T(n,m) = O(n+m) + T(n/2, n), \]
+and the later terms add up to $O(n + n/2 + n/4 + \dots) = O(n)$. The total is $O(n+m)$.
+
+\section{Combining a convex array with any array}
+
+Here is a direct use. Given arrays $a_0..a_{n-1}$ and $b_0..b_{m-1}$, the \emph{min-plus convolution} is
+\[ c_k = \min_{i+j=k} (a_i + b_j), \qquad 0 \le k \le n+m-2 . \]
+In general no algorithm is known that is much faster than $O(nm)$. Suppose, however, that $a$ is convex: the differences $a_{i+1} - a_i$ never decrease. Let row $k$ and column $j$ hold $a_{k-j} + b_j$. A convex function of $k-j$ gives a Monge matrix, by the same argument as for the lengths of blocks.
+
+There is one obstacle. Entries with $k-j < 0$ or $k-j \ge n$ do not exist. Filling them with one large constant creates ties that break total monotonicity. What works is to make the large values grow away from the real entries: use $B + j$ to the right of them (where $j > k$) and $B - j$ to the left (where $k-j \ge n$), for a huge $B$.
+
+Check two columns $j < j'$ with $A[k][j] > A[k][j']$. Then $j$ is not in the right part, because $B+j$ is smaller than $B + j'$ and there is nothing else further right. If $j$ is in the left part, it stays there in lower rows, and $j'$ is then either real or has a smaller value $B - j'$. If both are real, then in a lower row either both are still real and the Monge inequality applies, or $j$ has moved into the left part and loses. In each case $j$ keeps losing.
+
+\cppfile{monotone-queue-smawk/min_plus.hpp}{Min-plus convolution with one convex array}
+
+The cost is $O(n+m)$. If both arrays are convex there is a simpler way: merge the two sorted lists of differences.
+
+\section{Which tool?}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.6cm}l@{}}
+\toprule
+Situation & Method & Evaluations of the cost\\\midrule
+Previous layer known, cost needs a moving window & divide and conquer & $O(n\log n)$\\
+Previous layer known, cost in $O(1)$ & divide and conquer, or SMAWK & $O(n\log n)$ or $O(n)$\\
+Same layer, quadrangle inequality & deque and binary search & $O(n\log n)$\\
+Same layer, reversed inequality & stack and binary search & $O(n\log n)$\\
+Offers are straight lines & \chref{convex-hull-trick} & $O(n)$ if sorted\\\bottomrule
+\end{tabularx}
+\end{center}
+
+In practice divide and conquer is often as fast as SMAWK, because its loops are so simple. SMAWK is worth typing when $n$ is in the millions or when a logarithm is multiplied by another factor. An algorithm called LARSCH solves the same-layer case in $O(n)$. It is longer and rarely needed, and we do not cover it here.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{SMAWK on a same-layer DP.} It asks for entries in every column straight away. Columns whose $dp_j$ is not known yet have no entries.
+\item \textbf{Constant infinities.} Missing entries need values that keep the matrix totally monotone, as in the convolution.
+\item \textbf{Overflow.} A cube of a length of $10^6$ is $10^{18}$, and adding a few of those overflows \code{long long}. The binary searches do evaluate very long, very bad transitions, so the values that matter are larger than the answer.
+\item \textbf{Ties.} The claims are about ``strictly better''. If one comparison uses $<$ and another uses $\le$, a new candidate may be removed from states it should own.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{oj.uz}{Lightning Conductor}{https://oj.uz/problem/view/POI11_pio}{Medium}
+\prob{AtCoder}{Yakiniku Restaurants}{https://atcoder.jp/contests/arc067/tasks/arc067_d}{Medium}
+\prob{Library Checker}{Min Plus Convolution (Convex and Arbitrary)}{https://judge.yosupo.jp/problem/min_plus_convolution_convex_arbitrary}{Medium}
+\prob{AtCoder}{Max (Sum - Max)}{https://atcoder.jp/contests/abc348/tasks/abc348_g}{Hard}
+\prob{Luogu}{P1912}{https://www.luogu.com.cn/problem/P1912}{Hard}
+\prob{oj.uz}{Cake 3}{https://oj.uz/problem/view/JOI19_cake3}{Hard}
+\end{problems}
