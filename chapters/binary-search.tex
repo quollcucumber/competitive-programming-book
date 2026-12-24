@@ -1,0 +1,243 @@
+\chapter{Binary Search and Ternary Search}\label{ch:binary-search}
+\chapterinfo{1}{\chref{complexity}, \chref{prefix-sums} for one section}{$O(\log n)$ tests for a range of $n$ candidates}
+
+I am thinking of a whole number from $1$ to $1000$, and you may ask whether it is at least some value of your choice. Asking about $2$, then $3$, then $4$ could take $999$ questions. Asking about the middle removes half of the candidates at once, and after ten questions only one is left, because $2^{10} = 1024 \ge 1000$.
+
+Everyone knows this game. Two things make it a serious contest tool. The first is a way to write it that never gets the ends wrong. The second is noticing how many problems are this game in disguise, even when nothing in the input is sorted.
+
+\section{One boundary, two markers}
+
+Take a range of whole numbers and a yes/no question about each of them. Call the question $\mathit{ok}(x)$, with answer \emph{true} or \emph{false}. Suppose the answers are false up to some point and true from there on. A question like that is called \emph{monotone}, meaning that it never switches back. The task is to find the first true.
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum width=0.95cm,minimum height=0.65cm,font=\small}]
+\foreach \v/\f [count=\i from 0] in {F/warm,F/warm,F/warm,F/warm,F/warm,T/mint,T/mint,T/mint,T/mint}{
+ \node[c,fill=\f] at (\i*0.95,0){\v};}
+\draw[ink,very thick] (4.275,-0.55)--(4.275,0.55);
+\draw[-{Stealth},accent] (1.9,-0.95) node[below]{lo}--(1.9,-0.4);
+\draw[-{Stealth},accent] (6.65,-0.95) node[below]{hi}--(6.65,-0.4);
+\draw[-{Stealth},ink] (2.4,-1.15)--(3.3,-1.15);\draw[-{Stealth},ink] (6.15,-1.15)--(5.25,-1.15);
+\end{tikzpicture}
+\end{center}
+
+Keep two markers. The marker $lo$ always stands on a false, and the marker $hi$ always stands on a true. While there is something between them, test the middle and move the marker of the matching colour there. When they are neighbours, the boundary is between them, so $hi$ is the first true and $lo$ is the last false.
+
+\begin{idea}
+The statement ``$\mathit{ok}(lo)$ is false and $\mathit{ok}(hi)$ is true'' holds at the start and after every step. A statement kept true all the way through a loop is called an \emph{invariant}. You never have to wonder about $+1$ or $-1$: a marker may only move to a place where you know the answer.
+\end{idea}
+
+\needspace{17\baselineskip}
+\cppfile{binary-search/first_true.hpp}{The first true}
+
+\subsection{Why it works}
+
+\textbf{It stops.} Inside the loop $hi - lo \ge 2$, so the middle is strictly between the markers. Whichever marker moves, the gap $hi - lo$ becomes smaller.
+
+\textbf{It stops quickly.} If the gap is $g$, the new gap is at most $g/2$ rounded up. Starting from a gap $g$, about $\log_2 g$ steps are enough. For a gap of $10^{18}$ that is 60 steps.
+
+\textbf{It gives the right answer.} At the end $hi = lo + 1$, $\mathit{ok}(lo)$ is false and $\mathit{ok}(hi)$ is true. Since the answers never switch back, everything up to $lo$ is false, so $hi$ is the first true.
+
+\subsection{Choosing the ends}
+
+The function never calls $\mathit{ok}(lo)$ or $\mathit{ok}(hi)$ for the starting values. This means they do not have to be real candidates. For an array of length $n$ with positions $0, \dots, n-1$, start with $lo = -1$ and $hi = n$, and imagine a false before the array and a true after it. If every real answer is false, the result is $n$, which reads as ``none''.
+
+To find the \emph{last true} when the answers go from true to false, keep $lo$ on a true and $hi$ on a false, and return $lo$. Nothing else changes.
+
+If you have no upper end, make one: try $hi = 1, 2, 4, 8, \dots$ until $\mathit{ok}(hi)$ is true. This costs about $\log_2$ of the answer.
+
+\section{Searching a sorted array}
+
+Let $a$ be sorted in increasing order, possibly with repeated values, and let $x$ be a number. The question ``is $a[i] \ge x$?'' is monotone in the position $i$, because later elements are at least as large.
+
+\begin{example}
+Let $a = [1, 3, 3, 5, 8, 8, 8, 12]$, so $n = 8$, and let $x = 8$. We look for the first position with $a[i] \ge 8$.
+\begin{center}\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+$lo$ & $hi$ & middle & result\\\midrule
+$-1$ & 8 & 3 & $a[3] = 5$, false, so $lo = 3$\\
+3 & 8 & 5 & $a[5] = 8$, true, so $hi = 5$\\
+3 & 5 & 4 & $a[4] = 8$, true, so $hi = 4$\\
+3 & 4 & & neighbours, stop: the answer is 4\\\bottomrule
+\end{tabular}
+\end{center}
+Notice that finding an $8$ at position 5 did not end the search. We want the first one, so we kept going.
+\end{example}
+
+With the question ``is $a[i] > x$?'' the same search gives the first position after all copies of $x$, here $7$. The copies fill the positions between the two answers, and their number is $7 - 4 = 3$.
+
+\cppfile{binary-search/count_equal.hpp}{Counting copies in a sorted array}
+
+The standard library has both searches. The call \code{lower\_bound(a.begin(), a.end(), x)} returns an iterator to the first element $\ge x$, and \code{upper\_bound} returns one to the first element $> x$. Subtract \code{a.begin()} to get a position. For a \code{set} or \code{map}, call the member function, as in \code{s.lower\_bound(x)}. The general version is $O(n)$ on a \code{set}, since it cannot jump to the middle of a tree.
+
+\section{Searching for the answer}
+
+Here is a problem with no sorted array in sight. You have $n$ non-negative numbers in a row and want to cut the row into at most $k$ consecutive groups. The \emph{load} is the largest group sum. Make the load as small as possible.
+
+There are very many ways to cut, so trying them all is hopeless. The trick is to change the question. Suppose someone hands us a number $c$ and asks whether we can manage with every group sum at most $c$. This is far easier, because there is a concrete limit to work against: fill the first group for as long as the next number fits, then open a new group, and so on. Count the groups and compare with $k$.
+
+And the answers are monotone. A cut that respects the limit $c$ also respects every larger limit. So the answers go from false to true as $c$ grows, and the first true is the smallest possible load.
+
+\begin{idea}
+If ``find the best value'' is hard but ``is the value $x$ possible?'' is easy, and possible values stay possible in one direction, binary search on $x$. This is often called \emph{binary search on the answer}. The cost is the cost of one test times the logarithm of the range.
+\end{idea}
+
+\subsection{Is the greedy test right?}
+
+Fix a limit $c$ that is at least as large as every single number. We claim that filling each group as far as possible uses the fewest groups. Compare the greedy cut with any other cut that respects $c$. We show that for every $j$, the first $j$ greedy groups together reach at least as far to the right as the first $j$ groups of the other cut.
+
+For $j = 1$ this holds because greedy stops only when the next number does not fit. Suppose it holds for $j$. The next greedy group starts at the same place as the other cut's next group, or further right. Look at where the other cut's group $j+1$ ends. If greedy already passed that point, there is nothing to show. Otherwise, the numbers from greedy's starting point up to there are part of the other group, so their sum is at most $c$ (this uses that no number is negative). Greedy could take them all, so it gets at least that far. When the other cut has covered the row, greedy has too, with no more groups.
+
+\begin{example}
+Take $[4, 2, 7, 1, 5, 3]$ and $k = 3$. A limit of $6$ is too small, because of the $7$. A limit of $22$, the total, needs one group. So start with $lo = 6$ and $hi = 22$.
+\begin{center}\small
+\begin{tabular}{@{}ccclcl@{}}
+\toprule
+$lo$ & $hi$ & limit & greedy groups & count & \\\midrule
+6 & 22 & 14 & $4\;2\;7\;1 \mid 5\;3$ & 2 & possible, $hi = 14$\\
+6 & 14 & 10 & $4\;2 \mid 7\;1 \mid 5\;3$ & 3 & possible, $hi = 10$\\
+6 & 10 & 8 & $4\;2 \mid 7\;1 \mid 5\;3$ & 3 & possible, $hi = 8$\\
+6 & 8 & 7 & $4\;2 \mid 7 \mid 1\;5 \mid 3$ & 4 & not possible, $lo = 7$\\\bottomrule
+\end{tabular}
+\end{center}
+The markers are now neighbours, and the smallest load is $hi = 8$.
+\end{example}
+
+\cppfile{binary-search/split_groups.hpp}{Smallest largest group sum}
+
+One test is $O(n)$. If $W$ is the sum of all numbers, the total is $O(n \log W)$. With $n = 200\,000$ and $W = 2 \cdot 10^{14}$ that is about $48 \cdot 200\,000 \approx 10^7$ steps.
+
+Phrases such as ``minimise the largest'' or ``maximise the smallest'' are worth testing for this method. So is any question about the least time or least amount that suffices. Always check the monotone property separately. If a time of $5$ works but $6$ might fail, the search can return nonsense without any warning.
+
+\subsection{The \texorpdfstring{$k$}{k}-th smallest of a huge list}
+
+Let $a$ and $b$ be sorted arrays with $n$ and $m$ elements. Consider all $nm$ sums $a[i] + b[j]$, listed in increasing order with repeats. Which one is in place $k$, counting from $1$? With $n = m = 200\,000$ the list has $4 \cdot 10^{10}$ entries, so we cannot write it down.
+
+Ask instead: how many of the sums are at most $x$? Call this number $C(x)$. As $x$ grows, $C(x)$ never decreases, so ``$C(x) \ge k$'' is monotone. The first $x$ for which it is true is the number we want. To see this, let $s$ be the $k$-th smallest sum. The first $k$ sums in the list are all at most $s$, so $C(s) \ge k$. For any $x < s$, only sums before place $k$ can be at most $x$, so $C(x) < k$. This also shows that the search ends on a sum that really occurs, although it tries values that may not.
+
+To compute $C(x)$, go through $a$ in increasing order. For each $a[i]$, the partners $b[j] \le x - a[i]$ form a prefix of $b$, and that prefix can only shrink as $a[i]$ grows. This is the two-pointer movement of \chref{two-pointers}, and it costs $O(n + m)$.
+
+For $a = [1, 4, 6]$, $b = [2, 3, 9]$ and $k = 5$, the sums in order are $3, 4, 6, 7, 8, 9, 10, 13, 15$. We have $C(7) = 4$ and $C(8) = 5$, so the answer is $8$.
+
+\cppfile{binary-search/kth_pair_sum.hpp}{The $k$-th smallest pair sum}
+
+\section{Real numbers}
+
+When the answer is a real number there are no neighbours to stop at. The invariant is the same, but we stop when the gap is small enough. After $t$ steps a gap $g$ has shrunk to $g / 2^t$. From $g = 10^9$, sixty steps bring it below $10^{-9}$, since $2^{60} \approx 10^{18}$. Use a fixed number of steps. A loop such as \code{while (hi - lo > 1e-9)} may never end: a \code{double} has about 16 significant digits, so near $10^9$ two different values are at least $10^{-7}$ apart.
+
+As an example, find the largest average of any subarray with at least $k$ elements, in an array $a$ of length $n$. Choosing the longest or the shortest subarray is not always best, and there are about $n^2/2$ of them. So ask whether an average of at least $x$ is possible. The average of a group is at least $x$ exactly when its sum is at least $x$ times its size, which means that
+\[ (a[l] - x) + (a[l+1] - x) + \dots + (a[r-1] - x) \ge 0. \]
+The size has disappeared. We need a subarray of the array $a[i] - x$ with at least $k$ elements and a sum that is not negative. With $p$ for the prefix sums of $a[i] - x$ (\chref{prefix-sums}), we want $p[r] \ge p[l]$ for some $l \le r - k$. The best $l$ is the one with the smallest $p[l]$, and that minimum can be updated as $r$ moves right. One test is $O(n)$.
+
+The answers are monotone, since an average of at least $x$ is also at least every smaller number.
+
+\begin{example}
+Let $a = [2, 6, 1, 5, 4]$ and $k = 2$. Is an average of $4$ possible? The numbers $a[i] - 4$ are $-2, 2, -3, 1, 0$, with prefix sums $0, -2, 0, -3, -2, -2$. At $r = 5$ the smallest prefix sum among $p[0], \dots, p[3]$ is $-3$, and $p[5] = -2$ is larger. So the answer is yes, using $l = 3$: the last two elements average $4.5$.
+
+Is $5$ possible? The numbers are $-3, 1, -4, 0, -1$, with prefix sums $0, -3, -2, -6, -6, -7$. No entry $p[r]$ is at least as large as an entry two or more places before it, so the answer is no. The search closes in on $4.5$.
+\end{example}
+
+\cppfile{binary-search/best_average.hpp}{Largest average with at least $k$ elements}
+
+If the answer to a problem is a whole number, search over whole numbers. Real search followed by rounding adds errors for no benefit.
+
+\section{Ternary search: finding the lowest point}
+
+Now the function has no single switch from false to true. It goes down for a while and then up, and we want the lowest point. Suppose that $f$ is defined on the real numbers from $lo$ to $hi$, \emph{strictly} decreases up to some point $z$ and \emph{strictly} increases after it. Strictly means that no two values on the same side of $z$ are equal.
+
+One test in the middle does not help, because the value there does not say which side we are on. Two tests do. Take $m_1 < m_2$ and suppose $f(m_1) < f(m_2)$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9,font=\small]
+\fill[mint] (0,0) rectangle (4,3.1);\fill[warm] (4,0) rectangle (6,3.1);
+\draw[ink!60] (0,0)--(6,0);
+\draw[ink,thick,domain=0.15:5.85,samples=50] plot (\x,{0.3+0.2*(\x-2.7)*(\x-2.7)});
+\foreach \x/\n in {0/$lo$,2/$m_1$,4/$m_2$,6/$hi$}{\draw[ink!60] (\x,0.1)--(\x,-0.1) node[below]{\n};}
+\draw[dashed,ink!60] (2,0)--(2,0.398);\draw[dashed,ink!60] (4,0)--(4,0.638);
+\fill[accent] (2,0.398) circle (0.07);\fill[accent] (4,0.638) circle (0.07);
+\node at (2,2.75){keep};\node at (5,2.75){remove};
+\draw[-{Stealth},accent] (2.7,1.3) node[above]{$z$}--(2.7,0.4);
+\end{tikzpicture}
+\end{center}
+
+Could the lowest point $z$ be to the right of $m_2$? Then $m_1$ and $m_2$ would both be on the falling side, and $f(m_1)$ would be larger than $f(m_2)$. That contradicts what we saw. So $z \le m_2$, and everything to the right of $m_2$ can be removed. In the same way, $f(m_1) > f(m_2)$ shows that $z \ge m_1$. If the two are equal, $z$ lies between $m_1$ and $m_2$, and either removal is safe.
+
+With $m_1$ and $m_2$ at one third and two thirds of the range, each step keeps two thirds of it. After $100$ steps the range has shrunk by a factor of about $4 \cdot 10^{17}$.
+
+\cppfile{binary-search/ternary_real.hpp}{Ternary search on real numbers}
+
+\begin{example}
+You stand at the point $(0, 3)$, must touch the $x$-axis somewhere, and then go to $(4, 1)$. Where should you touch it? For the point $(x, 0)$ the length of the walk is
+\[ f(x) = \sqrt{x^2 + 9} + \sqrt{(4 - x)^2 + 1}. \]
+Search on $[0, 6]$. First $f(2) \approx 5.842$ and $f(4) = 6$, so remove everything above $4$. Next $f(1.333) \approx 6.131$ and $f(2.667) \approx 5.681$, so remove everything below $1.333$. The range is now $[1.333, 4]$, and it closes in on $x = 3$.
+
+We can check this with geometry. Reflect the second point in the axis to $(4, -1)$. The walk is as long as the walk to the reflected point, which is shortest when it is straight. The line from $(0, 3)$ to $(4, -1)$ crosses the axis at $x = 3$, and its length is $\sqrt{32} \approx 5.657$.
+\end{example}
+
+\subsection{How do I know there is only one valley?}
+
+The most useful reason is convexity. A function is \emph{convex} if the straight segment between any two points of its graph never goes below the graph. Such a function cannot go up and then down again: if $x < y < w$, then $f(y)$ is at most the larger of $f(x)$ and $f(w)$, because the segment from $x$ to $w$ stays below that larger value. So it falls and then rises, with possibly a flat piece at the bottom.
+
+You can often see convexity from the parts. The functions $|x - c|$, $(x - c)^2$ and the distance from $(x, 0)$ to a fixed point are convex. Sums of convex functions are convex, and so is the largest of several convex functions, taken at each $x$. The walk above is a sum of two distances. If you cannot find a proof, compute $f$ at many points for small random inputs and look for a second valley before you trust the search.
+
+To find a highest point instead of a lowest, search for the minimum of $-f$.
+
+\section{Plateaus}
+
+A \emph{plateau} is a stretch on which $f$ is constant. Whether it matters depends on where it is.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\begin{scope}
+\draw[ink!50] (0,0)--(5,0);\draw[ink,thick] (0.2,2.1)--(1.6,0.5)--(3.4,0.5)--(4.7,2.1);
+\fill[accent] (2,0.5) circle (0.07) (3,0.5) circle (0.07);
+\node[below] at (2,0){$m_1$};\node[below] at (3,0){$m_2$};
+\node at (2.5,-0.9){flat at the bottom: harmless};
+\end{scope}
+\begin{scope}[xshift=6.8cm]
+\draw[ink!50] (0,0)--(5,0);\draw[ink,thick] (0.2,2.1)--(0.8,1.5)--(3.6,1.5)--(4.2,0.3)--(4.7,2.1);
+\fill[accent] (1.8,1.5) circle (0.07) (3.2,1.5) circle (0.07);
+\node[below] at (1.8,0){$m_1$};\node[below] at (3.2,0){$m_2$};
+\node at (2.5,-0.9){flat on a slope: misleading};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+On the left, equal values mean that both tests are at the bottom, or on opposite sides of it. Removing an outer third still leaves a lowest point. On the right, equal values tell us nothing about the side on which the valley lies, and a wrong guess throws it away.
+
+No cleverer comparison will repair the second case. Suppose $f$ is $1$ at all of $n$ positions except one, where it is $0$. Every test that misses the special position returns $1$, whichever position is special. So $n - 1$ tests may be needed, and a logarithmic method cannot exist. You need extra knowledge about the problem, such as a way to tell from inside a plateau which direction leads down. A convex function never causes this trouble. If it were flat on a slope and went down later, the segment from a point of the plateau to a lower point beyond it would pass below the plateau.
+
+\subsection{Whole numbers}
+
+On whole numbers there is a neater way than cutting into thirds. Compare neighbours. The question ``is $f(i) \le f(i + 1)$?'' is false while the function is falling and true from the first lowest position on, including along a flat bottom. This is a monotone question, so the first section of this chapter solves it with half as large a range after every step. At the right end $r$ there is no next value, but if no earlier position answered true, then $f$ fell all the way and $r$ is the minimum. So $r$ can serve as the starting $hi$.
+
+For $f = 9, 6, 4, 4, 4, 5, 8$ at positions $0$ to $6$, the answers for positions $0$ to $5$ are F, F, T, T, T, T. The first true is position $2$, the first of the three lowest.
+
+\needspace{17\baselineskip}
+\cppfile{binary-search/valley.hpp}{Lowest point on whole numbers}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A starting marker on the wrong colour.} If $\mathit{ok}(hi)$ is false at the start, the function still returns $hi$ when all tests fail. Choose $hi$ so large that you can prove it is true.
+\item \textbf{Overflow in the middle.} \code{(lo + hi) / 2} overflows when both are near the limit of the type. Use \code{lo + (hi - lo) / 2}.
+\item \textbf{Overflow in the test.} When you try a huge $x$, a count inside the test may exceed even \code{long long}. Stop counting as soon as the target is reached.
+\item \textbf{Moving to \code{mid + 1} or \code{mid - 1} from habit.} That belongs to another version of the loop. Mixing the two versions causes most endless loops. Learn one version and keep to it.
+\item \textbf{Expecting too much precision from ternary search.} Near the bottom of a smooth valley, moving by a small $\delta$ changes $f$ by only about $\delta^2$. With \code{double} the \emph{position} is reliable to about 8 digits, even though the \emph{value} is reliable to about 15.
+\item \textbf{A slow test.} The test runs 30 to 100 times. Allocate memory outside it if time is tight, and multiply its cost by the number of steps before you start writing.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Interesting drink}{https://codeforces.com/problemset/problem/706/B}{1100}
+\prob{Kattis}{Need for Speed}{https://open.kattis.com/problems/speed}{Easy}
+\prob{CSES}{Factory Machines}{https://cses.fi/problemset/task/1620}{Easy}
+\prob{Codeforces}{Maximum Median}{https://codeforces.com/problemset/problem/1201/C}{1400}
+\prob{USACO}{Cow Dance Show}{https://usaco.org/index.php?page=viewproblem2\&cpid=690}{Easy}
+\prob{Codeforces}{Tracking Segments}{https://codeforces.com/problemset/problem/1843/E}{1600}
+\prob{AtCoder}{Gluttony}{https://atcoder.jp/contests/abc144/tasks/abc144_e}{Medium}
+\prob{Kattis}{Trick or Treat}{https://open.kattis.com/problems/tricktreat}{Medium}
+\prob{Codeforces}{Multiplication Table}{https://codeforces.com/problemset/problem/448/D}{1800}
+\prob{oj.uz}{Rice Hub}{https://oj.uz/problem/view/IOI11_ricehub}{Medium}
+\prob{Codeforces}{Weakness and Poorness}{https://codeforces.com/problemset/problem/578/C}{2000}
+\prob{Codeforces}{Max Median}{https://codeforces.com/problemset/problem/1486/D}{2100}
+\end{problems}
