@@ -1,0 +1,199 @@
+\chapter{Modular Arithmetic and Fast Exponentiation}\label{ch:modular-arithmetic}
+\chapterinfo{2}{\chref{gcd-euclid}}{$O(1)$ for $+,-,\times$; $O(\log e)$ to raise to the power $e$; $O(\log m)$ for one inverse modulo $m$}
+
+Many problems have answers with thousands of digits, usually because they count something. To keep output short, the statement asks for the answer ``modulo $1\,000\,000\,007$'', meaning the remainder after dividing by that number. We do not want to compute the huge number first and divide at the end. This chapter shows that we can work with remainders all the way through, including when the calculation contains powers and divisions.
+
+\section{What mod means}
+
+Fix an integer $m \ge 1$, called the \emph{modulus}. For any integer $a$ there is exactly one way to write $a = qm + r$ with $q$ an integer and $0 \le r < m$. We write $a \bmod m$ for this $r$.
+
+Two integers $a$ and $b$ are \emph{congruent modulo $m$} if $m$ divides $a - b$, which is the same as saying that they leave the same remainder. This is written
+\[ a \equiv b \pmod m. \]
+For example $29 \equiv 5 \pmod{12}$, because $29 - 5 = 24$, and $-7 \equiv 5 \pmod{12}$, because $-7-5 = -12$. Think of a clock with $m$ positions. Adding goes forwards, subtracting goes backwards, and congruent numbers land on the same position.
+
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small}]
+\draw[ink!60,thick] (0,0) circle (1.5);
+\foreach \k in {0,...,11}{\node[circle,fill=white,draw=ink!50,minimum size=0.55cm,inner sep=0pt] (c\k) at ({90-30*\k}:1.5){\k};}
+\node[circle,fill=warm,draw=accent,minimum size=0.55cm,inner sep=0pt] at ({90-150}:1.5){5};
+\draw[->,accent,thick] (90:2.05) arc[start angle=90,end angle=-60,radius=2.05];
+\node[anchor=west] at (2.2,0.8){start at 0, go 29 forwards (two full turns, then 5)};
+\draw[->,leaf,thick] (90:1.05) arc[start angle=90,end angle=300,radius=1.05];
+\node[anchor=west] at (2.2,0.1){or go 7 backwards (inner arrow)};
+\node[anchor=west] at (2.2,-0.6){both end on 5};
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}\label{modular-arithmetic:compat}
+If $a \equiv a'$ and $b \equiv b' \pmod m$, then $a + b \equiv a'+b'$, $a - b \equiv a'-b'$ and $ab \equiv a'b' \pmod m$.
+\end{claim}
+\begin{proof}
+Write $a = a' + sm$ and $b = b' + tm$ with integers $s,t$. Then $a \pm b = a' \pm b' + (s \pm t)m$. For the product, $ab = a'b' + (a't + b's + stm)m$. In each case the difference is a multiple of $m$.
+\end{proof}
+
+So in any calculation made of additions, subtractions and multiplications, we may replace every intermediate value by its remainder whenever we like, and the final remainder is unchanged. For example, $123 \cdot 456 \bmod 10$ is $3 \cdot 6 \bmod 10 = 8$.
+
+Comparison does not survive this. From $a \bmod m$ and $b \bmod m$ you cannot tell whether $a < b$. If a DP needs both a maximum and a count, only the count can be kept modulo $m$.
+
+\subsection{Negative numbers in C++}
+
+In C++, \code{-7 \% 12} is \code{-7}, because integer division rounds towards zero. To get into the range $[0,m)$, write \code{((a \% m) + m) \% m}, or add $m$ if the result is negative. After a subtraction of two reduced values one conditional \code{+= m} is enough.
+
+\section{Overflow}
+
+If $a,b < m$ then $ab$ can be as large as $(m-1)^2$. A signed 64-bit integer holds values up to $2^{63}-1 \approx 9.22\cdot10^{18}$, so this product is safe as long as $m$ is at most about $3.03\cdot 10^9$. The usual moduli $10^9+7$ and $998\,244\,353$ are fine. But both factors have to be 64-bit \emph{before} the multiplication: with two \code{int} variables, \code{a * b \% m} overflows even if you store the result in a \code{long long}.
+
+For larger $m$, up to about $9 \cdot 10^{18}$, use GCC's \code{\_\_int128}. It holds values up to about $1.7\cdot10^{38}$ and does the four operations and comparisons normally. You cannot print it or read it with streams, so convert back to \code{long long} after reducing. Dividing a 128-bit value is several times slower than a 64-bit division, so use it only when needed.
+
+Reducing is the slow part of a multiplication. If you are adding many products modulo $10^9+7$, you can add up to $8$ of them before reducing, since $9 \cdot (10^9+7)^2 \approx 9.0 \cdot 10^{18}$ still fits: that is one already reduced value plus $8$ products with room to spare. If the modulus is a compile-time constant the compiler replaces the division by a multiplication, so \code{const int MOD} is noticeably faster than a modulus read from input.
+
+\section{Fast exponentiation}
+
+We want $a^e \bmod m$ where the exponent $e$ may be $10^{18}$. Multiplying by $a$ again and again takes $e-1$ multiplications.
+
+Squaring grows the exponent much faster. From $a$ we get $a^2$, then $(a^2)^2 = a^4$, then $a^8$, and so on. After $k$ squarings we have $a^{2^k}$. And every exponent is a sum of different powers of two: that is what its binary form says. For $e = 13 = 8 + 4 + 1$,
+\[ a^{13} = a^{8}\cdot a^4 \cdot a^1. \]
+So walk through the binary digits of $e$ from the lowest, keep the current square, and multiply it into the result when the digit is $1$.
+
+\begin{example}
+Compute $3^{13} \bmod 50$. In binary $13 = 1101_2$.
+\begin{center}\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+$e$ & lowest bit & current square & result so far\\\midrule
+13 & 1 & $3^1 = 3$ & $1\cdot 3 = 3$\\
+6 & 0 & $3^2 = 9$ & $3$\\
+3 & 1 & $3^4 = 81 \equiv 31$ & $3\cdot 31 = 93 \equiv 43$\\
+1 & 1 & $3^8 \equiv 31^2 = 961 \equiv 11$ & $43 \cdot 11 = 473 \equiv 23$\\\bottomrule
+\end{tabular}
+\end{center}
+And $3^{13} = 1\,594\,323$, which does end in $23$.
+\end{example}
+
+\cppfile{modular-arithmetic/power.hpp}{Multiplication and powers with any 63-bit modulus}
+
+\subsection{Why it is correct}
+
+Let $E$ be the original exponent. Before every round of the loop, $\code{result}\cdot \code{a}^{\code{e}} \equiv a_{\text{start}}^{E} \pmod m$, where $a_{\text{start}}$ is the original base. It holds at the start since the result is $1$. If \code{e} is odd, moving one factor \code{a} into the result and lowering the exponent by one keeps the product. Then \code{e} is even, and $\code{a}^{\code{e}} = (\code{a}^2)^{\code{e}/2}$. When \code{e} reaches $0$ the product is just the result. The exponent halves each round, so there are $\lfloor \log_2 E \rfloor + 1$ rounds, at most $60$ for $E \le 10^{18}$.
+
+Only one property of multiplication was used: products may be regrouped freely, $(xy)z = x(yz)$. The same loop therefore raises matrices to a power (\chref{matrix-exponentiation}) and applies a permutation $10^{18}$ times.
+
+\section{Division}
+
+Division is different from the other operations. We have $14 \equiv 8 \pmod 6$, and both sides are even, but halving gives $7$ and $4$, which are not congruent modulo $6$. We need to say carefully what dividing should mean.
+
+Dividing by $a$ means multiplying by the number that cancels $a$. So we look for an $x$ with
+\[ ax \equiv 1 \pmod m. \]
+Such an $x$ is called an \emph{inverse} of $a$ modulo $m$ and is written $a^{-1}$. For example, $3 \cdot 5 = 15 \equiv 1 \pmod 7$, so $3^{-1} = 5$ modulo $7$. To divide by $3$, multiply by $5$: $6 \cdot 5 = 30 \equiv 2$, as it should be.
+
+\begin{claim}\label{modular-arithmetic:inverse}
+The number $a$ has an inverse modulo $m$ exactly when $\gcd(a,m)=1$. The inverse is unique modulo $m$.
+\end{claim}
+\begin{proof}
+The condition $ax\equiv 1$ says that $ax + my = 1$ for some integer $y$. By the results in \chref{gcd-euclid}, this has a solution exactly when $\gcd(a,m)$ divides $1$. If $x$ and $x'$ are both inverses, then $x \equiv x \cdot (ax') = (xa)x' \equiv x' \pmod m$.
+\end{proof}
+
+The extended Euclidean algorithm finds $x$ directly. This works for any modulus.
+
+\cppfile{modular-arithmetic/inverse.hpp}{Inverse for any modulus}
+
+An answer that is a fraction can also be handled. When a statement says ``the answer is $p/q$, print $p \cdot q^{-1} \bmod m$'', the result depends only on the fraction and not on how it is written: if $p/q = p'/q'$ then $pq' = p'q$, and multiplying both sides by $q^{-1}q'^{-1}$ gives $pq^{-1} \equiv p'q'^{-1}$. For instance $\frac12$ modulo $10^9+7$ is $500\,000\,004$, since twice that is $10^9+8 \equiv 1$. We can compute with such fractions using the normal rules for $+$, $-$, $\times$ and $\div$, as long as no denominator is a multiple of a prime factor of $m$.
+
+\subsection{Why the modulus is usually prime}
+
+If $m = p$ is prime, every $a$ that is not a multiple of $p$ is coprime to $p$. So \emph{every} nonzero remainder has an inverse. There is also a consequence worth using often: if $ab \equiv 0 \pmod p$ then $a \equiv 0$ or $b\equiv 0$. Modulo $6$ this fails, since $2 \cdot 3 \equiv 0$.
+
+\subsection{Fermat's little theorem}
+
+\begin{theorem}[Fermat]\label{modular-arithmetic:fermat}
+If $p$ is prime and $p \nmid a$, then $a^{p-1} \equiv 1 \pmod p$.
+\end{theorem}
+\begin{proof}
+Look at the $p-1$ numbers $a\cdot 1,\ a \cdot 2,\ \dots,\ a\cdot(p-1)$ modulo $p$. None is $0$, since $p$ divides neither factor. No two are equal: if $ai \equiv aj$, multiply by $a^{-1}$ to get $i \equiv j$. So they are $p-1$ different values among the $p-1$ values $1,\dots,p-1$, which means they are those values in some order. Multiply all of them together in both orders:
+\[ a^{p-1}\cdot \bigl(1\cdot2\cdots(p-1)\bigr) \equiv 1\cdot2\cdots(p-1) \pmod p. \]
+The product $1 \cdot 2 \cdots (p-1)$ is not a multiple of $p$, so it has an inverse, and multiplying by that inverse leaves $a^{p-1} \equiv 1$.
+\end{proof}
+
+\begin{example}[The shuffle for $p=7$, $a=3$]
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small},b/.style={draw=ink!50,minimum size=0.65cm,fill=white}]
+\foreach \i in {1,...,6}\node[b] (t\i) at (\i*1.4,0){\i};
+\foreach \i in {1,...,6}\node[b] (u\i) at (\i*1.4,-1.7){\i};
+\foreach \i/\j in {1/3,2/6,3/2,4/5,5/1,6/4}\draw[->,ink] (t\i.south)--(u\j.north);
+\node[anchor=east] at (0.9,0){$i$};\node[anchor=east] at (0.9,-1.7){$3i \bmod 7$};
+\end{tikzpicture}
+\end{center}
+Every value on the bottom row is hit once. The powers of $3$ modulo $7$ are $3,2,6,4,5,1$, and the sixth one is $1$ as the theorem says.
+\end{example}
+
+Two things follow.
+
+\textbf{An inverse by powering.} We have $a \cdot a^{p-2} = a^{p-1} \equiv 1$, so $a^{-1} \equiv a^{p-2} \pmod p$. This needs $p$ prime and $a \not\equiv 0$, and takes $O(\log p)$ multiplications.
+
+\textbf{Exponents live modulo $p-1$.} If $e = q(p-1) + r$, then $a^e = (a^{p-1})^q a^r \equiv a^r$. So for $p \nmid a$ you may reduce an exponent modulo $p-1$. Reducing an exponent modulo $p$ is wrong. When $p \mid a$ the power is $0$ for every $e \ge 1$, while $r$ may be $0$ and $a^0 = 1$, so handle that case first. \chref{euler-totient} covers moduli that are not prime.
+
+\section{A type for remainders}
+
+Writing \code{\% MOD} after each operation is tedious and easy to forget. A small struct with overloaded operators keeps every value reduced. Addition uses one comparison instead of a division.
+
+\cppfile{modular-arithmetic/mint.hpp}{An integer type modulo a fixed prime}
+
+With this, \code{mint x = 5; x = (x - 7) / 3;} gives the correct value modulo $10^9+7$. The sum of two values stays below $2 \cdot \code{MOD}$, which fits in an \code{int} because \code{MOD} is below $2^{30}$.
+
+\section{Many inverses at once}
+
+One inverse costs about $\log_2 p \approx 30$ squarings plus some multiplications. For a million numbers that is noticeable, and there are two ways to avoid it.
+
+\subsection{Any list of numbers}
+
+Say we want $1/a$, $1/b$ and $1/c$. Compute the products $a$, $ab$, $abc$, and invert only the last: $t = 1/(abc)$. Then $1/c = t \cdot ab$. Multiply $t$ by $c$ and it becomes $1/(ab)$. Now $1/b = t\cdot a$, and so on. For $n$ numbers this takes one inverse and about $3n$ multiplications.
+
+\cppfile{modular-arithmetic/batch_inverse.hpp}{Inverses of a whole array}
+
+If one element is $0$, the product is $0$ and \emph{all} the results are wrong, so filter out zeros. The same backward idea gives inverse factorials. Compute $n!$, invert it once, and then use $1/(i-1)! = i \cdot 1/i!$ going down. That is how binomial coefficients are prepared in \chref{combinatorics}.
+
+\subsection{The inverses of $1,2,\dots,n$}
+
+Let $p$ be prime and $1 < i < p$. Divide $p$ by $i$: $p = qi + r$ with $q = \lfloor p/i\rfloor$ and $0 < r < i$. The remainder is not $0$ because $p$ is prime. Modulo $p$ this reads $qi + r \equiv 0$. Multiply by $i^{-1} r^{-1}$:
+\[ q\, r^{-1} + i^{-1} \equiv 0, \qquad\text{so}\qquad i^{-1} \equiv -q \cdot r^{-1} \pmod p. \]
+Since $r < i$, its inverse is already known when we go through $i$ in increasing order.
+
+\cppfile{modular-arithmetic/small_inverses.hpp}{Inverses of $1$ to $n$ modulo a prime}
+
+Check with $p = 7$. For $i=2$: $q = 3$, $r=1$, so the inverse is $-3 \equiv 4$, and $2\cdot4 = 8 \equiv 1$. For $i = 3$: $q=2$, $r=1$, giving $-2\equiv 5$, which is what we found earlier.
+
+\section{Linear congruences}
+
+To solve $ax \equiv b \pmod m$ for $x$ when $a$ may not have an inverse, let $g = \gcd(a,m)$. The congruence means $ax + my = b$ for some integer $y$. If $g \nmid b$ there is no solution. If $g \mid b$, divide everything by $g$:
+\[ \frac ag\, x \equiv \frac bg \pmod{\frac mg}. \]
+Now $a/g$ and $m/g$ are coprime, so there is one solution modulo $m/g$, and hence $g$ solutions modulo $m$. For $6x \equiv 4 \pmod{10}$ we have $g=2$, and $3x \equiv 2 \pmod 5$. The inverse of $3$ modulo $5$ is $2$, so $x \equiv 4 \pmod 5$. Modulo $10$ the solutions are $4$ and $9$: $24$ and $54$ both end in $4$.
+
+In particular $ca \equiv cb \pmod m$ allows cancelling $c$ only if you also divide the modulus: $a \equiv b \pmod{m/\gcd(c,m)}$. That explains the failed halving earlier. From $14\equiv8 \pmod 6$ we get $7\equiv4 \pmod 3$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Dividing a remainder.} \code{(a / b) \% m} cannot be replaced by \code{(a \% m) / b}. Multiply by the inverse of $b$.
+\item \textbf{Fermat with a modulus that is not prime.} $a^{m-2}$ is not the inverse then. Use the extended Euclidean algorithm and check that the gcd is $1$. Read the statement: sometimes $m$ is part of the input.
+\item \textbf{A factor $p$ hiding in a denominator.} If $n \ge p$ then $n! \equiv 0 \pmod p$ and it has no inverse, even if the final integer answer is not $0$. Lucas' theorem in \chref{combinatorics} deals with this.
+\item \textbf{Negative output.} After a subtraction, add $m$ before printing.
+\item \textbf{Testing for zero.} A count that is $0$ modulo $m$ may be a positive number that happens to be a multiple of $m$. If you need to know whether something exists, store that separately.
+\item \textbf{Modulus 1.} Everything is $0$, including $a^0$. The listing starts with \code{1 \% m} for this reason.
+\end{itemize}
+\end{pitfall}
+
+\section{Where it goes from here}
+
+If one modulus is not enough, you can compute an answer modulo several primes and combine the results with \chref{crt}. For very heavy multiplication there is Montgomery reduction, which avoids the division in \code{mulMod}. Libraries for number theoretic transforms (\chref{ntt}) use it, but you rarely have to write it in a contest.
+
+\begin{problems}
+\prob{CSES}{Exponentiation}{https://cses.fi/problemset/task/1095}{Easy}
+\prob{Kattis}{Modular Arithmetic}{https://open.kattis.com/problems/modulararithmetic}{Easy}
+\prob{CSES}{Exponentiation II}{https://cses.fi/problemset/task/1712}{Easy}
+\prob{Codeforces}{Sakurako's Box}{https://codeforces.com/problemset/problem/2008/F}{1400}
+\prob{AtCoder}{Integer Sequence Fair}{https://atcoder.jp/contests/abc228/tasks/abc228_e}{Medium}
+\prob{AtCoder}{Throne}{https://atcoder.jp/contests/abc186/tasks/abc186_e}{Medium}
+\prob{Codeforces}{Beautiful Numbers}{https://codeforces.com/problemset/problem/300/C}{1800}
+\prob{AtCoder}{Geometric Progression}{https://atcoder.jp/contests/abc293/tasks/abc293_e}{Medium}
+\prob{USACO}{Cow Poetry}{http://usaco.org/index.php?page=viewproblem2\&cpid=897}{Medium}
+\prob{Codeforces}{Multipliers}{https://codeforces.com/problemset/problem/615/D}{2000}
+\end{problems}
