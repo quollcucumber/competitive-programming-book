@@ -1,0 +1,249 @@
+\chapter{Virtual Trees}\label{ch:virtual-tree}
+\chapterinfo{4}{\chref{lca}, \chref{euler-tour-flattening}, \chref{tree-dp}}{$O(k \log k)$ per query with $k$ key vertices, after $O(n \log n)$ preparation}
+\tikzset{vt-v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},
+ vt-key/.style={vt-v,fill=warm,draw=accent,thick},vt-lca/.style={vt-v,fill=mint,draw=leaf,thick},
+ vt-dim/.style={vt-v,draw=ink!35,text=ink!45},vt-e/.style={draw=ink!50,thick},vt-c/.style={draw=accent,line width=1.6pt},
+ vt-n/.style={font=\scriptsize,text=accent}}
+
+You are given a tree with $n = 200\,000$ vertices, and then many queries. Each query names a few vertices, the \emph{keys}, and asks something about them: where should they meet, what is the cheapest way to separate them from the root, and so on. For one query a tree DP over all $n$ vertices would do. With $100\,000$ queries of two keys each, that is $2 \cdot 10^{10}$ steps.
+
+The total number of keys over all queries, however, is usually limited, for example to $200\,000$. So a query with $k$ keys may cost about $k \log k$ steps, but it must not look at the whole tree. The way to do this is to shrink the tree. We keep the keys and the places where paths between them branch, and replace everything else by single edges.
+
+Throughout the chapter the big tree is rooted, and $\text{lca}(u, v)$ is the lowest common ancestor of $u$ and $v$ (\chref{lca}). A vertex counts as an ancestor of itself.
+
+\section{Which vertices do we need?}
+
+Consider only the paths between keys. A vertex in the middle of such a path that is not a key and where no other path branches off is boring: we only pass through it. The vertices where paths meet are lowest common ancestors of keys.
+
+\begin{definition}
+Let $X$ be a non-empty set of keys. The vertices of the \emph{virtual tree} of $X$ are the keys together with $\text{lca}(x, y)$ for all $x, y$ in $X$. The parent of a vertex in the virtual tree is its nearest proper ancestor (an ancestor other than itself) in the big tree that belongs to the virtual tree. The one vertex without such an ancestor is called the \emph{top}.
+\end{definition}
+
+\begin{example}
+On the left is a tree with 13 vertices. The keys are 4, 6, 10 and 12. On the right is their virtual tree. The number on each edge says how many edges of the big tree it replaces.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.85]
+\foreach \n/\x/\y/\s in {0/0/0/vt-lca,1/-1.9/-1/vt-lca,7/1.9/-1/vt-dim,2/-2.8/-2/vt-dim,5/-1/-2/vt-dim,3/-2.8/-3/vt-dim,4/-2.8/-4/vt-key,6/-1/-3/vt-key,8/1.9/-2/vt-lca,9/1/-3/vt-dim,11/2.8/-3/vt-dim,10/1/-4/vt-key,12/2.8/-4/vt-key}
+ \node[\s] (\n) at (\x,\y){\n};
+\foreach \x/\y in {0/1,0/7,1/2,2/3,3/4,1/5,5/6,7/8,8/9,9/10,8/11,11/12}\draw[vt-e] (\x)--(\y);
+\begin{scope}[xshift=8.2cm,yshift=-0.6cm]
+\foreach \n/\x/\y/\s in {0/0/0/vt-lca,1/-1.7/-1.4/vt-lca,8/1.7/-1.4/vt-lca,4/-2.5/-2.8/vt-key,6/-0.9/-2.8/vt-key,10/0.9/-2.8/vt-key,12/2.5/-2.8/vt-key}\node[\s] (a\n) at (\x,\y){\n};
+\foreach \x/\y/\w/\p in {0/1/1/left,0/8/2/right,1/4/3/left,1/6/2/right,8/10/2/left,8/12/2/right}\draw[vt-c] (a\x)--node[\p,vt-n]{\w}(a\y);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The common ancestors are $\text{lca}(4,6) = 1$, $\text{lca}(10,12) = 8$, and 0 for the other four pairs. Vertices 2, 3, 5, 7, 9 and 11 are gone. The vertices are numbered in DFS order, which will be handy below.
+\end{example}
+
+There are $k(k-1)/2$ pairs of keys, so the definition alone does not tell us how to find the vertices quickly, or even that there are few of them.
+
+\section{Neighbours in DFS order are enough}
+
+Let $\text{pos}(v)$ be the position of $v$ in the DFS order, the order in which a depth first search enters the vertices. We use one property of it, from \chref{euler-tour-flattening}: every subtree is a block of consecutive positions that begins with its top vertex.
+
+Sort the keys by position and call them $x_1, x_2, \dots, x_k$.
+
+\begin{theorem}\label{virtual-tree:adj}
+For any $i < j$, $\text{lca}(x_i, x_j)$ is equal to $\text{lca}(x_t, x_{t+1})$ for some $t$ with $i \le t < j$.
+\end{theorem}
+\begin{proof}
+Let $l = \text{lca}(x_i, x_j)$. The keys $x_i, \dots, x_j$ all lie in the subtree of $l$, because that subtree is a block and contains both ends.
+
+First suppose $l = x_i$. Then $x_{i+1}$ is in the subtree of $x_i$, so $\text{lca}(x_i, x_{i+1}) = x_i = l$, and $t = i$ works.
+
+Now suppose $l \ne x_i$. Let $c$ be the child of $l$ whose subtree contains $x_i$. The key $x_j$ is not in the subtree of $c$, or $c$ would be a deeper common ancestor. The subtree of $c$ is a block, so among $x_i, \dots, x_j$ the keys inside it come first. Let $x_t$ be the last of them. Then $x_{t+1}$ is in the subtree of $l$ but not in that of $c$. An ancestor of $x_t$ that is deeper than $l$ lies in the subtree of $c$ and so is not an ancestor of $x_{t+1}$. Hence $\text{lca}(x_t, x_{t+1}) = l$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.95]
+\node[vt-lca] (l) at (0,0){$l$};\node[vt-v] (c) at (-2.2,-0.95){$c$};\node[vt-v] (d) at (2.2,-0.95){};
+\draw[vt-e] (l)--(c);\draw[vt-e] (l)--(d);
+\draw[vt-e] (c)--(-3.8,-2.2)--(-0.6,-2.2)--(c);\draw[vt-e] (d)--(0.6,-2.2)--(3.8,-2.2)--(d);
+\foreach \x/\t in {-3/x_i,-1.3/x_t,1.3/x_{t+1},3/x_j}\node[vt-key,minimum size=0.75cm,font=\scriptsize] at (\x,-2.2){$\t$};
+\node[font=\small] at (-2.15,-2.2){$\cdots$};\node[font=\small] at (2.15,-2.2){$\cdots$};
+\end{tikzpicture}
+\end{center}
+\end{proof}
+
+So the virtual tree consists of the $k$ keys and at most $k - 1$ more vertices, the LCAs of neighbours in the sorted list:
+\[ \text{number of vertices} \le 2k - 1. \]
+The bound cannot be improved in general. In the example $k = 4$ and there are 7 vertices.
+
+\begin{claim}\label{virtual-tree:closed}
+If $u$ and $v$ are in the virtual tree, so is $\text{lca}(u, v)$.
+\end{claim}
+\begin{proof}
+Let $u = \text{lca}(x, x')$ and $v = \text{lca}(y, y')$ with keys $x, x', y, y'$. This covers keys too, since $x = \text{lca}(x, x)$. The common ancestors of $u$ and $v$ are exactly the common ancestors of all four keys. So $\text{lca}(u,v)$ is the lowest common ancestor $l$ of the four keys. Of these four, take the first and the last in DFS order. Any subtree that contains both, being a block, contains all four. So $l$ is also the LCA of these two keys, and it is in the virtual tree by definition.
+\end{proof}
+
+This also justifies the word ``the'' before ``top'' in the definition. If two vertices had no proper ancestor in the virtual tree, their LCA would be a common ancestor in it, and so equal to both.
+
+\section{Construction by sorting twice}
+
+We now have all vertices: sort the keys, add the LCAs of neighbours, sort again and remove duplicates. Let the result be $v_0, v_1, \dots, v_{m-1}$ in DFS order. The parents can also be read off from neighbours.
+
+\begin{claim}
+$v_0$ is the top, and for $i \ge 1$ the parent of $v_i$ in the virtual tree is $p = \text{lca}(v_{i-1}, v_i)$.
+\end{claim}
+\begin{proof}
+An ancestor comes before its descendants in DFS order, so the top is $v_0$. Let $i \ge 1$. By Claim~\ref{virtual-tree:closed} $p$ is in the virtual tree. It is an ancestor of $v_i$, and not $v_i$ itself, because $v_i$ comes after $v_{i-1}$ and so cannot be its ancestor.
+
+Suppose there were a virtual vertex $w$ strictly between $p$ and $v_i$ on the path that joins them. Then $w$ is not an ancestor of $v_{i-1}$, since $p$ is the lowest common ancestor. The subtree of $w$ is a block that contains $v_i$ but not $v_{i-1}$. As $v_{i-1}$ is before $v_i$, it is before the whole block, so $\text{pos}(v_{i-1}) < \text{pos}(w) < \text{pos}(v_i)$. But no virtual vertex lies between $v_{i-1}$ and $v_i$ in the list. So $p$ is the nearest one.
+\end{proof}
+
+\begin{example}
+For the keys $4, 6, 10, 12$ the LCAs of neighbours are $1, 0, 8$. Sorted together: $0, 1, 4, 6, 8, 10, 12$. The parents are
+\begin{center}\small
+\begin{tabular}{@{}lcccccc@{}}\toprule
+vertex $v_i$ & 1 & 4 & 6 & 8 & 10 & 12\\
+vertex before it, $v_{i-1}$ & 0 & 1 & 4 & 6 & 8 & 10\\
+$\text{lca}(v_{i-1}, v_i)$ = parent & 0 & 1 & 1 & 0 & 8 & 8\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+The code uses the constant-time LCA structure from \chref{lca}, which also provides \code{pos}. The virtual tree is stored as a list of vertices and, for each, the \emph{index} of its parent in that list. Parents have smaller indices than children, so a DP from the leaves up is a loop from the back.
+
+\cppfile{virtual-tree/virtual_tree.hpp}{Virtual tree by sorting twice}
+
+\section{Construction with a stack}
+
+The second way sorts only once, and it shows how the virtual tree grows. Insert the keys from left to right. At every moment, keep the path from the top to the most recent vertex on a stack, called the \emph{chain}. Everything to the left of this path is finished: later keys come later in DFS order and can no longer fall into those subtrees.
+
+Let $u$ be the last vertex of the chain, $x$ the next key and $l = \text{lca}(u, x)$. The vertex $l$ is an ancestor of $u$, so it is on the path from the root of the big tree to $u$.
+\begin{enumerate}
+\item Every chain vertex deeper than $l$ is finished, because $x$ is not below it. As long as the \emph{second last} vertex of the chain is $l$ or deeper than $l$, it is the parent of the last one: output this edge and remove the last vertex.
+\item After that, only the last vertex can be deeper than $l$. If it is, then $l$ is strictly between it and the second last, or above the whole chain. So $l$ is a new branching vertex. It becomes the parent of the last vertex and replaces it on the stack.
+\item Now $l$ is at the end of the chain. Push $x$.
+\end{enumerate}
+After the last key, connect the remaining chain.
+
+All chain vertices and $l$ lie on one path from the root to $u$, so ``deeper'' can be tested by comparing positions in DFS order.
+
+\begin{example}
+The same keys again. The chain is drawn with filled circles. The caption says what the new key does.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.8]
+\tikzset{on/.style={vt-key,minimum size=0.55cm},done/.style={vt-v,minimum size=0.55cm}}
+\begin{scope}
+\node[on] at (0,-1.6){4};\node[font=\small,align=center] at (0,-3){key 4};
+\end{scope}
+\begin{scope}[xshift=3.2cm]
+\node[on] (1) at (0,-0.8){1};\node[done] (4) at (-0.7,-1.8){4};\node[on] (6) at (0.7,-1.8){6};
+\draw[vt-c] (1)--(4);\draw[vt-e] (1)--(6);\node[font=\small,align=center] at (0,-3.2){key 6, $l = 1$:\\1 inserted};
+\end{scope}
+\begin{scope}[xshift=7.4cm]
+\node[on] (0) at (0,0){0};\node[done] (1) at (-0.9,-0.8){1};\node[done] (4) at (-1.6,-1.8){4};\node[done] (6) at (-0.3,-1.8){6};\node[on] (10) at (1,-1.4){10};
+\foreach \x/\y in {0/1,1/4,1/6}\draw[vt-c] (\x)--(\y);\draw[vt-e] (0)--(10);\node[font=\small,align=center] at (0,-3.2){key 10, $l = 0$:\\6 and 1 taken off, 0 inserted};
+\end{scope}
+\begin{scope}[xshift=13cm]
+\node[on] (0) at (0,0){0};\node[done] (1) at (-1.2,-0.8){1};\node[done] (4) at (-1.9,-1.8){4};\node[done] (6) at (-0.6,-1.8){6};
+\node[on] (8) at (1.2,-0.8){8};\node[done] (10) at (0.55,-1.8){10};\node[on] (12) at (1.9,-1.8){12};
+\foreach \x/\y in {0/1,1/4,1/6,8/10}\draw[vt-c] (\x)--(\y);\draw[vt-e] (0)--(8);\draw[vt-e] (8)--(12);
+\node[font=\small,align=center] at (0,-3.2){key 12, $l = 8$:\\10 taken off, 8 inserted};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+Thick edges have been output. Thin edges are only implied by the chain and may still be split, as the edge from 0 to 10 was when 8 arrived. At the end the edges $8$--$12$ and $0$--$8$ are output. The complete order is $(1,4), (1,6), (0,1), (8,10), (8,12), (0,8)$, written as (parent, child).
+\end{example}
+
+\cppfile{virtual-tree/stack_build.hpp}{Virtual tree with a stack}
+
+Each vertex is pushed once and popped once. So apart from sorting, the work is $O(k)$ plus $k-1$ LCA queries. A vertex is attached to its parent only after all edges below it have been output, because everything below it was popped earlier. That makes the edge list a ready-made order for a DP: when the edge $(p, c)$ comes up, $c$ is finished.
+
+Both versions produce the same tree. The first is easier to remember and prove, and the second needs only one sort and no \code{map}.
+
+\section{Using it: edges with a length}
+
+An edge of the virtual tree stands for a path of the big tree. What we store about that path depends on the question. For distances its length is enough, which is $D(c) - D(p)$, where $D(v)$ is the distance from the root of the big tree to $v$.
+
+Here is a first problem. The $k$ keys are people who want to meet at a vertex $x$, which may be any vertex of the tree. All edge lengths are at least 0. What is the smallest possible sum of their distances to $x$?
+
+\begin{theorem}
+For an edge $e$ of the big tree let $\text{len}(e)$ be its length and let $b(e)$ be the number of keys on one of its two sides. The smallest sum of distances is
+\[ \sum_{e} \text{len}(e) \cdot \min(b(e),\ k - b(e)). \]
+\end{theorem}
+\begin{proof}
+For a meeting point $x$, exactly the keys on the other side of $e$ from $x$ have to cross $e$. There are at least $\min(b(e), k - b(e))$ of them. Adding up over all edges shows that no $x$ can do better than the formula.
+
+It remains to find an $x$ for which every edge is crossed by at most $k/2$ keys, because then each edge is crossed by exactly the smaller number. Start anywhere. If some edge at the current vertex has more than $k/2$ keys on its far side, step across it. After such a step the side we came from has fewer than $k/2$ keys, so we never step straight back. As in the proof that centroids exist (\chref{tree-basics}), the walk must stop, at a vertex $x$ where each neighbouring edge has at most $k/2$ keys on its far side. An edge farther away has on its far side a subset of those keys, so the condition holds for all edges.
+\end{proof}
+
+Now the virtual tree comes in. All big edges replaced by the same virtual edge $(p, c)$ have the same keys below them, namely those in the virtual subtree of $c$. So they can be handled together, with the total length $D(c) - D(p)$. A big edge that is not covered by any virtual edge has all keys on one side and contributes 0.
+
+\begin{example}
+In our example let all edges have length 1, so $k = 4$ and:
+\begin{center}\small
+\begin{tabular}{@{}lcccccc@{}}\toprule
+virtual edge & 1--4 & 1--6 & 8--10 & 8--12 & 0--1 & 0--8\\\midrule
+length & 3 & 2 & 2 & 2 & 1 & 2\\
+keys below & 1 & 1 & 1 & 1 & 2 & 2\\
+contribution & 3 & 2 & 2 & 2 & 2 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+The sum is 15. Meeting at vertex 0 costs $4 + 3 + 4 + 4 = 15$, which confirms it. Vertex 1 is also possible: $3 + 2 + 5 + 5 = 15$.
+\end{example}
+
+\cppfile{virtual-tree/meeting_cost.hpp}{Cheapest meeting point}
+
+\section{Using it: a DP with cut costs}
+
+In the second problem every edge of the big tree has a cost of at least 0. For each query, find the cheapest set of edges to delete so that none of the keys is connected to the root of the big tree.
+
+For a virtual edge we would need the cheapest edge on the path it stands for. The jump tables of \chref{lca} can deliver that. Here there is a shortcut. Let $\text{cheapest}(v)$ be the lowest cost of an edge between $v$ and the root of the big tree, computed once for all $v$. For the root it is infinite.
+
+Let $C(v)$ be the lowest cost of separating all keys in the virtual subtree of $v$ from the root. If $v$ is a key, one edge between $v$ and the root must go, and one is enough:
+\[ C(v) = \text{cheapest}(v). \]
+If $v$ is not a key, either we delete an edge above $v$, or every child must be dealt with separately:
+\[ C(v) = \min\Bigl(\text{cheapest}(v),\ \sum_{c \text{ child of } v} C(c)\Bigr). \]
+
+One thing needs checking. The value $\text{cheapest}(c)$ for a child $c$ may come from an edge above $v$. Then the sum contains the cost of an edge that would settle all of $v$'s keys on its own. That cost is at least $\text{cheapest}(v)$, so the sum cannot be smaller than the first option, and the minimum is still right. In every other case the edges chosen for different children lie in different branches, and the costs really do add up.
+
+\begin{example}
+Let the edge above each vertex have this cost:
+\begin{center}\small
+\begin{tabular}{@{}l*{12}{c}@{}}\toprule
+lower end & 1&2&3&4&5&6&7&8&9&10&11&12\\
+cost & 6&3&8&5&4&2&9&7&3&5&6&1\\\bottomrule
+\end{tabular}
+\end{center}
+For the keys, $C(4) = \min(5,8,3,6) = 3$, $C(6) = \min(2,4,6) = 2$, $C(10) = \min(5,3,7,9) = 3$ and $C(12) = 1$. Then $C(1) = \min(6,\ 3+2) = 5$ and $C(8) = \min(7,\ 3+1) = 4$. At the root nothing can be cut above, so the answer is $5 + 4 = 9$: delete the edges above 2, 6, 9 and 12.
+\end{example}
+
+\cppfile{virtual-tree/cut_keys.hpp}{Separating the keys from the root}
+
+Look at how the arrays are handled. They have length $n$ and are created once. After each query only the entries that were used are reset. Creating them anew per query would cost $O(n)$ each time, which is exactly what we set out to avoid.
+
+\section{Planning a solution}
+
+When you meet a problem with ``the sum of all $k$ is at most $\dots$'', go through these steps.
+\begin{enumerate}
+\item Solve one query on the whole tree in $O(n)$, with an ordinary tree DP.
+\item Ask what the DP does on a long stretch of vertices without keys and without branches. Find a way to do that stretch in one step, from a length, a minimum or something similar.
+\item Run the same DP on the virtual tree. Mark which of its vertices are keys, because the LCAs that were added must not be treated as keys.
+\item Check the part of the big tree \emph{outside} the virtual tree. If the answer may lie there, for example inside a branch without keys, prepare information about such branches in advance.
+\end{enumerate}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Clearing with \code{memset}.} One full clear per query makes the solution $O(nq)$ for $q$ queries. Reset only what you touched.
+\item \textbf{The root is not always included.} The top of the virtual tree is the LCA of all keys. If your DP must start at the root of the big tree, add the root to the keys, but remember that it is not a real key.
+\item \textbf{Duplicate keys.} The stack version expects different keys. Remove duplicates first.
+\item \textbf{Sorting by depth or by number.} The order must be the DFS order, and it must come from the same root as the LCA structure.
+\item \textbf{Forgetting the length.} A virtual edge is rarely of length 1. Code copied from a normal tree DP with \code{+ 1} for each edge is wrong here.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Count Paths}{https://codeforces.com/problemset/problem/1923/E}{2000}
+\prob{AtCoder}{Sum of Tree Distance}{https://atcoder.jp/contests/abc359/tasks/abc359_g}{Medium}
+\prob{oj.uz}{Railway}{https://oj.uz/problem/view/BOI17_railway}{Medium}
+\prob{AtCoder}{Leaf Color}{https://atcoder.jp/contests/abc340/tasks/abc340_g}{Hard}
+\prob{Codeforces}{Tree}{https://codeforces.com/problemset/problem/1111/E}{2500}
+\prob{oj.uz}{Factories}{https://oj.uz/problem/view/JOI14_factories}{Hard}
+\prob{Codeforces}{Kingdom and its Cities}{https://codeforces.com/problemset/problem/613/D}{2800}
+\prob{Codeforces}{Treeland and Viruses}{https://codeforces.com/problemset/problem/1320/E}{3000}
+\prob{Codeforces}{Bear and Chemistry}{https://codeforces.com/problemset/problem/639/F}{3300}
+\end{problems}

@@ -139,7 +139,7 @@ path & path sum or path maximum & \chref{heavy-light-decomposition}\\\bottomrule
 \end{tabularx}
 \end{center}
 
-The last row does not fit this chapter's method. All tricks above relied on subtraction and on one end of the path being the root. A path maximum allows neither, since a maximum cannot be taken back.
+The last row does not fit this chapter's method. All tricks above relied on subtraction and on one end of the path being the root. A path maximum allows neither, since a maximum cannot be taken back. For path additions with path sums the obstacle is different: a mark at $u$ changes $R(w)$ by an amount that depends on $\text{lca}(u, w)$, and no single range update expresses that.
 
 \section{Writing down both visits}
 
