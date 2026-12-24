@@ -1,0 +1,279 @@
+\chapter{Bitset Optimisation and Low-Level Speed}\label{ch:bitset-tricks}
+\chapterinfo{3}{\chref{bit-manipulation}, \chref{knapsack}, \chref{sequence-dp}}{Divides the work of many $O(n^2)$ and $O(n^3)$ algorithms by $64$; $O(nm/64)$ for a longest common subsequence}
+
+A processor adds, compares or combines two 64-bit numbers in one instruction. If we only need one bit of information per item, one instruction can handle $64$ items. This turns some algorithms with $10^{10}$ steps into $1.6 \cdot 10^8$ steps, which is well within a time limit.
+
+The first part of the chapter is about this idea. The second part is about the machine itself: why two loops with the same number of steps can differ in speed by a factor of ten, and what to do about it.
+
+In this chapter a \emph{word} is one 64-bit number. Bit $0$ is the lowest bit. When we draw bits, bit $0$ is on the \emph{left}, so that pictures read like arrays.
+
+\section{Sets as rows of bits}
+
+A set of numbers from $0$ to $n - 1$ can be stored as $n$ bits: bit $i$ is $1$ if $i$ is in the set. This takes $\lceil n / 64 \rceil$ words. The common operations become loops over words:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+on sets & on words & time\\\midrule
+is $i$ in the set, insert $i$ & look at one bit & $O(1)$\\
+union, intersection, difference & \code{|}, \code{\&}, \code{\& \char126} & $O(n / 64)$\\
+number of elements & \code{popcount} of each word & $O(n / 64)$\\
+next element after $i$ & skip zero words, then count low zeros & $O(n / 64)$ at worst\\
+add $s$ to all elements & shift by $s$ & $O(n / 64)$\\\bottomrule
+\end{tabular}
+\end{center}
+
+We keep the $64$ inside the $O$ on purpose. As mathematics, $O(n / 64) = O(n)$. For a program it is the whole point.
+
+The standard library has \code{bitset<N>}, with \code{|}, \code{\&}, \code{\char94}, \code{<{}<}, \code{>{}>}, \code{count()} and more. The size \code{N} must be known when you compile. For many tasks this is all you need.
+
+\subsection*{Example: subset sums}
+Given $n$ whole numbers $a_1, \dots, a_n \ge 0$ and a limit $L$, which sums from $0$ to $L$ can be made by choosing some of them? The knapsack DP (\chref{knapsack}) keeps an array $\mathit{can}[s]$ of true/false values. For a new number $x$, a sum $s$ is possible if it was possible before, or if $s - x$ was.
+
+The array holds one bit of information per entry, so store it as a set. ``$s - x$ was possible'', for all $s$ at once, is the old set with $x$ added to all its elements. That is a shift:
+\begin{center}
+\code{can |= can <{}< x;}
+\end{center}
+One line replaces the inner loop. The time is $O(nL / 64)$. With the numbers $3, 5, 6$ the set grows like this:
+\[ \{0\} \to \{0, 3\} \to \{0, 3, 5, 8\} \to \{0, 3, 5, 6, 8, 9, 11, 14\}. \]
+
+A detail: \code{bitset<1000001>} costs the same for a test with $L = 100$ as for one with $L = 10^6$. If there are many small tests, this is too slow. The next listing chooses the size at run time by calling itself with twice the size until it fits.
+
+\cppfile{bitset-tricks/subset_sums.hpp}{Subset sums with a size chosen at run time}
+
+For $2000$ numbers and $L = 10^6$, this is $2 \cdot 10^9$ steps of the simple DP. With the bitset it took $0.05$ seconds.
+
+\section{Writing your own bitset}
+
+You need your own version if the size is only known at run time, or if you want an operation that \code{bitset} lacks. Most operations are a loop over words. The shift is the one that needs care.
+
+We want to add to a set all elements moved up by $s$. Write $s = 64 q + r$ with $0 \le r < 64$. Element $x$ sits in word $\lfloor x / 64 \rfloor$. After adding $s$ it moves $q$ words up, and then $r$ places up inside the word. The top $r$ bits do not fit any more and spill into the word after that. So the new word $i$ gets bits from two old words:
+\[ \mathit{new}_i = (\mathit{old}_{i - q} \ll r) \mathbin{|} (\mathit{old}_{i - q - 1} \gg (64 - r)). \]
+
+\begin{center}
+\begin{tikzpicture}[x=0.5cm,y=0.62cm]
+\foreach \w in {0,1,2}{
+ \foreach \y in {0,-3}{\fill[soft!60] (\w*8.6,\y) rectangle ++(8,-1);\foreach \b in {0,...,7}\draw[black!40] (\w*8.6+\b,\y) rectangle ++(1,-1);\draw[ink,thick] (\w*8.6,\y) rectangle ++(8,-1);}
+ \node[font=\small] at (\w*8.6+4,0.5){word \w};}
+\foreach \b [evaluate=\b as \n using int(\b)] in {0,...,23}{\pgfmathsetmacro{\p}{\b+0.6*floor(\b/8)+0.5}\node[font=\tiny,black!60] at (\p,-4.35){\n};}
+\foreach \f/\t/\c in {1/12/accent,5/16/leaf,6/17/leaf,12/23/accent}{
+ \pgfmathsetmacro{\p}{\f+0.6*floor(\f/8)+0.5}\pgfmathsetmacro{\q}{\t+0.6*floor(\t/8)+0.5}
+ \node[font=\small\bfseries,\c] at (\p,-0.5){1};\node[font=\small\bfseries,\c] at (\q,-3.5){1};\draw[-{Stealth},\c,thick] (\p,-1.05)--(\q,-2.95);}
+\node[font=\small,anchor=east] at (-0.3,-0.5){old};\node[font=\small,anchor=east] at (-0.3,-3.5){shifted};
+\end{tikzpicture}
+\end{center}
+
+\begin{example}[Worked example: shift by 11 with words of 8 bits]
+To keep the picture small, words have $8$ bits here. The set is $\{1, 5, 6, 12\}$ with $n = 24$, and $s = 11 = 8 \cdot 1 + 3$, so $q = 1$ and $r = 3$.
+\begin{itemize}
+\item New word $2$ gets old word $1$ moved up by $3$: bit $4$ goes to bit $7$, which is the number $16 + 7 = 23$. It also gets the top $3$ bits of old word $0$: bits $5$ and $6$ go to bits $0$ and $1$, the numbers $16$ and $17$ (green).
+\item New word $1$ gets old word $0$ moved up by $3$: bit $1$ goes to bit $4$, the number $12$.
+\item New word $0$ gets nothing.
+\end{itemize}
+The result is $\{12, 16, 17, 23\}$. This is $\{1, 5, 6, 12\}$ with $11$ added.
+\end{example}
+
+\cppfile{bitset-tricks/bits.hpp}{A bitset with a size chosen at run time}
+
+There are three traps in \code{orShift}.
+\begin{itemize}
+\item If $r = 0$, the second part would shift by $64$. In C++ a shift of a 64-bit number by $64$ is undefined, and on common machines it leaves the number unchanged instead of giving $0$. So this case is skipped.
+\item We change the set while reading it. Word $i$ reads the words $i - q$ and $i - q - 1$, which are not above $i$. Going from the top down, they have not been changed yet, except when $q = 0$, where word $i$ reads itself first and then writes.
+\item The last word may have places for numbers $\ge n$. They must stay $0$, or \code{count} would be wrong.
+\end{itemize}
+
+The function \code{next} lets you walk through the elements and skip $64$ missing ones at a time. With it, a full walk over a set of $k$ elements takes $O(k + n / 64)$.
+
+\section{Many conditions at once}
+
+Bitsets are good at combining conditions, because ``and'' does not care how many there are. Take $n$ points with $d$ coordinates each. For every point $i$, count the points $j$ that are not larger in \emph{any} coordinate. For $d = 2$ a sweep with a Fenwick tree is enough, for $d = 3$ see \chref{cdq-divide-conquer}, and each further coordinate costs another logarithm.
+
+With bitsets, look at one coordinate $c$ at a time. Let $S_c(i)$ be the set of points $j$ whose coordinate $c$ is at most that of $i$. The answer for $i$ is the size of the intersection $S_1(i) \cap \dots \cap S_d(i)$, minus one for $i$ itself. If we go through the points in increasing order of coordinate $c$ and insert them into one running set, then at the moment of $i$ this set is $S_c(i)$. So we need one insertion and one intersection per point and coordinate. The total is $O(d n^2 / 64)$ plus the sorting.
+
+The problem is memory. All $n$ intersections together have $n^2$ bits, which is $1.25$ GB for $n = 100\,000$. The cure is to answer the questions in groups of $G$. Repeat the whole sweep for each group and store only $G$ sets. The insertions are then repeated $n / G$ times, which costs $O(d n^2 / G)$ in total. For $G = 4096$ this is less than the intersections. The memory is $G n$ bits, about $51$ MB for $n = 100\,000$.
+
+\cppfile{bitset-tricks/dominance.hpp}{Counting dominated points in any number of dimensions}
+
+For $40\,000$ points in five dimensions this took $0.23$ seconds.
+
+\section{The method of four Russians}
+
+A \emph{Boolean matrix} has entries $0$ and $1$. The product $C = AB$ of two $n \times n$ Boolean matrices has $C_{ij} = 1$ if there is a $k$ with $A_{ik} = 1$ and $B_{kj} = 1$. If the entries mean ``there is an edge'', the product tells which pairs are joined by a path of two edges.
+
+Read row by row, the definition says: row $i$ of $C$ is the union of those rows $k$ of $B$ for which $A_{ik} = 1$. With bitsets each union costs $n / 64$ steps, so the product takes $O(n^3 / 64)$.
+
+We can save more. Cut the rows of $B$ into blocks of $t$ rows. For one block, row $i$ of $A$ has $t$ bits that say which of the block's rows to use. There are only $2^t$ possible choices, but $n$ rows $i$. So compute the union for \emph{every} choice in advance, and then look it up.
+
+The table is cheap to fill. The union for a set $S$ is the union for $S$ without its lowest element, combined with one more row. So each table entry costs one union. One block costs $2^t + n$ unions, and there are $n / t$ blocks. In total this is
+\[ \frac{n}{t} \left( 2^t + n \right) \cdot \frac{n}{64} \]
+steps. With $2^t \approx n$, so $t \approx \log_2 n$, we get $O\bigl(\frac{n^3}{64 \log n}\bigr)$. In practice $t = 8$ is a good choice, since the table then fits into fast memory. The trick was published by Arlazarov, Dinic, Kronrod and Faradzhev in 1970, and its name comes from there.
+
+\begin{example}[Worked example: one block with $t = 2$]
+Let $n = 4$, and let the first block be rows $0$ and $1$ of $B$: $B_0 = 1100$ and $B_1 = 0101$. The table has four entries:
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+chosen rows & none & $\{0\}$ & $\{1\}$ & $\{0, 1\}$\\\midrule
+union & 0000 & 1100 & 0101 & 1101\\\bottomrule
+\end{tabular}
+\end{center}
+Suppose that the rows of $A$ begin with $11$, $01$, $11$, $10$ in columns $0, 1$. Then the rows of $C$ get $1101$, $0101$, $1101$, $1100$ from this block. That is four lookups, whatever the number of ones. The second block, with rows $2$ and $3$, is done in the same way, and its results are added with ``or''.
+\end{example}
+
+\cppfile{bitset-tricks/four_russians.hpp}{Boolean matrix product with tables}
+
+For $n = 4000$ and a random $A$ with half of its entries $1$, the version with tables took $0.11$ seconds, and the plain bitset version $0.32$ seconds.
+
+The general idea is to cut a problem into tiny pieces, so tiny that all possible pieces can be solved in advance. It is also used for range minimum queries in \chref{sqrt-tree-succinct}.
+
+\section{Longest common subsequence with bits}
+
+A \emph{subsequence} of a string is what remains after deleting some characters. Given strings $a$ of length $n$ and $b$ of length $m$, we want the length of the longest string that is a subsequence of both. The standard DP (\chref{sequence-dp}) fills a table of $nm$ numbers. For $n = m = 100\,000$ this is $10^{10}$ steps.
+
+These entries are numbers up to $100\,000$, not bits. To use words, we need to find out where the table contains only one bit of information per entry.
+
+\subsection*{The rows are staircases}
+Fix a row: the first $i$ characters of $a$. Let $L(j)$ be the length of the longest common subsequence of these and of $b_0 \dots b_j$, with $L(-1) = 0$. If $j$ grows by one, $L$ grows by $0$ or $1$: one more character cannot make the best answer shorter, and deleting it again loses at most one. So the row is known if we know the set
+\[ S = \{\, j : L(j) = L(j - 1) + 1 \,\}. \]
+Let $p_1 < p_2 < \dots$ be the elements of $S$. Then $p_k$ is the first column at which the length $k$ is reached. The last value of the row is the number of elements of $S$.
+
+\subsection*{How a new character changes the set}
+Let $c$ be the next character of $a$, and $S'$ the set for the new row, with elements $p'_1 < p'_2 < \dots$. When is a length of $k$ possible within columns $0..j$? Either without $c$, which needs $j \ge p_k$. Or $c$ is used as the last character. Then it is matched with some position $x \le j$ where $b_x = c$, and a length of $k - 1$ is needed before $x$, which means $x > p_{k-1}$. (For $k = 1$ let $p_0 = -1$.) So $p'_k$ is the smaller of these two:
+\begin{itemize}
+\item the old $p_k$;
+\item the first position $x > p_{k - 1}$ with $b_x = c$.
+\end{itemize}
+Cut the columns into \emph{blocks}, where block $k$ consists of the columns from $p_{k-1} + 1$ to $p_k$. The columns after the last element of $S$ form one more block, with no old element in it. The rule now says: in each block, take the first column that is either a match or the old element. A match beyond $p_k$ does not matter for block $k$, since $p_k$ is smaller.
+
+With $M$ as the set of columns $x$ with $b_x = c$, let $X = S \cup M$. The new set $S'$ contains \emph{the lowest element of $X$ in each block}, and nothing else.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.72cm]
+\foreach \c [count=\i from 0] in {A,B,C,B,D,A,B}{\node[font=\small\ttfamily] at (\i+0.5,0.9){\c};\node[font=\scriptsize,black!60] at (\i+0.5,1.5){\i};}
+\foreach \a/\b/\col in {0/1/soft,1/3/mint,3/7/warm}{\foreach \y in {0,-1,-2,-3}\fill[\col] (\a,\y) rectangle (\b,\y-0.8);\foreach \y in {0,-1,-2,-3}\draw[ink,thick] (\a,\y) rectangle (\b,\y-0.8);}
+\foreach \row/\y in {{1,0,1,0,0,0,0}/0,{0,1,0,1,0,0,1}/-1,{1,1,1,1,0,0,1}/-2,{1,1,0,1,0,0,0}/-3}{\foreach \v [count=\i from 0] in \row{\ifnum\v=1 \node[font=\small\bfseries] at (\i+0.5,\y-0.4){1};\else\node[font=\small,black!45] at (\i+0.5,\y-0.4){0};\fi}}
+\node[anchor=west,font=\small] at (7.3,-0.4){$S$, old set (made up for this picture)};\node[anchor=west,font=\small] at (7.3,-1.4){$M$ for $c = $ \code{B}};
+\node[anchor=west,font=\small] at (7.3,-2.4){$X = S \cup M$};\node[anchor=west,font=\small] at (7.3,-3.4){$S'$: lowest 1 in each block};
+\node[font=\small,anchor=east] at (-0.2,0.9){$b$};
+\end{tikzpicture}
+\end{center}
+
+\subsection*{All blocks in one subtraction}
+How can we find the lowest $1$ of many blocks at once? For a single number $x$, subtracting $1$ changes exactly the bits from bit $0$ up to the lowest $1$: the zeros become ones, and the lowest $1$ becomes $0$. We want to subtract a $1$ at the \emph{beginning of each block}.
+
+The blocks begin at column $0$ and one after each element of $S$. As a number, the set of beginnings is $Y = 2S + 1$, a shift by one plus the lowest bit. Now compute $D = X - Y$. In a block that contains a $1$ of $X$, the borrow started at its beginning runs up to this lowest $1$ and stops there. It never reaches the next block, so the blocks do not disturb each other. Every block but the last contains an old element of $S$, so only the last block may have no $1$ in $X$. There the borrow runs out at the top and is lost.
+
+So $X$ and $D$ differ, in each block, exactly in the columns from the beginning to the lowest $1$. Of these, only the lowest $1$ is set in $X$. Therefore
+\[ S' = X \mathbin{\&} \bigl( X \oplus (X - (2S + 1)) \bigr), \]
+where $\oplus$ is XOR. In the last block without a $1$, all bits of $X$ are $0$, and the ``and'' gives $0$, as it should.
+
+\begin{example}[Worked example: a full run]
+Let $a = $ \code{BDCAB} and $b = $ \code{ABCBDAB}. Column $0$ is on the left.
+\begin{center}\small\ttfamily
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+\normalfont $c$ & \normalfont old $S$ & \normalfont $M$ & \normalfont $X$ & \normalfont $Y$ & \normalfont $X - Y$ & \normalfont new $S$\\\midrule
+B & 0000000 & 0101001 & 0101001 & 1000000 & 1001001 & 0100000\\
+D & 0100000 & 0000100 & 0100100 & 1010000 & 1011000 & 0100100\\
+C & 0100100 & 0010000 & 0110100 & 1010010 & 1000111 & 0110000\\
+A & 0110000 & 1000010 & 1110010 & 1011000 & 0101100 & 1010010\\
+B & 1010010 & 0101001 & 1111011 & 1101001 & 0010010 & 1101001\\
+\bottomrule
+\end{tabular}
+\end{center}
+Look at the second row. The blocks of the old $S$ are columns $0..1$ and $2..6$. In the first block the lowest $1$ of $X$ is column $1$. In the second it is column $4$, the match with \code{D}. The final set has $4$ elements, so the longest common subsequence has length $4$. One of them is \code{BCAB}.
+\end{example}
+
+\cppfile{bitset-tricks/bit_lcs.hpp}{Length of a longest common subsequence in $O(nm / 64)$}
+
+If $b$ is longer than $64$, the numbers have several words. The shift passes its top bit on to the next word, and the subtraction passes on its borrow. A borrow is needed if $x < y$, or if $x = y$ and there was already a borrow. For two random strings of length $100\,000$ over four letters, the program took $0.31$ seconds. The simple DP needed $1.7$ seconds for length $20\,000$, so it would need about $43$ seconds here.
+
+To recover the subsequence itself, store $S$ for every row, $nm$ bits in total, and walk back as in the usual DP.
+
+The same plan works for other tables whose neighbours differ by a small amount, such as edit distance. The formulas are longer.
+
+\section{How the machine spends its time}
+
+Counting steps assumes that all steps cost the same. On a real processor they do not. Reading a number that is not nearby in memory can cost as much as a hundred additions.
+
+\subsection*{Cache}
+Between the processor and the main memory there are small, fast memories called \emph{caches}. Typical sizes are $32$ KB for the fastest, some hundred KB for the next, and a few MB for the last. Data moves between them in pieces of $64$ bytes, the \emph{cache lines}. When you read one \code{int}, its $15$ neighbours in the same line come with it. If your next read is one of them, it is almost free. The processor also notices when you walk through memory in order, and fetches the next lines early.
+
+A two-dimensional array in C++ is stored row by row. We added up all entries of an $8192 \times 8192$ array of \code{int}, and increased each by one, in two orders:
+\begin{center}\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+order of the loops & time\\\midrule
+row by row & 0.09 s\\
+column by column & 1.40 s\\\bottomrule
+\end{tabular}
+\end{center}
+The number of steps is the same. Column by column, each step needs a new cache line.
+
+The same effect decides the speed of a matrix product. The textbook order $i, j, k$ computes $\sum_k a_{ik} b_{kj}$ and walks down a column of $b$. In the order $i, k, j$ the inner loop adds a multiple of row $k$ of $b$ to row $i$ of the result, so all accesses go along rows. For $n = 1000$ this was $0.58$ seconds in place of $1.01$ seconds, just by swapping two lines.
+
+Some habits that follow:
+\begin{itemize}
+\item Arrange the indices so that the innermost loop changes the last index.
+\item Use the smallest type that is safe. Four-byte numbers use half the cache of eight-byte ones.
+\item Data used together should lie together. Prefer one array of structures \code{\{x, y\}} if both are always read, and two arrays if only one is.
+\item Vectors of vectors, linked lists and \code{map} jump around in memory. One flat array is faster. Renumbering the vertices of a tree in DFS order often helps for the same reason.
+\end{itemize}
+
+\subsection*{Branches}
+A processor starts to work on the next instructions before it has finished the current one. At an \code{if} it has to guess which way to go. A wrong guess throws away the work begun, about $15$ steps. If the answers follow a pattern, it guesses well. If they are random, half the guesses are wrong.
+
+Counting how many of $10^8$ random numbers are below a limit took $0.71$ seconds with an \code{if}. For the same numbers in sorted order it took $0.10$ seconds. We can avoid the question completely. A comparison has the value $0$ or $1$, so write \code{c += a[i] < x} and there is nothing to guess.
+
+\subsection*{SIMD}
+Modern processors have registers of $256$ bits that hold eight \code{int}s, with instructions that treat all eight at once. This is called \emph{SIMD}: single instruction, multiple data. The compiler can use them by itself for simple loops, if you allow it. Compilers usually assume an old processor without these instructions, and judges often use \code{-O2}, where older compilers do not try this at all.
+
+Many people put these two lines at the top of the file:
+\begin{center}
+\code{\#pragma GCC optimize("O3")}\\
+\code{\#pragma GCC target("avx2,bmi,bmi2,popcnt,lzcnt")}
+\end{center}
+With some compiler versions, a \code{target} line \emph{before} the standard headers gives compile errors. Then put it after the \code{\#include} lines. You can also mark single functions, as in the listing below. If the judge's processor does not know the instructions, the program crashes with ``illegal instruction'', so make a test submission first. The word \code{popcnt} is useful for bitsets: without it, \code{popcount} is a call of a slower function.
+
+\cppfile{bitset-tricks/fast_loops.hpp}{Loops that the compiler can turn into SIMD}
+
+With this, the count took $0.07$ seconds, and the matrix product $0.22$ seconds. A loop can be turned into SIMD if
+\begin{itemize}
+\item its steps do not depend on each other, except for a simple sum, minimum or maximum;
+\item it has no \code{break} and no function calls that cannot be inlined;
+\item it reads and writes arrays in order.
+\end{itemize}
+Sums of \code{float} or \code{double} are not changed, since a different order gives different rounding, unless you also allow \code{Ofast}. There is no SIMD instruction for \code{\%}. For products modulo a prime, add up several products in 64 bits before reducing.
+
+All times in this chapter were measured on one machine with \code{g++ -O2}. Yours will differ, but the order of the results should be similar.
+
+\subsection*{Will it fit?}
+As a rough guide, a simple loop over words does $10^9$ to $4 \cdot 10^9$ word operations per second, as long as the data is in cache. So divide your number of steps by $64$ and compare with $10^9$. For $n = 10^5$, $n^2 / 64 \approx 1.6 \cdot 10^8$ is fine. For $n = 5000$, $n^3 / 64 \approx 2 \cdot 10^9$ is about one or two seconds.
+
+A better algorithm wins over all of this for large $n$. First look for one. Use the methods of this chapter when the limits are just out of reach, or when they look as if the authors divided by $64$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{\code{1 <{}< i} for $i \ge 31$.} The constant \code{1} is a 32-bit \code{int}. Write \code{1ULL <{}< i}.
+\item \textbf{Shifting by 64.} See above. It passes most small tests and fails when $s$ is a multiple of $64$.
+\item \textbf{Huge bitsets on the stack.} \code{bitset<100000000>} as a local variable takes $12.5$ MB. Make it global or \code{static}.
+\item \textbf{Clearing in each test.} A \code{reset()} of the full size for $10^5$ small tests is too slow. Choose the size by the input.
+\item \textbf{Bits above $n$.} After \code{\char126} or a shift, the unused top bits may be $1$. Mask them off.
+\item \textbf{Precedence.} \code{x \& 1 == 0} means \code{x \& (1 == 0)}. Use brackets.
+\item \textbf{Memory.} An $n \times n$ bit matrix has $n^2 / 8$ bytes: $312$ MB for $n = 50\,000$.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{CSES}{Corner Subgrid Count}{https://cses.fi/problemset/task/2137}{Medium}
+\prob{CSES}{Reachable Nodes}{https://cses.fi/problemset/task/2138}{Medium}
+\prob{CSES}{Reachability Queries}{https://cses.fi/problemset/task/2143}{Medium}
+\prob{AtCoder}{Triangle}{https://atcoder.jp/contests/abc258/tasks/abc258_g}{Medium}
+\prob{Codeforces}{Persistent Bookcase}{https://codeforces.com/problemset/problem/707/D}{2200}
+\prob{AtCoder}{Median Sum}{https://atcoder.jp/contests/agc020/tasks/agc020_c}{Hard}
+\prob{Codeforces}{Summer Earnings}{https://codeforces.com/problemset/problem/333/E}{2500}
+\prob{Codeforces}{PolandBall and Gifts}{https://codeforces.com/problemset/problem/755/F}{2600}
+\prob{Codeforces}{PermuTree (hard version)}{https://codeforces.com/problemset/problem/1856/E2}{2700}
+\prob{Codeforces}{Substrings in a String}{https://codeforces.com/problemset/problem/914/F}{3000}
+\end{problems}

@@ -1,0 +1,217 @@
+\chapter{Small to Large and DSU on Tree}\label{ch:small-to-large}
+\chapterinfo{3}{\chref{tree-basics}, \chref{euler-tour-flattening}, \chref{dsu}}{$O(n \log n)$ element moves; with \code{set} or \code{map} $O(n \log^2 n)$ time; tables indexed by depth merge in $O(n)$}
+\tikzset{stl-v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},
+ stl-hot/.style={stl-v,fill=warm,draw=accent,thick},stl-e/.style={draw=ink!50,thick,dashed},
+ stl-heavy/.style={draw=accent,line width=2pt},stl-n/.style={font=\scriptsize,text=accent},
+ stl-box/.style={draw=ink!60,rounded corners=2pt,font=\small,inner sep=4pt,fill=white}}
+
+Every vertex of a rooted tree has a colour. For each vertex $v$ we want to know how many different colours occur in its subtree, that is, among $v$ and everything below it. In \chref{tree-dp} a subtree could be summarised by one or two numbers. Here it cannot: to combine two children we must know \emph{which} colours each of them has, because a colour in both counts only once.
+
+So each vertex needs a whole set of colours, built from the sets of its children. Copying all these sets costs too much. Let $n$ be the number of vertices. In a tree that is one long path with all colours different, the sets have sizes $1, 2, \dots, n$, and copying them makes about $n^2/2$ insertions.
+
+The cure is a single line of code, and the interesting part is the proof that one line is enough.
+
+\section{Always pour the smaller into the larger}
+
+After a vertex has reported its answer, nobody needs its set in its old form. Its parent may take the set over and change it. So a parent can keep the set of one child as it is and insert the elements of the other sets into it.
+
+\begin{idea}
+When two sets are united, keep the larger one and insert the elements of the smaller one. Then throw the smaller one away.
+\end{idea}
+
+On the long path every merge now unites a big set with a set of one element, and the total is $n - 1$ insertions. The following theorem says that no tree is much worse.
+
+\begin{theorem}\label{small-to-large:nlogn}
+Over the whole tree, at most $n \log_2 n$ elements are copied from one set to another.
+\end{theorem}
+\begin{proof}
+Look at one merge. It unites the set of a part $A$ of the tree with the set of a part $B$. At the beginning a part is a single vertex, and a merge produces the part $A \cup B$. A set has at most as many elements as its part has vertices, because several vertices may share a colour. We copy the smaller set, so the number of copied elements is at most the size of either set, and therefore at most $\min(|A|, |B|)$.
+
+Charge one unit to each vertex of the part with fewer vertices (if they are equal, choose one). This pays for all copies. How often can one fixed vertex $x$ be charged? Each time, $x$ is in the part with fewer vertices, so the new part containing $x$ has at least twice as many vertices as the old one. It begins with 1 vertex and never has more than $n$. After $t$ charges it has at least $2^t$ vertices, so $2^t \le n$ and $t \le \log_2 n$. There are $n$ vertices, which gives the bound.
+\end{proof}
+
+The proof counts vertices and not colours for a good reason. A set may fail to double when the two sets have colours in common, but the number of vertices always adds up exactly.
+
+An insertion into a \code{set} costs $O(\log n)$, so the time is $O(n \log^2 n)$. With $n = 200\,000$ the bound allows $3.5$ million insertions. Real trees usually need far fewer.
+
+\begin{example}
+The colour of each vertex is written next to it. The tree is processed from the leaves up.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.88]
+\foreach \n/\x/\y in {0/0/0,1/-1.8/-1.05,2/1.8/-1.05,3/-2.8/-2.1,4/-0.8/-2.1,7/1.8/-2.1,5/-1.6/-3.15,6/0/-3.15}
+ \node[stl-v] (\n) at (\x,\y){\n};
+\foreach \x/\y in {0/1,0/2,1/3,1/4,2/7,4/5,4/6}\draw[draw=ink!60,thick] (\x)--(\y);
+\foreach \x/\s in {0/1,2/1,4/3,7/1,6/2}\node[stl-n,anchor=west] at ($(\x)+(0.33,0.1)$){\s};
+\foreach \x/\s in {1/2,3/2,5/3}\node[stl-n,anchor=east] at ($(\x)+(-0.33,0.1)$){\s};
+\node[anchor=west,font=\small] at (3.2,-1.6){\begin{tabular}{@{}clc@{}}\toprule $v$&what happens&colours\\\midrule
+4&$\{3\}$ gets 3 from vertex 5, then 2 from 6&$\{2,3\}$\\
+1&$\{2\}$ gets 2 from vertex 3. The set\\
+ &of 4 is larger: swap, then insert 2&$\{2,3\}$\\
+2&$\{1\}$ gets 1 from vertex 7&$\{1\}$\\
+0&the set of 1 is larger: swap, then\\
+ &insert 1, then 1 again from vertex 2&$\{1,2,3\}$\\\bottomrule\end{tabular}};
+\end{tikzpicture}
+\end{center}
+The answers for vertices $0$ to $7$ are $3, 2, 1, 1, 2, 1, 1, 1$.
+\end{example}
+
+\cppfile{small-to-large/distinct_colours.hpp}{Different colours in every subtree}
+
+Two details keep the cost honest. Swapping two sets exchanges a few pointers and takes constant time, whatever they contain. And returning a local set from a function hands it over without copying. Passing the sets around as function arguments by value would copy them and destroy the whole gain.
+
+This is the same argument as for union by size in \chref{dsu}, where an element also changes its group at most $\log_2 n$ times. That is why the technique in this chapter is sometimes called \emph{DSU on tree}, although no disjoint set structure appears in it.
+
+\section{Counting pairs while merging}
+
+Merging is also the right moment to count pairs. Suppose each vertex has a number $a[v]$ and a target $T$ is given. For each vertex $v$, count the pairs of different vertices $x, y$ with $a[x] + a[y] = T$ whose lowest common ancestor (\chref{lca}) is $v$.
+
+Two vertices have $v$ as their lowest common ancestor exactly when they come from different children of $v$, or when one of them is $v$ itself. So each pair is counted at the moment when the part containing $x$ and the part containing $y$ are united. For each part keep a map from value to number of vertices. In a merge, go through the smaller map. For a value $x$ that occurs $k$ times there, look up how often $T - x$ occurs in the larger map and add the product.
+
+\begin{pitfall}[Order matters]
+Finish all lookups before inserting anything. If you insert while you count, elements of the smaller part meet each other. Those pairs have a deeper common ancestor and were counted before.
+\end{pitfall}
+
+\begin{example}
+Use the same tree with the values $a = [5, 2, 4, 1, 3, 6, 2, 7]$ for vertices $0$ to $7$, and $T = 8$. We follow vertex 1.
+
+It starts with $\{2{:}1\}$, meaning that value 2 occurs once. Child 3 brings $\{1{:}1\}$. The partner of 1 is 7, which is missing, so nothing is counted, and the map becomes $\{1{:}1, 2{:}1\}$. Child 4 brings $\{2{:}1, 3{:}1, 6{:}1\}$. That is larger, so we swap, and now go through $\{1{:}1, 2{:}1\}$. The partner of 1 is 7, missing. The partner of 2 is 6, present once. So vertex 1 gets 1 pair: vertices 1 and 5, with $2 + 6 = 8$.
+
+The values 6 and 2 at vertices 5 and 6 also add up to 8, but that pair belongs to vertex 4, where it was counted earlier. The root gets two pairs: $5 + 3$ and $1 + 7$.
+\end{example}
+
+\cppfile{small-to-large/pairs_with_sum.hpp}{Pairs with a given sum, by lowest common ancestor}
+
+\subsection{Shifting all keys at once}
+
+Sometimes all elements of a set must change on the way to the parent, for example when keys are distances to the current vertex and every distance grows by the length of the edge. Touching each element would bring back the $n^2$. Store one number \code{shift} per set and agree that a stored key $s$ stands for the true key $s + \code{shift}$. Adding $x$ to all keys means adding $x$ to \code{shift}. When an element moves from a set with shift $p$ to one with shift $q$, its stored key changes from $s$ to $s + p - q$. The same works for exclusive or, with $\oplus$ in place of $+$ and $-$.
+
+\section{One array for all: the sack technique}
+
+Sets and maps are slow, and some questions need more than membership, such as counts per colour together with a running total. We would rather have \emph{one} global array \code{cnt}, where \code{cnt[c]} is the number of vertices of colour $c$ currently added. The plan is to add and remove vertices so that at some moment exactly the subtree of $v$ is in the array, for every $v$.
+
+Here the ``larger set'' must be known before we start, since we cannot swap a global array. We take it to be the largest child.
+
+\begin{definition}
+The \emph{size} of a vertex is the number of vertices in its subtree. The \emph{heavy child} of a vertex is its child of largest size (any one of them if there are several). Its other children are \emph{light}. An edge to a light child is a \emph{light edge}.
+\end{definition}
+
+To process $v$ with an empty array:
+\begin{enumerate}
+\item Process each light child completely, and remove its vertices again afterwards.
+\item Process the heavy child, and \emph{leave} its vertices in the array.
+\item Add $v$, and add all vertices of the light subtrees once more.
+\item Now the array holds exactly the subtree of $v$. Read off the answer.
+\item If $v$ itself is a light child, remove its whole subtree.
+\end{enumerate}
+
+It looks wasteful to add the light subtrees again. It is cheap for the reason we already know.
+
+\begin{theorem}
+Each vertex is added at most $\log_2 n + 1$ times.
+\end{theorem}
+\begin{proof}
+A vertex $x$ is added once in step 3 for itself. It is added again only in step 3 of an ancestor $v$ that sees $x$ in a light subtree. That happens once for each light edge on the way from $x$ to the root. Let $c$ be a light child of $v$ and $h$ the heavy child. Then
+\[ \text{size}(v) \ge 1 + \text{size}(h) + \text{size}(c) > 2\,\text{size}(c). \]
+So each light edge on the way up more than doubles the size. Sizes start at 1 or more and end at $n$, so there are at most $\log_2 n$ light edges on the way.
+\end{proof}
+
+Every removal undoes one addition, so there are at most $2n(\log_2 n + 1)$ calls in total. If adding and removing take constant time, the whole algorithm is $O(n \log n)$. The vertices of a subtree are consecutive in the DFS order (\chref{euler-tour-flattening}), so ``add the whole subtree'' is a loop over a range and needs no recursion.
+
+\cppfile{small-to-large/sack.hpp}{The sack technique}
+
+\begin{example}[Worked example: pairs of equal colour]
+For each $v$, count the pairs of vertices with the same colour in its subtree. When a vertex of colour $c$ is added, it forms a new pair with each of the \code{cnt[c]} vertices already there. So adding does \code{pairs += cnt[c]++} and removing does \code{pairs -= --cnt[c]}.
+
+The tree and colours are the same as in the first example. Thick edges lead to heavy children. Vertices 5 and 6 have equal size, and 5 was chosen.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.88]
+\foreach \n/\x/\y in {0/0/0,1/-1.8/-1.05,2/1.8/-1.05,3/-2.8/-2.1,4/-0.8/-2.1,7/1.8/-2.1,5/-1.6/-3.15,6/0/-3.15}
+ \node[stl-v] (\n) at (\x,\y){\n};
+\foreach \x/\y in {0/2,1/3,4/6}\draw[stl-e] (\x)--(\y);
+\foreach \x/\y in {0/1,1/4,4/5,2/7}\draw[stl-heavy] (\x)--(\y);
+\foreach \x/\s in {0/1,2/1,4/3,7/1,6/2}\node[stl-n,anchor=west] at ($(\x)+(0.33,0.1)$){\s};
+\foreach \x/\s in {1/2,3/2,5/3}\node[stl-n,anchor=east] at ($(\x)+(-0.33,0.1)$){\s};
+\node[anchor=west,font=\small] at (3.1,-1.6){\begin{tabular}{@{}lll@{}}\toprule step&array holds&answer\\\midrule
+add 7&7&vertex 7: 0\\add 2&7, 2&vertex 2: 1\\remove 2, 7&nothing&\\
+add 3, then remove it&nothing&vertex 3: 0\\add 6, then remove it&nothing&vertex 6: 0\\
+add 5&5&vertex 5: 0\\add 4 and again 6&5, 4, 6&vertex 4: 1\\add 1 and again 3&5, 4, 6, 1, 3&vertex 1: 4\\
+add 0 and again 2, 7&everything&vertex 0: 7\\\bottomrule\end{tabular}};
+\end{tikzpicture}
+\end{center}
+There are 12 additions: 8 vertices once each, and 2, 7, 3 and 6 a second time because each has one light edge above it. At vertex 1 the colours are $3,3,2,2,2$, which gives $1 + 3 = 4$ pairs.
+\end{example}
+
+The user of \code{Sack} supplies three small functions. For the example they are
+\begin{lstlisting}[numbers=none]
+vector<long long> cnt(n + 1, 0), result(n);
+long long pairs = 0;
+Sack(adj, 0, [&](int v) { pairs += cnt[colour[v]]++; },
+             [&](int v) { pairs -= --cnt[colour[v]]; },
+             [&](int v) { result[v] = pairs; });
+\end{lstlisting}
+
+If a quantity is hard to undo, such as a maximum, use the fact that a removal phase always ends with an empty array. The function \code{remove} only has to set the counts back to zero, and the maximum can be reset to its starting value at each call. The numbers in between are never read.
+
+\section{Tables indexed by depth}
+
+If the sets are indexed by depth, something better happens. For a vertex $v$, let level $d$ of its subtree be the vertices that are $d$ edges below $v$. As an example, find for each $v$ how many levels contain exactly one vertex.
+
+Store \code{cnt[d]}, the number of vertices on level $d$, for each $v$. Going from a child to its parent, everything moves one level down, which means inserting a 1 at the \emph{front}. Then the tables of the other children must be added to it, entry by entry, with the tops lined up. As before we keep the longer table and pour the shorter into it.
+
+To insert at the front quickly, store the table backwards in a \code{vector}: the last element is level 0. Then the insertion is a \code{push\_back}, and lining up the tops means counting from the back.
+
+\begin{theorem}
+All merges of tables indexed by depth take $O(n)$ steps together.
+\end{theorem}
+\begin{proof}
+Count the entries that exist in all tables together. Each vertex creates exactly one entry with its \code{push\_back}. A merge of tables of lengths $p \ge q$ takes $q$ steps and leaves one table of length $p$, so $q$ entries disappear. Only $n$ entries are ever created, so at most $n$ can disappear, and the merges take at most $n$ steps in total.
+\end{proof}
+
+Compare this with sets of colours. There an inserted element usually survives, because it is new. Here two entries for the same depth always melt into one.
+
+\begin{example}
+In our tree, written with level 0 first, vertex 4 has the table $[1, 2]$. Vertex 1 merges $[1]$ from vertex 3 with $[1, 2]$ from vertex 4. The shorter table has one entry, so one addition is enough: $[2, 2]$. Then vertex 1 itself goes to the front: $[1, 2, 2]$. Vertex 2 has $[1, 1]$. The root merges $[1,2,2]$ and $[1,1]$ in two steps to $[2, 3, 2]$ and ends with $[1, 2, 3, 2]$. The numbers of levels with a single vertex are 1 for vertex 0, 1 for vertex 1 and 2 for vertex 2.
+\end{example}
+
+\cppfile{small-to-large/by_depth.hpp}{Levels with exactly one vertex, in linear time}
+
+The number of such levels must also be moved along when we swap. That is why it is stored in the same struct as the table.
+
+\section{Which tool when}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}\toprule
+Tool & Use it when & Weak point\\\midrule
+Merging sets or maps & you need lookups between two parts & extra $\log n$, memory for nodes\\
+Sack & one array of counts with cheap add and remove & every vertex is added several times\\
+Tables by depth & the key is the depth & works only for depth\\
+DFS order and range queries & the question is a range question (\chref{mos-algorithm}, \chref{fenwick-tree}) & may need sorting offline\\
+Merging segment trees & you need order, such as the $k$-th smallest (\chref{dynamic-segment-tree}) & more memory\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Comparing the wrong sizes.} Compare the sizes of the containers you are about to walk through. In the sack technique compare subtree sizes.
+\item \textbf{Reading a child's set later.} After the merge it is gone. If an answer for $v$ depends on the set of $v$, compute it before returning.
+\item \textbf{Companion values.} Totals, maxima and shifts belong to a set and must be swapped with it.
+\item \textbf{Removing the heavy child by mistake.} Then the bound no longer holds, and a long path takes $n^2$ steps.
+\item \textbf{Large arrays per vertex.} Clearing an array of length $n$ for each vertex costs $n^2$. Undo only what was added.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Fixed-Length Paths I}{https://cses.fi/problemset/task/2080}{Medium}
+\prob{Codeforces}{Blood Cousins}{https://codeforces.com/problemset/problem/208/E}{2100}
+\prob{Codeforces}{Tree Requests}{https://codeforces.com/problemset/problem/570/D}{2200}
+\prob{AtCoder}{Mode in the Subtree}{https://atcoder.jp/contests/abc454/tasks/abc454_g}{Medium}
+\prob{Codeforces}{Lomsat gelral}{https://codeforces.com/problemset/problem/600/E}{2300}
+\prob{Codeforces}{Dominant Indices}{https://codeforces.com/problemset/problem/1009/F}{2300}
+\prob{Codeforces}{Blood Cousins Return}{https://codeforces.com/problemset/problem/246/E}{2400}
+\prob{Codeforces}{Tree and Queries}{https://codeforces.com/problemset/problem/375/D}{2400}
+\prob{Codeforces}{XOR Tree}{https://codeforces.com/problemset/problem/1709/E}{2400}
+\prob{oj.uz}{Race}{https://oj.uz/problem/view/IOI11_race}{Hard}
+\prob{Codeforces}{Arpa's letter-marked tree and Mehrdad's Dokhtar-kosh paths}{https://codeforces.com/problemset/problem/741/D}{2900}
+\end{problems}

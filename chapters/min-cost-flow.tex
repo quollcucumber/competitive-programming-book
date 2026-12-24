@@ -1,0 +1,231 @@
+\chapter{Minimum Cost Flow}\label{ch:min-cost-flow}
+\chapterinfo{4}{\chref{max-flow}, \chref{dijkstra}, \chref{bellman-ford-floyd}}{$O(VE + F \cdot E \log V)$ to send $F$ units}
+
+\tikzset{ccv/.style={circle,draw=ink,fill=white,minimum size=0.72cm,inner sep=0pt,font=\small},
+ cce/.style={-{Stealth[length=2mm]},draw=ink!75},ccl/.style={font=\scriptsize,fill=white,inner sep=1.2pt},
+ cchot/.style={cce,draw=accent,very thick},ccback/.style={cce,draw=leaf,dashed}}
+
+A factory has to ship some units of a product to a shop. Each road has a limit on the number of units, and also a price per unit. We are no longer asking only how much can be shipped, but how to ship it for the least money.
+
+We use the terms of \chref{max-flow}. There is a directed graph with $V$ vertices and $E$ edges, a source $s$ and a sink $t$. Each edge $e$ has a capacity $c_e$ and now also a \emph{cost} $w_e$, which may be negative. If $f_e$ is the flow on edge $e$, the cost of the whole flow is $\sum_e w_e f_e$. For a number $F$, we want the cheapest flow among all flows of value $F$. If $F$ is the largest possible value, this is called the minimum cost maximum flow.
+
+All capacities are whole numbers here, and then so are all flows we build.
+
+\section{Which paths to take}
+
+A first idea is to send flow along the cheapest path that has room, then along the next cheapest, and so on. As in the maximum flow problem, an earlier path can turn out to be a mistake, so we need edges that undo. If one unit on $u \to v$ costs $w$, then taking a unit back returns the money. The undo edge $v \to u$ therefore gets cost $-w$.
+
+\begin{idea}
+In the residual graph, give each forward edge its cost $w$ and each undo edge the cost $-w$. Repeatedly find a cheapest path from $s$ to $t$ and send flow along it, until $F$ units have been sent. This is the method of \emph{successive shortest paths}.
+\end{idea}
+
+\begin{example}
+Each edge is labelled with its capacity and its cost per unit. We want to send 4 units.
+
+\begin{center}
+\begin{tikzpicture}[x=2.5cm,y=1.35cm]
+\node[ccv] (s) at (0,0){$s$};\node[ccv] (a) at (1.4,1){$a$};\node[ccv] (b) at (1.4,-1){$b$};\node[ccv] (t) at (2.8,0){$t$};
+\draw[cce] (s)--node[ccl]{2, cost 1}(a);\draw[cce] (s)--node[ccl]{2, cost 4}(b);\draw[cce] (a)--node[ccl]{2, cost 1}(b);\draw[cce] (a)--node[ccl]{1, cost 6}(t);\draw[cce] (b)--node[ccl]{3, cost 2}(t);
+\end{tikzpicture}
+\end{center}
+
+\textbf{First path.} The cheapest is $s \to a \to b \to t$ with cost $1 + 1 + 2 = 4$. It has room for 2 units. Paid so far: 8.
+
+\textbf{Second path.} Now $s \to a$ and $a \to b$ are full. The cheapest path is $s \to b \to t$ with cost $4 + 2 = 6$. The edge $b \to t$ has room for 1 more unit. Paid so far: 14.
+
+\textbf{Third path.} Here is the residual graph. Undo edges are dashed, and the orange path is the only one left.
+
+\begin{center}
+\begin{tikzpicture}[x=2.5cm,y=1.35cm]
+\node[ccv] (s) at (0,0){$s$};\node[ccv] (a) at (1.4,1){$a$};\node[ccv] (b) at (1.4,-1){$b$};\node[ccv] (t) at (2.8,0){$t$};
+\draw[ccback] (a)--node[ccl]{2, cost $-1$}(s);
+\draw[cchot] (s) to[bend left=16] node[ccl]{1, cost 4}(b);\draw[ccback] (b) to[bend left=16] node[ccl]{1, cost $-4$}(s);
+\draw[ccback,draw=accent,very thick] (b)--node[ccl]{2, cost $-1$}(a);\draw[cchot] (a)--node[ccl]{1, cost 6}(t);\draw[ccback] (t)--node[ccl]{3, cost $-2$}(b);
+\end{tikzpicture}
+\end{center}
+
+Its cost is $4 - 1 + 6 = 9$: we pay for $s \to b$ and $a \to t$ and get back the price of $a \to b$. Sending 1 unit makes 4 units for 23 in total.
+
+The final flow has 2 units on $s \to a$, 2 on $s \to b$, 1 on $a \to b$, 1 on $a \to t$ and 3 on $b \to t$. Check: $2\cdot1 + 2\cdot4 + 1\cdot1 + 1\cdot6 + 3\cdot2 = 23$.
+\end{example}
+
+The path costs were 4, 6 and 9. It is no accident that they never went down, as we will see.
+
+\section{Why it is optimal}
+
+\subsection{Negative cycles tell the truth}
+
+A \emph{cycle} in the residual graph can also carry flow. Sending one unit around it changes neither the conservation rule nor the value of the flow. If the costs along the cycle add up to something negative, this makes the flow cheaper. So a cheapest flow cannot have such a \emph{negative cycle} in its residual graph. The converse holds too, and it is the key fact of this chapter.
+
+\begin{theorem}\label{min-cost-flow:cycle}
+A flow $f$ is cheapest among the flows of its value exactly when its residual graph has no negative cycle.
+\end{theorem}
+\begin{proof}
+One direction was just explained. For the other, suppose that $g$ has the same value as $f$ and costs less. Look at the difference $g - f$ on every edge. Where it is positive, say $+x$, the edge has at least $x$ units of room for $f$. Read it as $x$ units on the forward residual edge. Where it is $-x$, $f$ has at least $x$ units on the edge, and we read it as $x$ units on the undo edge. With these readings $g - f$ is a set of movements in the residual graph of $f$, and their total cost is $\text{cost}(g) - \text{cost}(f) < 0$.
+
+At every vertex, as much arrives as leaves. For vertices other than $s$ and $t$ this follows from conservation in both flows. For $s$ and $t$ it holds because the values are equal. Movements that balance everywhere can be split into cycles: start on any used edge, keep walking along used edges until a vertex repeats, take out the smallest amount on that cycle, and continue with the rest. The number of used edges drops each time, so this ends. The costs of the cycles add up to a negative number, so one of the cycles is negative.
+\end{proof}
+
+This already gives an algorithm: take any flow of value $F$ and cancel negative cycles until there are none. It is simple and slow. The theorem is more useful as a certificate for successive shortest paths.
+
+\subsection{Potentials}
+
+We need a way to show that a graph has no negative cycle without looking at all cycles. Suppose that every vertex $v$ has a number $\pi(v)$, called its \emph{potential}. Define the \emph{reduced cost} of a residual edge $u \to v$ with cost $w$ as
+\[ w^\pi(u,v) = w + \pi(u) - \pi(v). \]
+Along a path from $x$ to $y$ the potentials of the inner vertices cancel, since each is subtracted once and added once. So the reduced cost of the path is its true cost plus $\pi(x) - \pi(y)$. This has two consequences.
+\begin{itemize}
+\item All paths from $s$ to $t$ change by the same amount. A path is cheapest in reduced costs exactly when it is cheapest in true costs.
+\item On a cycle $x = y$ and nothing changes. If all reduced costs are at least 0, no cycle is negative.
+\end{itemize}
+
+Potentials with $w^\pi \ge 0$ on all residual edges are therefore a proof that the flow is as cheap as possible. The next claim keeps such potentials alive from round to round.
+
+\begin{theorem}\label{min-cost-flow:ssp}
+Suppose that all residual edges have reduced cost at least 0 with the potentials $\pi$. Let $d(v)$ be the length of a shortest path from $s$ to $v$, measured in reduced costs, and assume for now that every vertex can be reached. Set $\pi'(v) = \pi(v) + d(v)$. If we send flow along a shortest path from $s$ to $t$, then all edges of the new residual graph have reduced cost at least 0 with $\pi'$.
+\end{theorem}
+\begin{proof}
+For a residual edge $u \to v$ from before, $d(v) \le d(u) + w^\pi(u,v)$, because going to $u$ and then over this edge is one way to reach $v$. So
+\[ w^{\pi'}(u,v) = w^\pi(u,v) + d(u) - d(v) \ge 0. \]
+On an edge of the shortest path, $d(v)$ is exactly $d(u) + w^\pi(u,v)$, so its new reduced cost is 0.
+
+Sending flow can create only undo edges for edges of the path. Such an edge $v \to u$ has cost $-w$, and its reduced cost is $-w + \pi'(v) - \pi'(u) = -w^{\pi'}(u,v) = 0$.
+\end{proof}
+
+By induction, the potentials stay valid through all rounds. By Theorem~\ref{min-cost-flow:cycle}, after each round we have a cheapest flow of its value. This is more than we asked for: one run gives the best cost for every value on the way.
+
+\emph{Unreachable vertices.} If $s$ cannot reach $v$ now, it never will: the new residual edges run between vertices of the path, all of which can be reached. So such vertices never matter for later paths, and their potentials may be left alone. A residual cycle through such a vertex consists only of such vertices, and has not changed since they were cut off, so it was not negative then and is not negative now.
+
+\subsection{Dijkstra again}
+
+Costs can be negative, even if the input has only positive ones, because undo edges have cost $-w$. That rules out Dijkstra's algorithm for the true costs. But the reduced costs are at least 0, and shortest paths are the same. So each round runs Dijkstra on reduced costs, and then adds the distances $d(v)$ to the potentials.
+
+Only the start needs attention. If all costs are at least 0, $\pi = 0$ works. If some are negative but there is no negative cycle, let $\pi(v)$ be the true shortest distance from $s$ to $v$, computed once by Bellman-Ford. The inequality $\pi(v) \le \pi(u) + w$ says exactly that reduced costs are at least 0.
+
+After an update, $\pi(t) - \pi(s)$ is the true cost of the path just found, because its reduced cost is 0.
+
+\begin{example}[The same run with potentials]
+Bellman-Ford gives $\pi(s), \pi(a), \pi(b), \pi(t) = 0, 1, 2, 4$. The reduced costs on the forward edges are then:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & $s \to a$ & $s \to b$ & $a \to b$ & $a \to t$ & $b \to t$\\\midrule
+true cost & 1 & 4 & 1 & 6 & 2\\
+reduced cost & $1+0-1=0$ & $4+0-2=2$ & $1+1-2=0$ & $6+1-4=3$ & $2+2-4=0$\\\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Round 1.} The path $s \to a \to b \to t$ has reduced length 0. The potentials do not change, and the true cost is $\pi(t) - \pi(s) = 4$. Send 2 units. The new edges $a \to s$, $b \to a$ and $t \to b$ have reduced cost 0.
+
+\textbf{Round 2.} From $s$ only $s \to b$ has room. Dijkstra finds $d(b) = 2$, then $d(a) = 2$ over the undo edge $b \to a$ and $d(t) = 2$. The potentials become $0, 3, 4, 6$. The path costs 6, and we send 1 unit.
+
+\textbf{Round 3.} Now $d(b) = 0$ and $d(a) = 0$. The edge $a \to t$ has reduced cost $6 + 3 - 6 = 3$, so $d(t) = 3$. The new $\pi(t)$ is $9$, the true cost of the third path.
+\end{example}
+
+\cppfile{min-cost-flow/mcmf.hpp}{Minimum cost flow}
+
+\subsection{Cost of the algorithm}
+
+Bellman-Ford takes $O(VE)$. Each round is a Dijkstra run in $O(E \log V)$ and sends at least 1 unit, so there are at most $F$ rounds. In total this is $O(VE + F \cdot E\log V)$. In a dense graph, the $O(V^2)$ version of Dijkstra without a heap is better.
+
+The factor $F$ is a real weakness. With huge capacities the number of rounds can be exponential in $V$ on specially built graphs. In contest problems $F$ is usually small, or each round sends a lot. Methods whose running time depends only on the logarithm of the capacities or costs exist (capacity scaling, cost scaling, network simplex) but are rarely needed.
+
+\section{Costs are convex, and what to do with that}
+
+In each round $\pi(t)$ grows by $d(t) \ge 0$, while $\pi(s)$ stays 0. So the path costs never decrease. Let $\text{best}(x)$ be the least cost of a flow of value $x$. The path costs are the differences $\text{best}(x+1) - \text{best}(x)$, so these differences never decrease. Such a function is called \emph{convex}.
+
+\begin{itemize}
+\item \textbf{Free choice of the amount.} If the value of the flow does not matter and only the cost does, stop as soon as a path has cost 0 or more. All later paths cost at least as much. This is \code{stopEarly} in the code. To maximise a profit, negate the profits and do the same.
+\item \textbf{A price for each unit.} If each unit delivered earns $r$, continue while the path cost is below $r$.
+\item \textbf{A good property to know.} If the value of a problem can be written as $\text{best}(k)$ for some flow network, it is convex in $k$. Tools such as the one in \chref{aliens-trick} need exactly this, and a flow model is often the cleanest proof of it.
+\end{itemize}
+
+\subsection{Prices that rise with use}
+
+So far the price per unit was fixed on each edge. Suppose instead that sending $x$ units over an edge costs $h(x)$ in total, with $h(0) = 0$. The first unit costs $h(1) - h(0)$, the second $h(2) - h(1)$, and so on. Replace the edge by several edges of capacity 1 with these costs.
+
+If $h$ is convex, each unit is at least as expensive as the one before. A cheapest flow that uses $x$ of the parallel edges uses the $x$ cheapest, and those are the first $x$. They cost $h(x)$ together, as they should.
+
+\cppfile{min-cost-flow/convex.hpp}{An edge with a convex cost}
+
+For example, $h(x) = x^2$ turns into edges with costs $1, 3, 5, 7, \dots$. Three units cost $1 + 3 + 5 = 9$.
+
+If $h$ is not convex, the trick fails: a cheap later unit would be taken before an expensive earlier one. A fixed charge for opening an edge is a typical case. There is no general repair within flows, and such problems are usually NP-hard. For a \emph{maximum}, the condition is mirrored: the gain per unit must not increase.
+
+\section{Graphs that start with negative cycles}
+
+The algorithm needs a residual graph without negative cycles at the start. If the input has one, even the empty flow is not optimal for value 0: sending flow around the cycle makes money. Bellman-Ford would not terminate.
+
+There is a simple remedy that uses the undo edges.
+
+\begin{idea}
+Fill every edge of negative cost to its capacity before we start. What remains of it is only its undo edge, which has a \emph{positive} cost. Now no residual edge has negative cost. The price is that vertices are out of balance, and we repair that with a minimum cost flow.
+\end{idea}
+
+Look first at \emph{circulations}. These are flows without source and sink, where all vertices conserve flow. We want the cheapest one. After the filling, let $x(v)$ be the inflow minus the outflow of vertex $v$. A vertex with $x(v) > 0$ has units too many, so a new source $S$ gets an edge to $v$ with capacity $x(v)$ and cost 0. A vertex with $x(v) < 0$ gets an edge to a new sink $T$ with capacity $-x(v)$. A maximum flow from $S$ to $T$ uses all of these edges: taking back everything we filled is one way to do it. The cheapest maximum flow gives the cheapest repair.
+
+\begin{example}
+Take three vertices and the edges $1 \to 2$ with capacity 2 and cost $-5$, $2 \to 3$ with capacity 1 and cost 1, and $3 \to 1$ with capacity 3 and cost 2. The cycle costs $-5 + 1 + 2 = -2$.
+
+\begin{center}
+\begin{tikzpicture}[x=1.35cm,y=1.15cm]
+\node[ccv] (1) at (0,0){1};\node[ccv] (2) at (2.4,0){2};\node[ccv] (3) at (1.2,-1.6){3};
+\draw[cce] (1)--node[ccl]{2, cost $-5$}(2);\draw[cce] (2)--node[ccl,pos=0.45]{1, cost 1}(3);\draw[cce] (3)--node[ccl,pos=0.55]{3, cost 2}(1);
+\node[font=\small] at (1.2,-2.4){input};
+\begin{scope}[xshift=6.6cm]
+\node[ccv] (T) at (-1.3,0){$T$};\node[ccv] (S) at (4,0){$S$};
+\node[ccv] (1) at (0,0){1};\node[ccv] (2) at (2.7,0){2};\node[ccv] (3) at (1.35,-1.6){3};
+\draw[ccback] (2)--node[ccl]{2, cost 5}(1);\draw[cce] (2)--node[ccl,pos=0.45]{1, cost 1}(3);\draw[cce] (3)--node[ccl,pos=0.55]{3, cost 2}(1);
+\draw[cce] (S)--node[ccl]{2}(2);\draw[cce] (1)--node[ccl]{2}(T);
+\node[font=\small] at (1.35,-2.4){after filling $1 \to 2$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Filling $1 \to 2$ costs $2 \cdot (-5) = -10$. Vertex 2 has 2 units too many, and vertex 1 has 2 too few. The first unit goes $2 \to 3 \to 1$ and costs 3. The second has to go back over the undo edge for 5. The total is $-10 + 3 + 5 = -2$: one unit runs around the cycle.
+\end{example}
+
+\cppfile{min-cost-flow/circulation.hpp}{Cheapest circulation with any costs}
+
+\subsection{Back to a source and a sink}
+
+To get a minimum cost maximum flow from $s$ to $t$ in a graph with negative cycles, turn it into a circulation. Add an edge $t \to s$ with cost $-B$, and give it the total capacity out of $s$ as its capacity. If $B$ is larger than $V$ times the largest absolute cost, one more unit from $s$ to $t$ is always worth it, whatever its path costs, so the flow is maximum. Among maximum flows the cheapest is chosen. Finally add $B$ times the flow on this edge to the cost. For a fixed target $F$, give the edge capacity $F$. Then $F$ units are sent if that is possible.
+
+The number of units to repair can be large here, since all negative edges are filled. The number of rounds depends on it.
+
+\section{Spotting the model}
+
+Minimum cost flow fits when something is chosen or moved in whole units, limits are attached to places or connections, and each unit pays for each step separately.
+
+\begin{itemize}
+\item \textbf{Assignment.} $n$ workers and $n$ jobs, with a price for each pair. All capacities are 1, and the price sits on the middle edges. If a worker may take 3 jobs, the edge from the source has capacity 3. For the plain version with a dense price table, \chref{hungarian} is faster.
+\item \textbf{Something moves through time.} Make one vertex for each pair (place, moment). Waiting is an edge from (place, moment) to (place, next moment), with the storage limit as capacity.
+\item \textbf{Collect a reward once.} A vertex that pays a reward only on the first visit is split in two and joined by an edge with capacity 1 and the negated reward, next to a parallel edge with cost 0.
+\end{itemize}
+
+If a dynamic program walks through a DAG and you need $k$ such walks that share limits, think of $k$ units of flow.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Overflow.} The cost can be as large as $F$ times the longest path. Potentials are sums of up to $V$ costs. Use \code{long long}, and choose a ``huge'' cost with these sums in mind.
+\item \textbf{Forgetting the undo cost.} The undo edge has cost $-w$. With $+w$ the answer looks plausible and is too large.
+\item \textbf{Replacing potentials instead of adding.} Dijkstra measures distances in reduced costs. They have to be \emph{added} to the old potentials.
+\item \textbf{Rewards that force negative cycles.} Two reward edges that can be reached from each other form a negative cycle. On a DAG that cannot happen.
+\item \textbf{Cheapest is not maximum.} Decide whether the problem wants the largest flow, exactly $F$ units, or any amount. They differ in when the loop stops.
+\end{itemize}
+\end{pitfall}
+
+\needspace{17\baselineskip}
+\begin{problems}
+\prob{Kattis}{Minimum Cost Maximum Flow}{https://open.kattis.com/problems/mincostmaxflow}{Medium}
+\prob{CSES}{Parcel Delivery}{https://cses.fi/problemset/task/2121}{Medium}
+\prob{AtCoder}{MinCostFlow}{https://atcoder.jp/contests/practice2/tasks/practice2_e}{Medium}
+\prob{CSES}{Distinct Routes II}{https://cses.fi/problemset/task/2130}{Medium}
+\prob{Codeforces}{Build String}{https://codeforces.com/problemset/problem/237/E}{2000}
+\prob{Codeforces}{Almost Permutation}{https://codeforces.com/problemset/problem/863/F}{2200}
+\prob{Codeforces}{Underfail}{https://codeforces.com/problemset/problem/717/G}{2400}
+\prob{Codeforces}{Gang Up}{https://codeforces.com/problemset/problem/1187/G}{2500}
+\prob{AtCoder}{Snuke the Phantom Thief}{https://atcoder.jp/contests/agc031/tasks/agc031_e}{Hard}
+\prob{Codeforces}{Four Melodies}{https://codeforces.com/problemset/problem/818/G}{2600}
+\prob{Codeforces}{Cow and Exercise}{https://codeforces.com/problemset/problem/1307/G}{3100}
+\end{problems}

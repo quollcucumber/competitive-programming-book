@@ -1,0 +1,191 @@
+\chapter{Kruskal Reconstruction Trees}\label{ch:kruskal-reconstruction-tree}
+\chapterinfo{4}{\chref{mst}, \chref{dsu}, \chref{lca}}{$O(m\log m)$ to build, $O(\log n)$ per query}
+
+An undirected graph has $n$ vertices and $m$ edges, and each edge has a weight. Think of the weight as the height of a hill on that road. A driver with a car of power $w$ can use exactly the edges of weight at most $w$. We want to answer many questions of two kinds:
+
+\begin{itemize}
+\item What is the smallest $w$ that lets the driver get from $u$ to $v$? This is the \emph{bottleneck} of $u$ and $v$: over all paths between them, the smallest possible value of the largest edge weight.
+\item Starting at $v$ with power $w$, what can be said about the set of vertices that can be reached? For instance, how many are there, or what is the sum of the numbers written on them?
+\end{itemize}
+
+One search over the graph answers one question in $O(n+m)$. With $200\,000$ questions we need something better. If all questions were known in advance we could sort them by $w$ and add edges to a DSU in increasing order. But sometimes the questions depend on earlier answers, or the numbers on the vertices change in between. So we want to record the whole history of the DSU in a form that can be queried later.
+
+\section{A new node for every merge}
+
+Run Kruskal's algorithm (\chref{mst}): sort the edges by weight and go through them in that order, keeping the connected components of the edges seen so far. An edge inside one component changes nothing. An edge between two components merges them.
+
+We draw this process as a forest. In the beginning, each vertex is a tree with a single node. When an edge of weight $w$ merges two components, we create a \emph{new} node, write $w$ on it, and make the roots of the two components' trees its two children. The new node is now the root for the merged component.
+
+\begin{definition}
+The result is the \emph{Kruskal reconstruction tree} (KRT) of the graph. Its leaves are the $n$ vertices of the graph. Each inner node stands for one merge and carries the weight of the edge that caused it. If the graph is not connected, we get one tree per component.
+\end{definition}
+
+Each merge lowers the number of components by one, so there are at most $n-1$ inner nodes and at most $2n-1$ nodes in total.
+
+\begin{example}[Six vertices, seven edges]
+The edges in sorted order are $4\text{--}5$ (weight 1), $0\text{--}1$ (2), $2\text{--}3$ (3), $1\text{--}2$ (5), $0\text{--}2$ (6), $3\text{--}4$ (8), $1\text{--}5$ (9). Inner nodes are numbered from 6 in order of creation.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},
+ inn/.style={circle,draw=accent,fill=soft,minimum size=0.72cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=white,inner sep=1.5pt},
+ wt/.style={font=\scriptsize\bfseries,text=accent}]
+\begin{scope}
+\node[v] (0) at (0,2.6){0};\node[v] (1) at (0,0.6){1};\node[v] (2) at (1.7,2.6){2};\node[v] (3) at (3.4,2.6){3};\node[v] (4) at (3.4,0.6){4};\node[v] (5) at (1.7,0.6){5};
+\draw[very thick,accent] (0)--node[w]{2}(1) (2)--node[w]{3}(3) (1)--node[w]{5}(2) (3)--node[w]{8}(4) (4)--node[w]{1}(5);
+\draw[densely dashed,ink!60] (0)--node[w]{6}(2) (1)--node[w]{9}(5);
+\node[font=\small] at (1.7,-0.4){graph};
+\end{scope}
+\begin{scope}[xshift=5.6cm]
+\foreach \i in {0,...,5} \node[v] (l\i) at (\i*0.95,0.2){\i};
+\node[inn] (6) at (4.27,1.2){6};\node[inn] (7) at (0.475,1.2){7};\node[inn] (8) at (2.375,1.2){8};
+\node[inn] (9) at (1.425,2.2){9};\node[inn] (10) at (2.85,3.2){10};
+\draw (l0)--(7)--(l1) (l2)--(8)--(l3) (l4)--(6)--(l5) (7)--(9)--(8) (9)--(10)--(6);
+\node[wt,right=1pt] at (6.east){1};\node[wt,left=1pt] at (7.west){2};\node[wt,right=1pt] at (8.east){3};\node[wt,left=1pt] at (9.west){5};\node[wt,right=1pt] at (10.east){8};
+\node[font=\small] at (2.4,-0.5){reconstruction tree};
+\end{scope}
+\end{tikzpicture}\\*[4pt]
+{\small The weight of an inner node is written beside it in red.}
+\end{center}
+
+Edge $4\text{--}5$ creates node 6, edge $0\text{--}1$ creates node 7, and edge $2\text{--}3$ creates node 8. Edge $1\text{--}2$ joins the component of 1, whose root is 7, to the component of 2, whose root is 8. The new node 9 has these two as children. Edge $0\text{--}2$ is skipped because both ends are already under 9. Edge $3\text{--}4$ creates node 10, and edge $1\text{--}5$ is skipped.
+
+Note that node 10 is \emph{not} connected to the leaves 3 and 4 directly, although the edge was $3\text{--}4$. It is connected to the current roots.
+\end{example}
+
+\section{What the tree tells us}
+
+New nodes appear in the order of the sorted edges, and a parent is created after its children. So weights never decrease on the way from a leaf up to the root. That simple fact makes two kinds of query easy.
+
+\begin{claim}\label{kruskal-reconstruction-tree:component}
+Take a vertex $v$ and a number $w$. Climb from the leaf $v$ to the parent for as long as the parent's weight is at most $w$, and let $x$ be the node where this stops. The leaves below $x$ are exactly the vertices reachable from $v$ with edges of weight at most $w$.
+\end{claim}
+\begin{proof}
+Stop Kruskal's algorithm just after the last edge of weight at most $w$. The components at that moment are the components of the graph made of all edges of weight at most $w$. The forest at that moment has one tree for each component, and the leaves of that tree are the vertices in it. Every node existing then has weight at most $w$ (or is a leaf), and every node created later has weight more than $w$. So climbing from $v$ while the weight is at most $w$ ends at the root that the tree of $v$ had at that moment. Later merges put new nodes above this root and never change what is below it.
+\end{proof}
+
+\begin{claim}
+For two different vertices $u$ and $v$ in the same component, the bottleneck is the weight of their lowest common ancestor in the reconstruction tree.
+\end{claim}
+\begin{proof}
+Let $a$ be the lowest common ancestor and $w_a$ its weight. When $a$ was created, $u$ and $v$ became connected using only edges processed so far, all of weight at most $w_a$. So a power of $w_a$ is enough. Just before $a$ was created, $u$ and $v$ were in different components, although all edges of weight less than $w_a$ had been processed. So less than $w_a$ is not enough.
+\end{proof}
+
+In the example, the bottleneck of 0 and 3 is the weight of node 9, which is 5. The route is $0,1,2,3$ with weights $2,5,3$. From vertex 3 with power 6, we climb from leaf 3 to node 8 (weight 3), then to node 9 (weight 5), and stop since node 10 has weight 8. The reachable vertices are $0,1,2,3$.
+
+Climbing one step at a time can be slow, because the tree can be a chain of length $n$. Weights along the climb are sorted, so we use binary lifting: for each $k$ store the node $2^k$ steps up, and try the jumps from large to small, taking a jump whenever it lands on a weight at most $w$.
+
+\section{Subtrees are ranges of leaves}
+
+To learn something about \emph{all} the reachable vertices we use the trick from \chref{euler-tour-flattening}. Write down the leaves in the order of a depth-first search. The leaves below any node $x$ are then a contiguous block. In the example the order happens to be $0,1,2,3,4,5$, node 9 owns positions 0 to 3 and node 6 owns positions 4 and 5.
+
+So the KRT turns the question ``which vertices can I reach from $v$ with edges up to $w$?'' into ``positions $\ell$ to $r-1$ of one fixed array''. Any array structure now works on it:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Question about the reachable vertices&Structure on the leaf order\\
+\midrule
+how many&none, the block length is the answer\\
+sum, with changing values&\chref{fenwick-tree}\\
+maximum, with changing values&\chref{segment-tree}\\
+$k$-th smallest value&\chref{persistent-segment-tree}\\
+number of distinct colours&offline, \chref{mos-algorithm}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The code below builds everything without recursion. Children always have smaller numbers than their parents, so going through the numbers upwards visits children first (to count leaves), and going downwards visits parents first (to hand out positions).
+
+\cppfile{kruskal-reconstruction-tree/krt.hpp}{Reconstruction tree with leaf ranges}
+
+A leaf has weight \texttt{LLONG\_MIN}, so that it never blocks a climb. A root is its own parent, so that jumps past the root stay there. In \texttt{bottleneck} we do not need a separate LCA structure. We lift $u$ as long as the block of leaves below it does not contain $v$, which stops one step below the common ancestor.
+
+Sorting costs $O(m\log m)$. There are at most $2n-1$ nodes and about $\log_2 (2n)$ levels of jumps, so the rest is $O(n\log n)$ time and memory, plus the DSU operations. Each query takes $O(\log n)$.
+
+Here is the second question from the start of the chapter, with values that change between queries.
+
+\cppfile{kruskal-reconstruction-tree/reach_sum.hpp}{Sum over the reachable vertices}
+
+\begin{example}[One reach query]
+Give the six vertices the values $10,20,30,40,50,60$. For $v=3$ and $w=6$ we found node 9 with positions $[0,4)$. The Fenwick tree returns $10+20+30+40=100$. If vertex 1 now changes from 20 to 25, we add 5 at position 1 and the same query gives 105. The tree itself did not change, because the edges did not.
+\end{example}
+
+\section{If larger is better}
+
+Suppose edges are bridges with a maximum load, and a truck of weight $w$ needs edges of weight \emph{at least} $w$. Then process the edges from largest to smallest. Weights now never increase on the way up, the climb continues while the weight is at least $w$, and the weight of the LCA is the largest load that can be carried between two vertices. Rather than write a second version, negate all weights: ``at least $w$'' becomes ``at most $-w$''.
+
+\section{When vertices have the thresholds}
+
+Sometimes the restriction is on vertices. For example, vertex $v$ is flooded until day $t_v$, and you may only stand on dry vertices. One option is to give the edge $u\text{--}v$ the weight $\max(t_u,t_v)$ and build the KRT as before.
+
+There is a neater tree with only $n$ nodes. Switch the vertices on in the order of their thresholds. When $v$ is switched on, look at its neighbours that are already on. Each one belongs to a component that has a root. Make $v$ the parent of all these different roots. Then $v$ is the root of the new, joined component.
+
+\begin{example}[Switching on a path of five vertices]
+The graph is the path $0\text{--}1\text{--}2\text{--}3\text{--}4$ and the vertices are switched on in the order $1,3,0,4,2$. Vertices 1 and 3 have no active neighbours. Vertex 0 has the active neighbour 1 and becomes its parent. Vertex 4 becomes the parent of 3. Vertex 2 has the neighbours 1 and 3, whose components have roots 0 and 4, and becomes the parent of both.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},t/.style={font=\scriptsize,text=leaf}]
+\begin{scope}
+\foreach \i/\k in {0/3,1/1,2/5,3/2,4/4}{\node[v] (\i) at (\i*1.1,0){\i};\node[t] at (\i*1.1,0.55){\k};}
+\draw (0)--(1)--(2)--(3)--(4);\node[font=\small] at (2.2,-0.9){graph, with the order in green};
+\end{scope}
+\begin{scope}[xshift=8cm,yshift=0.4cm]
+\node[v] (a2) at (0,0.8){2};\node[v] (a0) at (-0.8,0){0};\node[v] (a4) at (0.8,0){4};\node[v] (a1) at (-0.8,-0.9){1};\node[v] (a3) at (0.8,-0.9){3};
+\draw (a2)--(a0)--(a1) (a2)--(a4)--(a3);\node[font=\small] at (0,-1.6){resulting tree};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+Just after vertex 4 is switched on, its component is $\{3,4\}$, and that is its subtree.
+\end{example}
+
+\begin{claim}
+At the moment just after $v$ is switched on, the component of $v$ among the active vertices is the subtree of $v$ in the final tree.
+\end{claim}
+\begin{proof}
+By induction over the order. The new component of $v$ consists of $v$ and the components of its active neighbours. Before this step, each of those components was the subtree of its root, since the root is the vertex of the component that was switched on last. We hang exactly these roots under $v$, so the subtree of $v$ is the new component. Afterwards, only parents of roots are set, so nothing is ever added below $v$ again: $v$ gets no more children, and neither does any vertex below it.
+\end{proof}
+
+\cppfile{kruskal-reconstruction-tree/vertex_tree.hpp}{Reconstruction tree over vertices}
+
+Everything from the first version carries over. Climbing while the next vertex was switched on early enough finds the component of $v$, and the threshold of the LCA answers bottleneck questions. For an array whose neighbouring positions are joined, this tree is precisely the Cartesian tree: the root is the position switched on last, and it splits the array into two parts that are built the same way.
+
+\section{A shorter version for bottlenecks only}
+
+If only bottleneck queries are needed, the DSU itself can serve as the tree. Use union by size and \emph{no} path compression, and write on each link the weight of the edge that made it. Every link hangs the smaller component under the larger one, so a vertex that moves one level deeper finds itself in a component at least twice as large. The depth is therefore at most $\log_2 n$.
+
+Links are added at roots, so the links on the way up from a vertex have non-decreasing weights. To answer a query, repeatedly take the one of $u$, $v$ whose link upwards has the smaller weight and move it up. When they meet, the last weight used is the bottleneck.
+
+\cppfile{kruskal-reconstruction-tree/bottleneck_dsu.hpp}{Bottleneck queries from the DSU}
+
+Why is this right? Two vertices are in the same component after all edges of weight at most $w$ exactly when both reach the same vertex by using links of weight at most $w$. The loop uses links in increasing order of weight. If it stops with last weight $w$, then $u$ and $v$ meet using links up to $w$. Suppose they already met using only links of weight less than $w$. All of those links would have been taken before any link of weight $w$, and the loop would have ended without using $w$. When $u$ and $v$ have links of equal weight, the order does not affect the largest weight used. The value \texttt{INF} on the roots makes sure a root is moved only if both are roots, and then they are not connected.
+
+This version uses $O(n)$ memory and also accepts queries \emph{between} edge additions, as long as the weights arrive in sorted order. A common case is weight = time: ``when did $u$ and $v$ become connected?'' It cannot give leaf ranges, since a component is not a contiguous block in it.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Array sizes.} There are up to $2n-1$ nodes. Arrays of size $n$ are the usual cause of crashes.
+\item \textbf{Joining the endpoints.} The new node must be the parent of the two \emph{roots}, not of the two ends of the edge.
+\item \textbf{Disconnected graphs.} The result is a forest. An LCA routine that assumes one root gives nonsense for vertices in different trees.
+\item \textbf{Equal weights.} Several inner nodes can have the same weight. The component for $w$ is then the \emph{highest} node with weight at most $w$, so the climb must use $\le$ and must not stop early.
+\item \textbf{Union by size mixed with the KRT.} In the full version the new node must be the root of the DSU component. Path compression is fine there, because the DSU array and the array of tree parents are separate. In the shorter version path compression would destroy the answer.
+\item \textbf{Edge queries.} The tree describes only which vertices are connected. To count the \emph{edges} inside a component, store counts on the nodes: an edge that Kruskal's algorithm skips belongs to the root of its component at that moment.
+\end{itemize}
+\end{pitfall}
+
+\section{Recognising it}
+
+The signs are a threshold on edges or vertices, questions about ``everything reachable from $v$ under the threshold'', and a different threshold for each question. If all thresholds are known and nothing is updated, sorting the questions together with a plain DSU is simpler. If only sums along paths are needed after the bottleneck is fixed, look at the minimum spanning tree with \chref{heavy-light-decomposition}. If edges are deleted or weights change, the KRT has to be rebuilt, and \chref{offline-dynamic-connectivity} or \chref{link-cut-tree} is the place to look.
+
+\begin{problems}
+\prob{CSES}{New Roads Queries}{https://cses.fi/problemset/task/2101}{Medium}
+\prob{Codeforces}{Qpwoeirut and Vertices}{https://codeforces.com/problemset/problem/1706/E}{2300}
+\prob{AtCoder}{Stamp Rally}{https://atcoder.jp/contests/agc002/tasks/agc002_d}{Medium}
+\prob{AtCoder}{Dense Buildings}{https://atcoder.jp/contests/abc394/tasks/abc394_g}{Medium}
+\prob{oj.uz}{Swapping Cities}{https://oj.uz/problem/view/APIO20_swap}{Hard}
+\prob{Codeforces}{Graph and Queries}{https://codeforces.com/problemset/problem/1416/D}{2600}
+\prob{Codeforces}{Clusterization Counting}{https://codeforces.com/problemset/problem/1408/G}{2700}
+\prob{AtCoder}{Painting Weighted Graph}{https://atcoder.jp/contests/abc235/tasks/abc235_h}{Hard}
+\prob{oj.uz}{Werewolf}{https://oj.uz/problem/view/IOI18_werewolf}{Hard}
+\prob{Codeforces}{Li Hua and Path}{https://codeforces.com/problemset/problem/1797/F}{3000}
+\prob{Codeforces}{Groceries in Meteor Town}{https://codeforces.com/problemset/problem/1628/E}{3100}
+\end{problems}

@@ -1,0 +1,245 @@
+\chapter{Complete Search and Backtracking}\label{ch:complete-search}
+\chapterinfo{1}{\chref{complexity}, recursion, \chref{bit-manipulation}}{Number of candidates times the work for each: often $O(2^n)$ or $O(n!)$}
+
+The most reliable way to solve a problem is to try everything. If you generate every possible answer, test each one and keep the best, there is no clever argument that could be wrong. This is called \emph{complete search} or \emph{brute force}. It is the intended solution of many problems with small limits, it earns partial points at olympiads, and it produces the correct answers against which you test faster programs (\chref{stress-testing}).
+
+Two questions decide whether it works. How do you generate every candidate exactly once? And how many candidates are there? This chapter answers the first for the most common shapes: a few numbers, subsets, and orders. Then it shows how to stop early when a candidate is already hopeless, which can make a search thousands of times faster.
+
+\section{Nested loops}
+
+Stamps are sold for 3, 5 and 7 cents. In how many ways can you make exactly $n$ cents? A candidate consists of three numbers: $x$ stamps for 3 cents, $y$ for 5 and $z$ for 7. Three nested loops go through all of them, and we count those with $3x + 5y + 7z = n$.
+
+The loops run at most $n/3 + 1$, $n/5 + 1$ and $n/7 + 1$ times, so there are about $n^3/105$ candidates. For $n = 2000$ that is 76 million.
+
+Before looking for something clever, ask whether every loop is needed. Once $x$ and $y$ are chosen, there is at most one possible $z$: the remaining $n - 3x - 5y$ cents must be divisible by $7$. The third loop becomes a single test.
+
+\cppfile{complete-search/nested_loops.hpp}{Counting stamp combinations, with and without the last loop}
+
+For $n = 15$ the answer is $3$, namely $(x, y, z) = (0, 3, 0)$, $(1, 1, 1)$ and $(5, 0, 0)$. Now there are about $n^2/30$ candidates, and $n = 20\,000$ is possible.
+
+This step is useful in many problems: \emph{do not guess what you can compute}. If the first choices force the last one, compute it.
+
+\section{Subsets}
+
+Next, let the candidates be subsets. We are given $n$ numbers $a[0], \dots, a[n-1]$ and a target, and want to know how many subsets have exactly this sum. Two equal numbers at different positions count as different.
+
+Each number is either in or out, so there are $2 \cdot 2 \cdots 2 = 2^n$ subsets. \chref{bit-manipulation} stores each one as a number between $0$ and $2^n - 1$, where bit $i$ says whether $a[i]$ is in. One loop then visits all subsets.
+
+\cppfile{complete-search/subset_masks.hpp}{Trying every subset as a mask}
+
+The cost is $O(2^n \cdot n)$. For $n = 20$ this is 20 million steps, and for $n = 24$ the program took 1.5 seconds.
+
+\subsection{The same search as a tree}
+
+There is a second way to list all subsets. Decide about $a[0]$, then about $a[1]$, and so on. A recursive function does this well: the call \code{go(i, ...)} means ``the numbers before position $i$ are decided''. It calls itself twice, once with $a[i]$ taken and once without.
+
+The calls form a tree. The root is the empty decision, each level decides one number, and each of the $2^n$ leaves is one complete subset. Taken over the whole tree, this is not less work than the loop. The advantage is that we can look at an \emph{unfinished} candidate, and leave the whole branch if it cannot lead to a solution.
+
+Suppose all numbers are at least $0$. Let \emph{missing} be the target minus the numbers taken so far. There are two reasons to give up:
+\begin{itemize}
+\item \emph{missing} is negative. We took too much, and later numbers cannot reduce the sum.
+\item \emph{missing} is larger than the sum of all undecided numbers. Even taking all of them is not enough.
+\end{itemize}
+
+Cutting off a branch like this is called \emph{pruning}. It never loses a solution, because we cut only where we have a proof that there is none.
+
+\begin{example}
+Let $a = [8, 5, 4, 3]$ with target $12$. In each node stands the missing amount. Going left takes the number, going right leaves it out. A crossed node is cut off, and a green one is a solution.
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,
+ n/.style={draw=ink,fill=white,circle,inner sep=0pt,minimum size=6mm},
+ cut/.style={draw=accent,fill=warm,circle,inner sep=0pt,minimum size=6mm},
+ g/.style={draw=leaf,fill=mint,circle,inner sep=0pt,minimum size=6mm,very thick}]
+\node[n] (r) at (0,0) {12};
+\node[n] (t) at (-3,-1.1) {4}; \node[n] (l) at (3,-1.1) {12};
+\node[cut] (tt) at (-4.5,-2.2) {$-1$}; \node[n] (tl) at (-1.8,-2.2) {4};
+\node[n] (lt) at (1.8,-2.2) {7}; \node[cut] (ll) at (4.5,-2.2) {12};
+\node[n] (tlt) at (-2.6,-3.3) {0}; \node[cut] (tll) at (-1.0,-3.3) {4};
+\node[n] (ltt) at (1.0,-3.3) {3}; \node[cut] (ltl) at (2.6,-3.3) {7};
+\node[cut] (a) at (-3.2,-4.4) {$-3$}; \node[g] (b) at (-2.0,-4.4) {0};
+\node[g] (c) at (0.4,-4.4) {0}; \node[cut] (d) at (1.6,-4.4) {3};
+\foreach \p/\q in {r/t,r/l,t/tt,t/tl,l/lt,l/ll,tl/tlt,tl/tll,lt/ltt,lt/ltl,tlt/a,tlt/b,ltt/c,ltt/d} \draw[ink] (\p)--(\q);
+\foreach \p in {tt,ll,tll,ltl,a,d} \draw[accent] (\p.south west)--(\p.north east);
+\foreach \t/\y in {8/-0.55,5/-1.65,4/-2.75,3/-3.85} \node[text=gray,anchor=west] at (5.3,\y) {decide about \t};
+\end{tikzpicture}
+\end{center}
+The solutions are $8 + 4$ and $5 + 4 + 3$. The node at the far right is cut because $12$ is missing and only $4 + 3 = 7$ is left. The search used 15 nodes; the full tree has $1 + 2 + 4 + 8 + 16 = 31$.
+\end{example}
+
+\cppfile{complete-search/subset_pruned.hpp}{The same count with pruning, for numbers that are not negative}
+
+At a leaf, nothing is undecided, so \code{rest[n]} is $0$. The two tests then leave only \code{missing == 0}, and every leaf that is reached is a solution.
+
+\subsection{The order of decisions}
+
+The numbers are sorted with the largest first. The result would be correct in any order, but the size of the tree changes. A large number makes a big difference, so deciding about it early brings the branch closer to a contradiction. These are the node counts for one array of 24 random numbers up to a million. The full tree has 33.6 million nodes.
+
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Target & largest first & smallest first\\\midrule
+half of the total sum & 1\,426\,295 & 15\,739\,371\\
+a quarter & 144\,753 & 1\,906\,749\\
+a tenth & 2\,069 & 35\,041\\\bottomrule
+\end{tabular}
+\end{center}
+
+As a general guide, make the decision first that leaves the fewest options or has the strongest effect. Keep in mind that the worst case is still $O(2^n)$: if all numbers are $0$ and the target is $0$, nothing can be pruned. A pruned search is safe when even the full tree would be fast enough. Otherwise you are relying on the tests being kind.
+
+\section{Orders}
+
+Now the candidates are orders. We have $n$ places, and \code{dist[i][j]} is the cost of travelling from place $i$ to place $j$. Starting at place $0$, we want to visit every other place once, as cheaply as possible.
+
+There are $n - 1$ choices for the first stop, $n - 2$ for the second, and so on, which gives $(n-1)! = (n-1)(n-2)\cdots 1$ orders. An order of a set of things is called a \emph{permutation}. Factorials grow faster than powers of two:
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+$n$ & 8 & 9 & 10 & 11 & 12 & 13\\\midrule
+$n!$ & 40\,320 & 362\,880 & 3\,628\,800 & 39\,916\,800 & 479\,001\,600 & 6\,227\,020\,800\\\bottomrule
+\end{tabular}
+\end{center}
+
+The library function \code{next\_permutation} rearranges a range into the next order in dictionary order. After $[0, 1, 2]$ comes $[0, 2, 1]$, then $[1, 0, 2]$. It returns false when there is no next one. To see all orders you must start with the sorted one. If the range contains equal values, each \emph{different} arrangement comes up once.
+
+The alternative is recursion again: from the current place, try every unvisited place as the next stop.
+
+\cppfile{complete-search/tours.hpp}{The cheapest order of places, in two ways}
+
+In the recursive version, all calls share one array \code{visited}. A call marks its choice, explores everything below, and then removes the mark. This pattern is called \emph{backtracking}:
+\begin{center}
+\textbf{make} a choice \quad$\to$\quad \textbf{search} everything below it \quad$\to$\quad \textbf{undo} the choice
+\end{center}
+After the undo, the array looks exactly as it did before the choice. So the next choice starts from a clean state, and nothing has to be copied.
+
+\subsection{Pruning with the best answer so far}
+
+The first line of \code{go} stops when the cost has already reached the best complete tour. No cost is negative, so continuing can never make the tour cheaper. This is called \emph{branch and bound}. For 12 random points in the plane it needed 0.04 seconds, and trying all orders needed 0.31.
+
+It helps to find a good tour early, because then more branches are cut. For example, you can try the nearest places first. A stronger bound helps too: every place still to be visited will cost at least its cheapest incoming connection, so this can be added to the cost before comparing.
+
+For a guaranteed improvement you need a different idea. \chref{bitmask-dp} solves the same task in $O(2^n \cdot n^2)$.
+
+\section{The queens puzzle}
+
+A queen in chess attacks along her row, her column and both diagonals. In how many ways can $n$ queens be placed on a board with $n$ rows and $n$ columns so that none attacks another?
+
+The way the candidates are described matters a lot. Take $n = 8$.
+\begin{itemize}
+\item Choosing 8 of the 64 squares gives 4\,426\,165\,368 candidates.
+\item Two queens cannot share a row, so each row has exactly one. Choosing a column for each row leaves $8^8 = 16\,777\,216$.
+\item Two queens cannot share a column either, so the columns form a permutation. That leaves $8! = 40\,320$.
+\item Placing the queens row by row and stopping at the first conflict visits only 2\,057 positions, including the empty board.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[x=3.4mm,y=3.4mm,font=\scriptsize]
+\newcommand{\qboard}[4]{% x, y, name, list of column/row
+ \begin{scope}[shift={(#1,#2)}]
+ \fill[white] (0,0) rectangle (4,4);
+ \draw[ink!50] (0,0) grid[step=1] (4,4);
+ \foreach \c/\r in {#4} \fill[ink] (\c+0.5,3.5-\r) circle (1.15mm);
+ \coordinate (#3t) at (2,4); \coordinate (#3b) at (2,0);
+ \end{scope}}
+\qboard{14}{0}{r}{}
+\qboard{5}{-8}{a}{0/0}
+\qboard{23}{-8}{b}{1/0}
+\qboard{0}{-16}{c}{0/0,2/1}
+\qboard{10}{-16}{d}{0/0,3/1}
+\qboard{23}{-16}{e}{1/0,3/1}
+\qboard{10}{-24}{f}{0/0,3/1,1/2}
+\qboard{23}{-24}{g}{1/0,3/1,0/2}
+\qboard{23}{-32}{h}{1/0,3/1,0/2,2/3}
+\foreach \p/\q in {r/a,r/b,a/c,a/d,b/e,d/f,e/g,g/h} \draw[-{Stealth},ink] (\p b)--(\q t);
+\node[text=accent,below] at (2,-16.2) {stuck}; \node[text=accent,below] at (12,-24.2) {stuck};
+\node[text=leaf,anchor=west] at (27.6,-30) {solution};
+\node[anchor=west,text=gray,align=left] at (28.5,-6) {the other two starting\\columns are mirror images};
+\end{tikzpicture}
+\end{center}
+
+The picture shows the search for $n = 4$. The mirrored half gives a second solution, so the answer is $2$.
+
+To test a square quickly, we remember which lines are occupied. Let $r$ be the row and $c$ the column, both counted from $0$. Moving one step along a diagonal that goes down to the right increases both by $1$, so $r - c$ stays the same. Along the other diagonal, one grows and the other shrinks, so $r + c$ stays the same. These two numbers therefore identify the diagonals. The difference lies between $-(n-1)$ and $n - 1$, so we add $n$ to get a valid array index.
+
+\cppfile{complete-search/queens.hpp}{Counting solutions for n queens}
+
+Each row gets a queen before the next one is considered, so every solution is found exactly once: it is reached by the path that chooses its columns from top to bottom.
+
+\subsection{A faster version with bits}
+
+The three arrays can be replaced by masks that describe the \emph{current} row. A $1$ at position $c$ of \code{columns} means that column $c$ is taken. The masks \code{toLeft} and \code{toRight} mark the squares of this row that are attacked along a diagonal. When we go down one row, an attack along a diagonal moves one column to the side. In the mask, this is a shift by one.
+
+\cppfile{complete-search/queens_bits.hpp}{Counting solutions with masks}
+
+The loop goes through the free squares only and skips all others without looking at them. For $n = 12$ there are 14\,200 solutions. The first version took 0.07 seconds and this one 0.007. The search tree is the same; each node just became cheaper.
+
+There is one more saving, based on symmetry. Mirroring a solution left to right gives another solution. So for even $n$, it is enough to try the left half of the first row and to double the count. For odd $n$, the middle column has to be counted separately.
+
+\section{Iterative deepening}
+
+So far the depth of the tree was known: $n$ numbers, $n$ stops, $n$ rows. In other problems we look for the \emph{shortest} sequence of moves, and we do not know its length.
+
+Here is an example. We want to compute the power $b^{23}$ of some number $b$ with as few multiplications as possible. We know $b^1$, and each multiplication combines two powers we already have. Since $b^i \cdot b^j = b^{i+j}$, only the exponents matter. We are looking for a shortest list that starts with $1$ and ends with $23$, in which every later number is a sum of two earlier ones. A number may be used twice, as in $4 = 2 + 2$. Such a list is called an \emph{addition chain}.
+
+We may assume that the list is increasing. If it is not, remove duplicates and sort it. All numbers are positive, so the two parts of a sum are smaller than the sum. They still come before it.
+
+A plain recursive search has a problem here. It may follow a poor beginning such as $1, 2, 3, 4, 5, \dots$ very deep before it tries a better one. Breadth-first search (\chref{graph-traversal}) would look at all short lists first, but it has to store every unfinished list, and there may be millions.
+
+\emph{Iterative deepening} avoids both. Search recursively, but allow only $L$ steps. First take $L = 0$, then $L = 1$, then $L = 2$, until a solution appears. All shorter lengths have been searched completely by then without success, so the first solution is a shortest one. The memory needed is that of a single path.
+
+\subsection{Is the repetition expensive?}
+
+Every round repeats the work of the previous ones. Suppose that each node has $k \ge 2$ children and that the solution has length $d$. The round with limit $L$ visits
+\[ 1 + k + k^2 + \dots + k^L < k^L \cdot \Bigl(1 + \frac1k + \frac1{k^2} + \cdots\Bigr) = k^L \cdot \frac{k}{k-1} \]
+nodes. Adding this up over $L = 0, 1, \dots, d$ gives the same kind of sum once more, so the total is less than $k^d \cdot \bigl(\frac{k}{k-1}\bigr)^2$. The last level alone has $k^d$ nodes. So for $k = 2$ the total is less than 4 times the last level, and for $k = 10$ less than 1.24 times. Most of the work is in the last round.
+
+\subsection{A bound on the remaining steps}
+
+Knowing the limit also gives us something to prune with. Let $\ell$ be the largest number in the list and $s$ the number of steps left. One step can at most double the largest number. After $s$ steps it is at most $\ell \cdot 2^s$. If that is less than the target, we can stop.
+
+\cppfile{complete-search/addition_chain.hpp}{Shortest addition chain by iterative deepening}
+
+\begin{example}
+For the target $23$, at least $5$ steps are needed, because $2^4 = 16 < 23$. The rounds with limits $0$ to $4$ therefore end in the very first call. The round with limit $5$ finds nothing. The round with limit $6$ finds
+\[ 1,\quad 2 = 1 + 1,\quad 4 = 2 + 2,\quad 5 = 4 + 1,\quad 9 = 5 + 4,\quad 18 = 9 + 9,\quad 23 = 18 + 5. \]
+So $6$ multiplications are enough for $b^{23}$, and $5$ are not. The usual method of repeated squaring (\chref{modular-arithmetic}) goes through $1, 2, 4, 5, 10, 11, 22, 23$ and needs $7$.
+\end{example}
+
+The function \code{extend} has the same shape as before: add a number, search, remove it. The inner loop may stop as soon as a sum is not larger than \code{last}, since a smaller partner makes the sum even smaller.
+
+The general form of this pruning is: \emph{steps used so far $+$ a lower bound for the steps still needed $>$ limit}. Iterative deepening with such a bound is known as IDA*. The bound must never be larger than the true number of remaining steps, or solutions could be cut off.
+
+\section{Planning a search}
+
+\begin{enumerate}
+\item Say what one candidate is, and count them. Compare the number with the table in \chref{complexity}.
+\item Look for parts that are forced by the others, and for symmetric candidates that can be counted together.
+\item Write the recursion, and say in one sentence what its parameters mean. Make sure that everything a call changes is changed back.
+\item Check the result on tiny inputs before adding any pruning. Then add one test at a time and compare the results.
+\end{enumerate}
+
+\begin{pitfall}[Mistakes that happen often]
+\begin{itemize}[leftmargin=*]
+\item An early \code{return} between making a choice and undoing it. Then the mark stays forever. If you want to leave as soon as a solution is found, make sure nobody uses the shared state afterwards.
+\item Pruning with \code{cost > best} where \code{cost >= best} would do. The answer is the same, but with many equal tours the search can be far slower.
+\item Pruning on a sum when numbers may be negative. The argument ``it can only get worse'' then fails.
+\item Copying a \code{vector} into every call. Pass a reference and undo the changes.
+\end{itemize}
+\end{pitfall}
+
+If the search is too slow even with good pruning, look at whether different branches arrive at the same situation. Then the result can be stored and used again, which leads to \chref{dp-introduction}. Another option is to search two halves separately, as in \chref{meet-in-the-middle}.
+
+\needspace{18\baselineskip}
+\begin{problems}
+\prob{Kattis}{Lektira}{https://open.kattis.com/problems/lektira}{Easy}
+\prob{CSES}{Creating Strings}{https://cses.fi/problemset/task/1622}{Easy}
+\prob{AtCoder}{Many Requirements}{https://atcoder.jp/contests/abc165/tasks/abc165_c}{Easy}
+\prob{Codeforces}{Petr and a Combination Lock}{https://codeforces.com/problemset/problem/1097/B}{1200}
+\prob{USACO}{Livestock Lineup}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=965}{Medium}
+\prob{CSES}{Apple Division}{https://cses.fi/problemset/task/1623}{Medium}
+\prob{AtCoder}{Synthetic Kadomatsu}{https://atcoder.jp/contests/abc119/tasks/abc119_c}{Medium}
+\prob{Kattis}{Geppetto}{https://open.kattis.com/problems/geppetto}{Medium}
+\prob{Codeforces}{Preparing Olympiad}{https://codeforces.com/problemset/problem/550/B}{1400}
+\prob{Kattis}{Knights in Fen}{https://open.kattis.com/problems/knightsfen}{Hard}
+\prob{CSES}{Grid Path Description}{https://cses.fi/problemset/task/1625}{Hard}
+\end{problems}

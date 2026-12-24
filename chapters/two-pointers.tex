@@ -1,0 +1,137 @@
+\chapter{Two Pointers and Sliding Windows}\label{ch:two-pointers}
+\chapterinfo{1}{\chref{complexity}, \chref{sorting}}{$O(n)$ after sorting, $O(1)$ extra memory for the basic versions}
+
+Suppose you have an array and you want to look at pairs of positions, or at all subarrays. There are about $n^2/2$ of either, where $n$ is the length of the array. With $n = 200\,000$ that is twenty billion, which is far too many to look at one by one.
+
+The two pointers technique gets this down to about $2n$ steps. A \emph{pointer} here is just an integer variable holding a position in the array. We keep two of them, and we arrange things so that each one only ever moves in one direction.
+
+\section{Pointers that start at opposite ends}
+
+Take this problem. We are given an array $a$ sorted in increasing order and a number $t$. Are there two different positions whose values add up to exactly $t$?
+
+\begin{idea}
+Put $l$ on the smallest value and $r$ on the largest, and look at $a[l] + a[r]$. If the sum is too small, then $a[l]$ is useless: it was just added to the largest value available and still fell short. If the sum is too big, then $a[r]$ is useless for the mirrored reason. Either way we can throw one element away for good.
+\end{idea}
+
+\begin{example}
+Let $a = [1, 3, 4, 6, 8, 11]$ and $t = 10$. Shaded cells have been thrown away.
+
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum size=0.62cm,font=\small},off/.style={cell,fill=black!12,text=black!35}]
+\newcommand{\rowof}[4]{% y, l, r, note
+ \foreach \v [count=\i from 0] in {1,3,4,6,8,11}{
+  \ifnum\i<#2 \node[off] at (\i*0.62,#1){\v};\else\ifnum\i>#3 \node[off] at (\i*0.62,#1){\v};\else\node[cell,fill=white] at (\i*0.62,#1){\v};\fi\fi}
+ \node[font=\scriptsize,text=accent] at (#2*0.62,#1-0.47){$l$};\node[font=\scriptsize,text=accent] at (#3*0.62,#1-0.47){$r$};
+ \node[anchor=west,font=\small] at (4,#1){#4};}
+\rowof{0}{0}{5}{$1+11=12$, too big, so 11 goes}
+\rowof{-1.15}{0}{4}{$1+8=9$, too small, so 1 goes}
+\rowof{-2.3}{1}{4}{$3+8=11$, too big, so 8 goes}
+\rowof{-3.45}{1}{3}{$3+6=9$, too small, so 3 goes}
+\rowof{-4.6}{2}{3}{$4+6=10$, found it}
+\end{tikzpicture}
+\end{center}
+
+We looked at 5 pairs out of the 15 that exist.
+\end{example}
+
+\subsection{Why it never misses an answer}
+
+Skipping pairs always deserves suspicion, so let us check that no skipped pair could have worked.
+
+\begin{claim}
+If some pair of positions $i < j$ has $a[i] + a[j] = t$, the loop finds a pair with sum $t$.
+\end{claim}
+\begin{proof}
+At the start $l \le i$ and $j \le r$, so the pair is still inside the range. Suppose the loop is about to throw away $a[i]$ while $j$ is still in the range. This happens only when $l = i$ and $a[i] + a[r] < t$. But $j \le r$ and the array is sorted, so $a[j] \le a[r]$, which gives $a[i] + a[j] \le a[i] + a[r] < t$. That contradicts $a[i] + a[j] = t$. Throwing away $a[j]$ is impossible in the same way, with the inequalities flipped.
+
+So neither $i$ nor $j$ is ever thrown away. The loop cannot run until the range is empty, and the only other way for it to stop is by finding a pair with sum $t$.
+\end{proof}
+
+Every step moves $l$ up or $r$ down, so there are at most $n - 1$ steps. If the array is not sorted to begin with, sorting costs $O(n \log n)$ and is the slower part.
+
+\cppfile{two-pointers/pair_sum.hpp}{Finding a pair with a given sum}
+
+\section{Sliding windows}
+
+Now let both pointers move to the right. The elements from position $l$ to position $r$, both included, are called the \emph{window}. Here is a typical question: all values are at least $0$, and we want the longest subarray whose sum is at most some limit $S$.
+
+For each right end $r$, let $f(r)$ be the smallest left end for which the sum of $a[f(r)], \dots, a[r]$ is at most $S$. (If even $a[r]$ alone is too big, set $f(r) = r+1$, meaning an empty window.) The longest valid subarray ending at $r$ has length $r - f(r) + 1$, so knowing $f$ solves the problem.
+
+\begin{idea}[The key fact]
+$f(r+1) \ge f(r)$. Making the window longer on the right can only increase the sum, so a left end that was already too far left for $r$ is still too far left for $r+1$. When $r$ moves right, $l$ never has to move back.
+\end{idea}
+
+That gives a loop with three steps: let $a[r]$ in, push elements out on the left until the window is valid, then use the window.
+
+\begin{example}
+Let $a = [2, 5, 1, 1, 4, 3]$ and $S = 7$.
+
+\begin{center}\small
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+$r$ & $a[r]$ let in & sum before pushing out & pushed out & window afterwards (sum)\\\midrule
+0 & 2 & 2 & nothing & $[2]$ (2)\\
+1 & 5 & 7 & nothing & $[2,5]$ (7)\\
+2 & 1 & 8 & 2 & $[5,1]$ (6)\\
+3 & 1 & 7 & nothing & $[5,1,1]$ (7)\\
+4 & 4 & 11 & 5 & $[1,1,4]$ (6)\\
+5 & 3 & 9 & 1, 1 & $[4,3]$ (7)\\\bottomrule
+\end{tabular}
+\end{center}
+The longest window had 3 elements.
+\end{example}
+
+\cppfile{two-pointers/window.hpp}{Longest subarray with sum at most a limit}
+
+The code has a loop inside a loop, which looks like $O(n^2)$. Count the total work instead of the work per round. The variable $l$ starts at $0$, never decreases, and never goes past $n$. So the inner \code{while} runs at most $n$ times \emph{over the whole algorithm}, and the total is $O(n)$. This way of counting is called amortised analysis, and \chref{complexity} has more of it.
+
+\subsection{When is a window allowed?}
+
+The argument used only one property of ``sum at most $S$'': if a window is valid, every smaller window inside it is valid too. Whenever your condition has that property, the same loop works. You need a way to add an element on the right and a way to remove one on the left, both fast.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xc>{\raggedright\arraybackslash}X@{}}
+\toprule
+Condition on the window & Slides? & Reason\\\midrule
+At most $k$ different values & Yes & Removing elements cannot create new values\\
+Largest minus smallest is at most $d$ & Yes & Needs a structure for the largest and smallest, see \chref{monotonic-stack-queue}\\
+Sum at most $S$, negative values allowed & No & Adding an element can repair a bad window\\
+Exactly $k$ different values & No & A smaller window may have fewer; see the next section\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Counting, and the ``at most'' trick}
+
+To count valid subarrays instead of finding the longest, look at the window $[l, r]$ after step 2. Every start from $l$ to $r$ gives a valid subarray ending at $r$, and no earlier start does. So we add $r - l + 1$ for each $r$.
+
+What about counting subarrays with \emph{exactly} $k$ different values? That condition does not slide. But a subarray with at most $k$ different values has either exactly $k$ or at most $k-1$ of them, so
+\[ \text{exactly}(k) = \text{atMost}(k) - \text{atMost}(k-1), \]
+and both terms on the right do slide.
+
+\cppfile{two-pointers/distinct.hpp}{Subarrays with at most, and exactly, $k$ different values}
+
+For example, take $a = [1, 2, 1]$ and $k = 2$. All 6 subarrays have at most 2 different values. Three of them, the single elements, have at most 1. That leaves $6 - 3 = 3$ with exactly 2: $[1,2]$, $[2,1]$ and $[1,2,1]$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Negative numbers.} A sum window silently gives wrong answers if any value is negative. Use prefix sums instead (\chref{prefix-sums}).
+\item \textbf{Forgetting the original positions.} After sorting, $l$ and $r$ are positions in the sorted array. If the answer needs original positions, sort pairs of (value, position).
+\item \textbf{Clearing the window.} When a single element is invalid, the window becomes empty and $l = r + 1$. Make sure the \code{while} loop stops there.
+\item \textbf{Using a \code{map} for counts.} It adds a $\log n$ factor. Compress the values first (\chref{coordinate-compression}) and use an array.
+\end{itemize}
+\end{pitfall}
+
+\section{Where it goes from here}
+
+Two pointers can also walk along two different sorted arrays, one pointer in each. Merging sorted lists is exactly that. And if your window needs an operation that is easy to add but hard to undo, such as a minimum or a gcd, the queue built from two stacks in \chref{stacks-queues-deques} lets you slide it anyway.
+
+\begin{problems}
+\prob{CSES}{Apartments}{https://cses.fi/problemset/task/1084}{Easy}
+\prob{Codeforces}{Books}{https://codeforces.com/problemset/problem/279/B}{1400}
+\prob{CSES}{Playlist}{https://cses.fi/problemset/task/1141}{Easy}
+\prob{CSES}{Sum of Three Values}{https://cses.fi/problemset/task/1641}{Easy}
+\prob{AtCoder}{Xor Sum 2}{https://atcoder.jp/contests/arc098/tasks/arc098_b}{Medium}
+\prob{Codeforces}{They Are Everywhere}{https://codeforces.com/problemset/problem/701/C}{1500}
+\prob{CSES}{Distinct Values Subarrays II}{https://cses.fi/problemset/task/2428}{Medium}
+\prob{Codeforces}{An impassioned circulation of affection}{https://codeforces.com/problemset/problem/814/C}{1600}
+\end{problems}

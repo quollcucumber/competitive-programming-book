@@ -1,0 +1,257 @@
+\chapter{Randomised Algorithms}\label{ch:randomised-algorithms}
+\chapterinfo{3}{\chref{complexity}, \chref{bitmask-dp}, \chref{modular-arithmetic}}{Depends on the task; a wrong answer usually has probability below $10^{-9}$ after a few dozen repetitions}
+
+A randomised algorithm makes some of its choices by drawing random numbers. This can be a great help. It can find a good element without knowing where to look, compare large objects by a short random summary, and make sure that no prepared input is bad for us.
+
+The price is that the program may be wrong or slow with some probability. In this chapter we learn how to \emph{compute} that probability, so that you can choose the number of repetitions with a reason and not by hope.
+
+\section{Two kinds of risk}
+
+There are two kinds of randomised algorithm.
+\begin{itemize}
+\item One kind has a fixed running time but may give a wrong answer. It is called a \emph{Monte Carlo} algorithm.
+\item The other kind always gives the right answer, but its running time depends on luck. It is called a \emph{Las Vegas} algorithm. Quicksort with a random pivot is one.
+\end{itemize}
+
+In both cases the randomness is in our program, and the input is fixed. When we say ``the probability of error is at most $10^{-6}$'', we mean for \emph{every} input, including the worst one. This is much stronger than an algorithm that works on random inputs. Test makers write their files before you submit. They can defeat a fixed choice, such as ``always look at the first element'', but they cannot know your random numbers.
+
+\subsection*{Repeating until the risk is small}
+Suppose one trial finds what we want with probability at least $p$, and that the trials use independent random numbers. Then all of $T$ trials fail with probability at most $(1 - p)^T$.
+
+To see how large this is, we use the inequality $1 - x \le e^{-x}$, where $e = 2.718\ldots$ is the base of the natural logarithm. (The line $1 - x$ touches the curve $e^{-x}$ at $x = 0$, and the curve bends upwards, so it stays above the line.) So
+\[ (1 - p)^T \le e^{-pT}. \]
+To make the risk at most $\delta$ it is enough to take $T \ge \frac{1}{p} \ln \frac{1}{\delta}$. The number of trials grows with $1/p$, but only with the logarithm of $1/\delta$. Being a thousand times safer costs only about $7/p$ more trials. The exact smallest $T$ for a few cases:
+
+\begin{center}\small
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+success $p$ of one trial & risk $10^{-3}$ & risk $10^{-6}$ & risk $10^{-9}$\\\midrule
+$0.5$ & 10 & 20 & 30\\
+$0.25$ & 25 & 49 & 73\\
+$0.1$ & 66 & 132 & 197\\
+$0.01$ & 688 & 1375 & 2062\\\bottomrule
+\end{tabular}
+\end{center}
+
+This works when we can \emph{recognise} a success, or when mistakes go in one direction only. For example, if we look for a maximum and every trial returns the value of a real solution, a trial can be too small but never too large, so we keep the best one. If a trial can be wrong in both directions, say it answers yes or no correctly with probability $\frac{3}{4}$, take the majority of the answers. The risk still falls exponentially in $T$. That is a fact from probability (the Chernoff bound), which we do not prove here.
+
+\subsection*{Many questions}
+If one test file has $q$ questions and each fails with probability at most $\delta$, then the probability that \emph{at least one} fails is at most $q \delta$. This is the \emph{union bound}: the probability of ``A or B'' is at most the sum of the two, whether or not they are independent. There may also be a hundred test files. So with $q = 10^5$ questions and $100$ files, a risk of $10^{-6}$ per question is not acceptable ($10^{7} \cdot 10^{-6} = 10$ expected failures), while $10^{-10}$ is fine.
+
+\section{Random numbers and shuffles}
+
+Use \code{mt19937\_64} from the standard library. Do not use \code{rand()}: on some judges it returns only $15$ random bits, so with $n = 200\,000$ most indices could never be chosen. Set the starting value (the \emph{seed}) from the clock. A constant seed gives the same numbers in every run, and in contests where others can read your code, they can prepare an input against it.
+
+A \emph{uniformly random order} of $n$ elements means that each of the $n!$ orders has probability $1/n!$. The standard way to make one is to fill the array from the back. Choose one of the $n$ elements for the last place, then one of the remaining $n - 1$ for the place before it, and so on.
+
+\cppfile{randomised-algorithms/shuffle.hpp}{Random integers and a uniform shuffle}
+
+\begin{example}[Worked example: one shuffle]
+Start with A B C D. The bar separates the elements not yet placed from those already placed.
+\begin{center}\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+$i$ & random index in $0..i$ & after the swap & \\\midrule
+3 & 1 & A D C $|$ B & B and D change places\\
+2 & 2 & A D $|$ C B & C is swapped with itself\\
+1 & 0 & D $|$ A C B & A and D change places\\\bottomrule
+\end{tabular}
+\end{center}
+This run had probability $\frac14 \cdot \frac13 \cdot \frac12 = \frac{1}{24}$, and it is the only run that ends in D A C B.
+\end{example}
+
+\begin{claim}
+Every order comes out with probability exactly $1 / n!$.
+\end{claim}
+\begin{proof}
+Fix a target order. The element for the last place must be chosen in the first step. It is at one position, so this has probability $1/n$. After that, the element for the place before it is somewhere among the first $n - 1$ positions, and is chosen with probability $1/(n - 1)$, and so on. The product is $1/n!$.
+\end{proof}
+
+The indices must come from $0..i$. If you swap each position with a random index from the \emph{whole} array instead, there are $n^n$ equally likely runs. For $n = 3$ that is $27$ runs for $6$ orders, and $27$ is not divisible by $6$, so some orders are more likely than others.
+
+\section{Random sampling}
+
+\begin{idea}
+If a good part of all candidates would do, pick candidates at random and check them. You do not need to know \emph{which} ones are good, only that there are many.
+\end{idea}
+
+Here is an example. There are $n$ different points in the plane, and we are promised that some straight line passes through at least a third of them. How many points are on the best line? Trying all pairs of points and counting takes $O(n^3)$. But suppose that we choose two different points at random. If the best line contains $c$ points, both are on it with probability
+\[ \frac{c}{n} \cdot \frac{c - 1}{n - 1}, \]
+and with $c \approx n/3$ this is about $\frac19$. If it happens, the two points define exactly that line, and one pass over all points counts $c$. A trial costs $O(n)$. After $200$ trials the risk is about $(8/9)^{200} \approx 6 \cdot 10^{-11}$.
+
+We do not have to recognise the best line when we see it. Every trial counts the points on a real line, so no count is too large, and the maximum over all trials is the answer unless every trial missed.
+
+\cppfile{randomised-algorithms/popular_line.hpp}{A line with many of the given points}
+
+Notice where the promise is used. If the best line may contain only $10$ of $10^5$ points, the probability in one trial is around $10^{-8}$ and the method is useless. Before sampling, look for a statement of the form ``at least a constant fraction of the choices are good''. Sometimes you have to prove it yourself, and that proof is the real work.
+
+\subsection*{A random split}
+Here is such a proof. Colour each vertex of a graph with $m$ edges red or blue by a fair coin. An edge has different colours at its ends with probability $\frac12$. The \emph{expected} number of such edges is therefore $m/2$, because the average of a sum is the sum of the averages. An average of $m/2$ means that some colouring reaches at least $m/2$. So every graph can be split into two sides with at least half of the edges between them, and trying random colourings again and again will find one.
+
+\section{Random order}
+
+Sometimes it is enough to put the input into a random order. Suppose we want the minimum of $f(0), \dots, f(n - 1)$, where:
+\begin{itemize}
+\item computing $f(i)$ exactly is slow;
+\item answering ``is $f(i) < b$?'' for a given $b$ is fast.
+\end{itemize}
+This is common when $f(i)$ itself comes from a binary search and the yes/no question is one step of it.
+
+Go through the $i$ in some order and keep the smallest value $b$ so far. For each $i$, ask the fast question. Only if the answer is yes, compute $f(i)$. In the worst order, with decreasing values, we compute all $n$ values. In a random order we compute very few.
+
+\begin{claim}
+In a uniformly random order, the expected number of slow computations is at most $H_n = 1 + \frac12 + \frac13 + \dots + \frac1n \le 1 + \ln n$.
+\end{claim}
+\begin{proof}
+At step $j$ (from $1$) we compute only if the $j$-th element is strictly smaller than all $j - 1$ before it. Look at the first $j$ elements as a set. In a random order, each of them is equally likely to be the last one, and at most one of them is strictly smaller than all others. So the probability is at most $1/j$. The expected number of computations is the sum of these probabilities, $H_n$. The bound by $1 + \ln n$ holds because, for $j \ge 2$, $\frac1j$ is at most the area under $1/x$ from $j - 1$ to $j$.
+\end{proof}
+
+For $n = 1000$, $H_n \approx 7.5$. If the slow computation takes $20$ fast questions, the total falls from $20\,000$ fast questions to about $1000 + 7.5 \cdot 20 = 1150$.
+
+\cppfile{randomised-algorithms/random_order_min.hpp}{Minimum with few slow evaluations}
+
+The same counting explains why some geometric algorithms become fast after a shuffle, such as the smallest enclosing circle in \chref{circles}.
+
+\section{Colour coding}
+
+A path with no repeated vertex is called \emph{simple}. Given a graph with $n$ vertices and $m$ weighted edges, find the heaviest simple path with exactly $k$ vertices, for a small $k$ like $6$.
+
+A DP along the path must know which vertices were used, to avoid them. A set of up to $k$ vertices out of $n$ is far too much state. The trick is to replace ``all vertices are different'' by a condition that is cheaper to remember.
+
+Give each vertex a random colour from $0$ to $k - 1$. Call a path \emph{colourful} if its $k$ vertices have $k$ different colours. A colourful path certainly has no repeated vertex. And to extend a path in a colourful way we only need the \emph{set of colours} used so far, which has $2^k$ possible values. For a set of colours $S$ and a vertex $v$, let $\mathit{best}[S][v]$ be the largest weight of a path that ends in $v$ and uses each colour of $S$ exactly once and no others. From this state we can go along an edge from $v$ to $u$ if the colour of $u$ is not in $S$. The table takes $O(2^k (n + m))$ time.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,thick,minimum size=8mm,font=\small},scale=1.05]
+\node[v,fill=accent!45] (0) at (0,0){0 r};\node[v,fill=leaf!35] (1) at (2.2,0){1 g};
+\node[v,fill=ink!25] (2) at (4.4,1.1){2 b};\node[v,fill=accent!45] (3) at (4.4,-1.1){3 r};
+\node[v,fill=leaf!35] (4) at (6.8,-1.1){4 g};
+\begin{scope}[every node/.style={font=\small,fill=white,inner sep=1.5pt}]
+\draw (0)--node{4}(1);\draw (1)--node{3}(2);\draw[line width=2pt,ink] (2)--node{6}(3);\draw (3)--node{2}(4);\draw[line width=2pt,ink] (1)--node{5}(3);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{example}[Worked example: one colouring with $k = 3$]
+The picture has colours r (red), g (green) and b (blue). Sets with one colour have weight $0$. For two colours, we extend each single vertex along its edges:
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+colours & end vertex and best weight & from\\\midrule
+r, g & 0: 4,\quad 1: 5,\quad 3: 5,\quad 4: 2 & edges 0--1, 1--3, 3--4\\
+g, b & 1: 3,\quad 2: 3 & edge 1--2\\
+r, b & 2: 6,\quad 3: 6 & edge 2--3\\\bottomrule
+\end{tabular}
+\end{center}
+Edge $0$--$1$ gives $1$ only $4$, and edge $1$--$3$ gives it $5$, so $5$ is kept. For all three colours:
+\begin{itemize}
+\item at $2$ (blue), from r, g: through $1$ we get $5 + 3 = 8$, through $3$ we get $5 + 6 = 11$;
+\item at $1$ (green), from r, b: $6 + 3 = 9$ through $2$, $6 + 5 = 11$ through $3$;
+\item at $3$ (red), from g, b: $3 + 5 = 8$ through $1$, $3 + 6 = 9$ through $2$;
+\item at $0$, $3 + 4 = 7$; at $4$, $6 + 2 = 8$.
+\end{itemize}
+The best is $11$, the path $1, 3, 2$. The path $0, 1, 3$ of weight $9$ is simple but not colourful here, since $0$ and $3$ are both red. This colouring cannot see it.
+\end{example}
+
+\subsection*{How often is the best path colourful?}
+Fix the best path. Its $k$ vertices get one of $k^k$ colour sequences, all equally likely, and $k!$ of these use each colour once. So one random colouring makes it colourful with probability $p = k! / k^k$.
+
+This is not as small as it looks. The series $e^k = 1 + k + \frac{k^2}{2!} + \dots$ contains the term $k^k / k!$, and all terms are positive, so $e^k > k^k / k!$ and $p > e^{-k}$. We need about $e^k \ln(1/\delta)$ colourings, and $n$ does not appear in this number.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+$k$ & 3 & 4 & 5 & 6 & 7 & 8\\\midrule
+$p = k!/k^k$ & 0.222 & 0.0938 & 0.0384 & 0.0154 & 0.00612 & 0.00240\\
+trials for risk $10^{-3}$ & 28 & 71 & 177 & 445 & 1126 & 2871\\
+trials for risk $10^{-6}$ & 55 & 141 & 353 & 889 & 2251 & 5742\\\bottomrule
+\end{tabular}
+\end{center}
+
+\cppfile{randomised-algorithms/colour_coding.hpp}{Heaviest path with $k$ different vertices}
+
+The code processes the sets in increasing order. Adding a colour gives a larger number, so $\mathit{best}[S]$ is final when we reach $S$. The total time is $O(T \cdot 2^k (n + m))$ for $T$ colourings, and the memory is $O(2^k n)$.
+
+The same idea applies whenever a small number of things must be different and the DP cannot remember which were used. Work out the probability again for each new use.
+
+\section{Comparing by random fingerprints}
+
+Two large objects can be compared by giving each a short random summary, a \emph{fingerprint}. Equal objects always have equal fingerprints. Different objects should have different ones with high probability. \chref{string-hashing} does this for strings. Here are two more kinds.
+
+\subsection*{Equal up to order}
+An array $a$ with $n$ elements is given. Each question gives two parts of the array and asks if one is a rearrangement of the other. Sorting for each question is too slow.
+
+The order must not matter, so a sum is natural. The plain sum of values fails, since $1 + 4 = 2 + 3$. The problem is that values are related to each other. So replace each different value by a random 64-bit \emph{label} with no relation to anything, and add up labels. In C++ the sum of \code{unsigned long long} is taken modulo $2^{64}$ automatically. With prefix sums (\chref{prefix-sums}) each question takes $O(1)$ time.
+
+\cppfile{randomised-algorithms/multiset_hash.hpp}{Comparing parts of an array up to order}
+
+\begin{claim}
+If the two parts are not rearrangements of each other, their fingerprints are equal with probability at most $n / 2^{64}$.
+\end{claim}
+\begin{proof}
+Some value $x$ occurs a different number of times in the two parts. Let $d \neq 0$ be the difference, so $|d| \le n$. The fingerprints are equal exactly if $d \cdot X = R$ modulo $2^{64}$, where $X$ is the label of $x$, and $R$ is made of the labels of other values. Imagine all other labels are drawn first, so $R$ is fixed. How many values of $X$ satisfy the equation? Write $d = 2^s \cdot u$ with $u$ odd. Multiplying by an odd number modulo $2^{64}$ can be undone, so the equation fixes $2^s X$ modulo $2^{64}$. This leaves at most $2^s$ choices for $X$, namely those that differ in the top $s$ bits. As $2^s \le |d| \le n$, the probability is at most $n / 2^{64}$.
+\end{proof}
+
+For $n = 10^6$ and $10^6$ questions, the union bound gives $10^{12} / (1.8 \cdot 10^{19}) < 10^{-7}$.
+
+Using XOR in place of the sum gives a different test. A label that occurs twice cancels itself, so XOR only sees whether each count is odd or even. That can be exactly what a problem needs, or a bug.
+
+\subsection*{Polynomials}
+A product like $(x - a_1)(x - a_2) \cdots (x - a_n)$ is a polynomial in $x$ that does not depend on the order of the $a_i$. Two \emph{different} polynomials of degree at most $n$, with coefficients modulo a prime $P$, agree in at most $n$ points, because their difference has at most $n$ roots. So evaluate both at one random $x$ modulo $P$: if they are different, they agree there with probability at most $n / P$. To compare two expressions that are hard to expand, evaluate both at a random point. With several variables a similar bound holds: it is the total degree divided by $P$ (the Schwartz--Zippel lemma, not proved here).
+
+\subsection*{Collisions among many objects}
+A question compares two objects. But if you put $N$ fingerprints into a set to count different objects, all $N(N - 1)/2$ pairs matter. With random fingerprints from $M$ values, the union bound gives a risk of about $N^2 / (2M)$. For $N = 10^6$ and $M \approx 10^9$ this is $500$ expected collisions, so a single 30-bit fingerprint almost certainly fails. With $M = 2^{64}$ it is about $3 \cdot 10^{-8}$.
+
+\section{Freivalds' test for a matrix product}
+
+Someone claims that $A B = C$ for three $n \times n$ matrices. Multiplying takes $O(n^3)$ steps. Can we check the claim faster?
+
+Multiplying a matrix by a \emph{vector} takes only $O(n^2)$. If $AB = C$, then $ABr = Cr$ for every vector $r$. And $A B r$ can be computed as $A(Br)$, which is two matrix-vector products and never forms $AB$. So choose $r$ at random and compare $A(Br)$ with $Cr$. We calculate modulo a prime $P$.
+
+\begin{example}[Worked example: a wrong product]
+Let
+\[ A = \begin{pmatrix} 1 & 2\\ 3 & 4\end{pmatrix},\quad B = \begin{pmatrix} 5 & 6\\ 7 & 8\end{pmatrix},\quad C = \begin{pmatrix} 19 & 22\\ 43 & 51\end{pmatrix}. \]
+The true product has $50$ in the last place. Take $r = (1, 1)$. Then $Br = (11, 15)$ and $A(Br) = (11 + 30,\ 33 + 60) = (41, 93)$. But $Cr = (41, 94)$, so $C$ is wrong.
+
+With $r = (1, 0)$ we get $Br = (5, 7)$, $A(Br) = (19, 43)$ and $Cr = (19, 43)$. This $r$ does not notice the mistake, since it multiplies the wrong column by $0$.
+\end{example}
+
+\begin{claim}
+If $AB \ne C$ modulo $P$, and each $r_j$ is uniform in $0..P - 1$, then $A(Br) = Cr$ with probability at most $1/P$.
+\end{claim}
+\begin{proof}
+Let $D = AB - C$. It has a non-zero entry $D_{ij}$. If $A(Br) = Cr$ then $Dr = 0$, and row $i$ says
+\[ D_{ij} r_j = - \sum_{t \neq j} D_{it} r_t \pmod P. \]
+Imagine that all $r_t$ with $t \ne j$ are drawn first. The right side is then fixed. Since $D_{ij}$ has an inverse modulo the prime $P$, exactly one value of $r_j$ satisfies this equation. It is drawn with probability $1/P$.
+\end{proof}
+
+\cppfile{randomised-algorithms/freivalds.hpp}{Checking a matrix product}
+
+If the entries are ordinary integers, equality modulo $P$ is enough when both sides are known to be smaller than $P$. For entries $0 \le A_{ij}, B_{ij} \le 10^6$ and $n = 1000$, the product has entries up to $10^{15} < 2^{61} - 1$.
+
+All three proofs in the last two sections have the same shape. Find one place where the objects differ, draw everything else first, and count how many values of the last random number hide the difference. When you invent your own fingerprint, try to write this proof for it.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{No calculation.} ``$100$ trials should be enough'' is a guess. Find $p$, then compute $(1 - p)^T$.
+\item \textbf{A fixed seed or \code{rand()}.} See above. Also create the generator once. If you create it in a function with a clock in whole seconds, every call returns the same numbers.
+\item \textbf{Labels that are not random.} Using $x$, $x^2$ or a small multiple as the label of $x$ lets a test maker build collisions.
+\item \textbf{A label drawn twice.} The label of a value must be stored and used again, not drawn anew at each occurrence.
+\item \textbf{Repeating without independence.} If each trial uses the same colours or the same sample, $T$ trials are worth one.
+\item \textbf{Stopping by the clock.} Running trials until $90\%$ of the time limit is fine, but check that the guaranteed number of trials fits on a slower machine.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{AtCoder}{Prefix Equality}{https://atcoder.jp/contests/abc250/tasks/abc250_e}{Medium}
+\prob{AtCoder}{Product Equality}{https://atcoder.jp/contests/abc339/tasks/abc339_f}{Medium}
+\prob{Codeforces}{Robin Hood Archery}{https://codeforces.com/problemset/problem/2014/H}{1900}
+\prob{AtCoder}{Yet Another mod M}{https://atcoder.jp/contests/abc272/tasks/abc272_g}{Medium}
+\prob{Codeforces}{Tourism}{https://codeforces.com/problemset/problem/1310/D}{2300}
+\prob{Codeforces}{Love-Hate}{https://codeforces.com/problemset/problem/1523/D}{2400}
+\prob{Codeforces}{Destiny}{https://codeforces.com/problemset/problem/840/D}{2500}
+\prob{Codeforces}{Three Occurrences}{https://codeforces.com/problemset/problem/1418/G}{2500}
+\prob{Codeforces}{Kuroni and the Punishment}{https://codeforces.com/problemset/problem/1305/F}{2500}
+\prob{Codeforces}{Kazaee}{https://codeforces.com/problemset/problem/1746/F}{2800}
+\prob{Codeforces}{Odd Mineral Resource}{https://codeforces.com/problemset/problem/1479/D}{2900}
+\end{problems}

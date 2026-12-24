@@ -1,0 +1,200 @@
+\chapter{Sum over Subsets DP}\label{ch:sos-dp}
+\chapterinfo{3}{\chref{bit-manipulation}, \chref{bitmask-dp}, \chref{prefix-sums}}{$O(n2^n)$ time for all $2^n$ subset sums of an $n$-element set, in place}
+
+Take a set of $n$ items numbered $0,1,\dots,n-1$. A subset of the items is stored as a \emph{mask}, an integer from $0$ to $2^n-1$ whose bit $i$ is $1$ exactly when item $i$ is in the subset. I will use the same letter for a subset and its mask, so $T\subseteq S$ (``$T$ is a subset of $S$'') means that every 1-bit of $T$ is also a 1-bit of $S$.
+
+We are given a number $a[T]$ for every mask $T$, and we want
+\[ F[S]=\sum_{T\subseteq S}a[T] \]
+for \emph{every} mask $S$. For example, with $n=2$, $F[3]=a[0]+a[1]+a[2]+a[3]$, while $F[2]=a[0]+a[2]$.
+
+Checking all pairs $(S,T)$ takes $4^n$ steps. Looping only over the subsets of each $S$ takes $3^n$ steps, as proved in \chref{bitmask-dp}. For $n=20$ that is about $3.5$ billion. The method in this chapter needs $n2^{n-1}$ additions, which is about ten million.
+
+\section{Subsets are a prefix sum in \texorpdfstring{$n$}{n} dimensions}
+
+Start with something familiar, the 2D prefix sum. There
+\[ P[x][y]=\sum_{x'\le x}\ \sum_{y'\le y}a[x'][y']. \]
+One way to compute it, described in \chref{prefix-sums}, is to handle one direction at a time. First run along every row, adding each cell into the next one. Then run down every column of the result, doing the same. After the first pass, a cell holds the sum of a piece of its row. After the second pass, it holds the sum of a whole rectangle.
+
+Now read a mask as a point in $n$-dimensional space whose coordinates are its bits, each $0$ or $1$. The condition $T\subseteq S$ says that bit $i$ of $T$ is at most bit $i$ of $S$, for every $i$. That is exactly the condition $x'\le x,\ y'\le y$ of a prefix sum, with $n$ coordinates in place of two. So the same plan works: handle one bit at a time.
+
+A ``row'' in direction $i$ has just two cells, a mask without bit $i$ and the same mask with bit $i$. Running along it means a single addition.
+
+\begin{idea}
+For each bit $i$, and for each mask $S$ that contains bit $i$, do
+\[ f[S]\mathrel{+}=f[S\text{ without bit }i]. \]
+After all $n$ bits have been handled, $f[S]=F[S]$.
+\end{idea}
+
+The picture shows $n=3$. Each corner of the cube is a mask, and each arrow is one addition. There are 4 arrows in each direction.
+
+\begin{center}
+\begin{tikzpicture}[x=1.0cm,y=1.0cm,m/.style={draw=ink!60,fill=white,rounded corners=2pt,font=\footnotesize\ttfamily,inner sep=2pt},on/.style={-{Stealth},accent,very thick},off/.style={ink!25}]
+\newcommand{\cube}[3]{% xshift, active bit, label
+\begin{scope}[shift={(#1,0)}]
+\foreach \z in {0,1}\foreach \y in {0,1}\foreach \x in {0,1}{
+ \node[m] (\z\y\x) at (\x*1.75+\y*0.8,\z*1.75+\y*0.75) {\z\y\x};}
+\foreach \p/\q in {000/001,010/011,100/101,110/111}{\ifnum#2=0 \draw[on] (\p)--(\q);\else\draw[off] (\p)--(\q);\fi}
+\foreach \p/\q in {000/010,001/011,100/110,101/111}{\ifnum#2=1 \draw[on] (\p)--(\q);\else\draw[off] (\p)--(\q);\fi}
+\foreach \p/\q in {000/100,001/101,010/110,011/111}{\ifnum#2=2 \draw[on] (\p)--(\q);\else\draw[off] (\p)--(\q);\fi}
+\node[font=\small] at (1.3,-0.7) {#3};
+\end{scope}}
+\cube{0}{0}{bit 0}\cube{5}{1}{bit 1}\cube{10}{2}{bit 2}
+\end{tikzpicture}
+\end{center}
+
+\subsection{Why each subset is added exactly once}
+
+The analogy is a good guide, but let us prove the claim directly. Say that $T$ is an \emph{$i$-close} subset of $S$ if $T\subseteq S$ and the two masks agree on every bit numbered $i$ or higher. In other words, $T$ may have lost items, but only among items $0,\dots,i-1$.
+
+\begin{claim}
+After bits $0,1,\dots,i-1$ have been handled, $f[S]$ is the sum of $a[T]$ over all $i$-close subsets $T$ of $S$.
+\end{claim}
+\begin{proof}
+We use induction on $i$. For $i=0$ nothing has been done, $f[S]=a[S]$, and the only $0$-close subset of $S$ is $S$ itself.
+
+Suppose the claim holds for $i$ and we now handle bit $i$. Look at the $(i+1)$-close subsets $T$ of $S$.
+\begin{itemize}
+\item If $S$ does not contain item $i$, neither does $T$. So $T$ and $S$ agree on bit $i$ as well, and the $(i+1)$-close subsets are the same as the $i$-close ones. The value should not change, and it does not.
+\item If $S$ contains item $i$, split by whether $T$ contains it. Those that do are the $i$-close subsets of $S$, with sum $f[S]$. Those that do not agree with $S'=S\setminus\{i\}$ on every bit numbered $i$ or higher, so they are the $i$-close subsets of $S'$, with sum $f[S']$. The two groups share nothing, and adding $f[S']$ to $f[S]$ gives the right total.
+\end{itemize}
+It is safe to do this in place. Handling bit $i$ reads only masks without bit $i$ and changes only masks with it, so no value is read after being changed in the same round.
+\end{proof}
+
+With $i=n$ there are no bits left on which the masks must agree, so an $n$-close subset is just a subset, and $f=F$.
+
+\begin{example}[Worked example with $n=3$]
+Let $a=[1,2,0,3,4,0,1,2]$. Shaded values were changed in that round.
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+$S$ & 000&001&010&011&100&101&110&111\\\midrule
+start & 1&2&0&3&4&0&1&2\\
+after bit 0 & 1&\cellcolor{warm}3&0&\cellcolor{warm}3&4&\cellcolor{warm}4&1&\cellcolor{warm}3\\
+after bit 1 & 1&3&\cellcolor{warm}1&\cellcolor{warm}6&4&4&\cellcolor{warm}5&\cellcolor{warm}7\\
+after bit 2 & 1&3&1&6&\cellcolor{warm}5&\cellcolor{warm}7&\cellcolor{warm}6&\cellcolor{warm}13\\\bottomrule
+\end{tabular}
+\end{center}
+Check $F[101]$. The subsets of $101$ are $000,001,100,101$ with values $1+2+4+0=7$. Follow how they arrived: bit 0 combined $101$ with $100$ to get $4$, and combined $001$ with $000$ to get $3$. Bit 2 then added those two pairs.
+\end{example}
+
+\begin{pitfall}[The loops do not commute]
+The loop over bits must be on the \emph{outside}. With masks outside and bits inside, some subsets are added several times. In the example above, mask $011$ would receive $f[010]$ and $f[001]$ when each already includes $a[000]$, so $a[000]$ would be counted twice.
+\end{pitfall}
+
+\section{Supersets, and going back}
+
+Often the sum runs the other way: $G[S]=\sum_{T\supseteq S}a[T]$, over all masks $T$ that \emph{contain} $S$. Swapping the roles of 0 and 1 turns one question into the other. In the code, masks without bit $i$ now receive from masks with it.
+
+Now suppose we know $F$ and want $a$ back. Each round of the algorithm added $f[S\setminus\{i\}]$ to $f[S]$, and $f[S\setminus\{i\}]$ itself did not change in that round. So one subtraction undoes it exactly. Undo all the rounds and we have $a$.
+
+\begin{claim}
+The rounds can be undone in any order of the bits.
+\end{claim}
+\begin{proof}
+It is enough that two rounds, for bits $i\ne j$, give the same result in either order. Take four masks that differ only in these bits, with values $w$ (neither bit), $x$ (only $i$), $y$ (only $j$) and $z$ (both). Handling $i$ and then $j$ gives $w,\ x+w,\ y+w,\ (z+y)+(x+w)$. Handling $j$ first gives $w,\ x+w,\ y+w,\ (z+x)+(y+w)$, which is the same. So the rounds can be reordered freely, and the last round to be done can be taken to be whichever we wish to undo first.
+\end{proof}
+
+\cppfile{sos-dp/subset_sums.hpp}{Subset and superset sums with their inverses}
+
+Follow what the inverse does to one mask. The round for bit $i$ replaces $F[S]$ by $F[S]-F[S\setminus\{i\}]$. After all rounds, every subset $T$ of $S$ has been reached by removing some items, and each removal brought a minus sign. Writing $|S|$ for the number of items in $S$, this gives
+\[ a[S]=\sum_{T\subseteq S}(-1)^{|S|-|T|}F[T]. \]
+This is the inclusion-exclusion formula, called \emph{M\"obius inversion} on subsets. \chref{inclusion-exclusion} reaches it by a different route.
+
+\section{``At most'' is easy, ``exactly'' comes from inverting}
+
+The inverse is useful for more than recovering an array you once had. Many questions about ``exactly $S$'' are hard, while the version ``inside $S$'' is easy. Solve the easy one for every $S$ and then invert.
+
+As an example, take $m$ sets, each a subset of the $n$ items. For every $S$, in how many ways can we choose a group of these sets whose union is exactly $S$?
+
+A union is inside $S$ when every chosen set is inside $S$. Let $c[S]$ be the number of given sets that are subsets of $S$. This is a subset sum of the array counting how often each mask was given. Any of those $c[S]$ sets may be chosen or not, so $2^{c[S]}$ groups have their union inside $S$. If $u[S]$ is the number with union exactly $S$, then
+\[ 2^{c[S]}=\sum_{T\subseteq S}u[T]. \]
+This is a subset sum of the unknown array $u$, so inverting gives $u$. The cost is $O(m+n2^n)$.
+
+\begin{example}[Three sets on two items]
+Let the sets be $\{0\}$, $\{1\}$ and $\{0,1\}$, with masks 1, 2 and 3.
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+$S$ & $\{\}$ & $\{0\}$ & $\{1\}$ & $\{0,1\}$\\\midrule
+$c[S]$, sets inside $S$ & 0 & 1 & 1 & 3\\
+$2^{c[S]}$ & 1 & 2 & 2 & 8\\
+undo bit 0 & 1 & 1 & 2 & 6\\
+undo bit 1: $u[S]$ & 1 & 1 & 1 & 5\\\bottomrule
+\end{tabular}
+\end{center}
+There are 8 groups in total. The empty group, $\{0\}$ alone and $\{1\}$ alone account for three of them, and the other five have union $\{0,1\}$.
+\end{example}
+
+\cppfile{sos-dp/exact_union.hpp}{Counting groups by their exact union}
+
+The same three steps (transform, do something simple at each mask, transform back) multiply two arrays in the ``or'' sense. That is the subject of \chref{walsh-hadamard}.
+
+\section{Other operations}
+
+Look at which properties of addition the proof used. It combined groups of values in some order, and no value was combined twice. So $+$ can be replaced by any operation that is associative and commutative: multiplication, xor, maximum, minimum, gcd. For maximum you need not worry about combining the same thing twice either, but there is no inverse, because $\max(x,y)$ and $y$ do not determine $x$.
+
+The values can also be small structures. Suppose that for every $S$ we want the two largest values $a[T_1],a[T_2]$ over \emph{different} subsets $T_1,T_2\subseteq S$. Store the best two at each mask, together with where they come from, and define ``combining'' as keeping the best two of the four. The groups that get combined never overlap (that is what the proof showed), so the same $T$ cannot appear twice in a pair.
+
+\cppfile{sos-dp/two_best.hpp}{The two best subsets of every mask}
+
+\subsection{Masks at a given distance}
+
+Going bit by bit is a general way of thinking about masks, not only for subsets. For masks $S$ and $T$, their \emph{distance} is the number of bits in which they differ. Suppose we want, for every $S$ and every $k$, the sum $D[S][k]$ of $a[T]$ over all $T$ at distance exactly $k$ from $S$.
+
+Again let $T$ differ from $S$ only in the bits handled so far, and store the number of differences as an extra index. When bit $i$ is handled, $T$ either agrees with $S$ in that bit, or differs and so agrees with $S'$, the mask $S$ with bit $i$ flipped. This gives
+\[ D_{\text{new}}[S][k]=D[S][k]+D[S'][k-1]. \]
+Here $S$ and $S'$ both read each other, so changing one before the other would be a mistake. Handling the pair together, with $k$ going down, avoids it: when $k$ is processed, the entries for $k-1$ still have their old values.
+
+\cppfile{sos-dp/near_masks.hpp}{Sums over masks at every distance}
+
+\section{When the array keeps changing}
+
+Suppose updates ``add $\delta$ to $a[S]$'' and questions ``what is $F[S]$?'' arrive mixed together. Recomputing everything for each update costs $n2^n$. Storing only $a$ makes updates instant, but a question may cost $2^n$. Storing $F$ makes questions instant, but an update must change every superset, up to $2^n$ of them.
+
+Meet in the middle. Split the $n$ bits into a low half and a high half. Write a mask as $H|L$, where $H$ has only high bits and $L$ only low ones. Store
+\[ g[H|L]=\sum_{T\subseteq L}a[H|T], \]
+which is already summed over the low half but not over the high half.
+\begin{itemize}
+\item An update of $a[H|L]$ changes $g[H|L']$ for the low masks $L'\supseteq L$, at most $2^{\lfloor n/2\rfloor}$ of them.
+\item A question about $H|L$ is the sum of $g[H'|L]$ over the high masks $H'\subseteq H$, at most $2^{\lceil n/2\rceil}$ of them.
+\end{itemize}
+For $n=20$ each operation takes at most about a thousand steps.
+
+\cppfile{sos-dp/online_subset_sums.hpp}{Subset sums with updates}
+
+\section{More than two values per coordinate}
+
+Nothing forces the coordinates to be bits. If each index is written with $n$ digits in base $b$, and we want sums over all indices whose digits are all at most those of $S$, then handle the digits one at a time, running each from $1$ up to $b-1$ and adding the entry whose digit is one smaller. That is an ordinary $n$-dimensional prefix sum, with $n$ additions per entry.
+
+Divisors have the same shape. Write a number as $2^{e_1}3^{e_2}5^{e_3}\cdots$. Then $d$ divides $m$ exactly when every exponent in $d$ is at most the matching exponent in $m$. So the sum over all divisors
+\[ F[m]=\sum_{d\text{ divides }m}f[d] \]
+is a prefix sum with one dimension for each prime. Handling the prime $p$ means running through the multiples of $p$ in increasing order and doing $f[kp]\mathrel{+}=f[k]$. Increasing order makes the powers of $p$ accumulate, as in any prefix sum.
+
+For $m=12=2^2\cdot3$ and $f$ equal to $1$ everywhere: handling $2$ gives $f[2]=2$, $f[4]=3$, $f[6]=2$ and $f[12]=1+f[6]=3$. Handling $3$ then gives $f[12]=3+f[4]=6$, the number of divisors of $12$.
+
+The number of additions is $n/2+n/3+n/5+\cdots$ over the primes up to $n$. This is $O(n\log\log n)$, the same sum as in the sieve of Eratosthenes (\chref{sieves}).
+
+\cppfile{sos-dp/divisor_sums.hpp}{Sums over all divisors, and the inverse}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Array too small.} The number of bits comes from the largest value, not from the number of values. For values up to $10^6$ you need $20$ bits and $2^{20}$ entries.
+\item \textbf{Overflow.} $F[2^n-1]$ is the sum of everything. Use \code{long long}, or reduce modulo a prime. After an inverse modulo a prime, make negative values positive again.
+\item \textbf{Including $S$ itself.} $T=S$ counts as a subset, and so does the empty set. Subtract $a[S]$ or $a[0]$ if the problem means otherwise.
+\item \textbf{Confusing the two tasks.} This method finds $F[S]$ when all of $a$ is known in advance. If $a[S]$ itself depends on the answers for smaller subsets, the rounds cannot be done one after another like this, and you may be back to $3^n$. See \chref{bitmask-dp} for those, and \chref{walsh-hadamard} for cases where grouping by size helps.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{CSES}{SOS Bit Problem}{https://cses.fi/problemset/task/1654}{Medium}
+\prob{Codeforces}{Compatible Numbers}{https://codeforces.com/problemset/problem/165/E}{2200}
+\prob{Codeforces}{Yet Another Substring Reverse}{https://codeforces.com/problemset/problem/1234/F}{2200}
+\prob{Library Checker}{Bitwise And Convolution}{https://judge.yosupo.jp/problem/bitwise_and_convolution}{Medium}
+\prob{AtCoder}{Prefix XORs}{https://atcoder.jp/contests/arc137/tasks/arc137_d}{Hard}
+\prob{Codeforces}{Typical Party in Dorm}{https://codeforces.com/problemset/problem/1679/E}{2400}
+\prob{Codeforces}{Bits And Pieces}{https://codeforces.com/problemset/problem/1208/F}{2600}
+\prob{Codeforces}{Vowels}{https://codeforces.com/problemset/problem/383/E}{2700}
+\prob{oj.uz}{Snake Escaping}{https://oj.uz/problem/view/JOI18_snake_escaping}{Hard}
+\prob{Codeforces}{Wise Men (Hard Version)}{https://codeforces.com/problemset/problem/1326/F2}{3200}
+\end{problems}

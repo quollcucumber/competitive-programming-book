@@ -1,0 +1,59 @@
+\ProvidesPackage{book}
+\usepackage[T1]{fontenc}\usepackage[utf8]{inputenc}
+\usepackage[a4paper,margin=2.4cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amsthm}
+\usepackage{newpxtext,newpxmath}
+\usepackage[scaled=0.92]{inconsolata}
+\usepackage{microtype,booktabs,tabularx,longtable,array,enumitem,needspace,graphicx}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,shapes.multipart,fit,backgrounds,matrix,decorations.pathreplacing,patterns,trees}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}\usepackage{titlesec}
+\usepackage[hidelinks,bookmarksnumbered,hypertexnames=false]{hyperref}
+\definecolor{ink}{HTML}{1F3A5F}\definecolor{accent}{HTML}{B5482A}
+\definecolor{leaf}{HTML}{3C6E47}\definecolor{paper}{HTML}{F6F4EE}
+\definecolor{soft}{HTML}{DCE5EF}\definecolor{warm}{HTML}{F3DDD3}\definecolor{mint}{HTML}{DDEBDD}
+\hypersetup{colorlinks=true,linkcolor=ink,urlcolor=accent}
+\setlength{\parindent}{0pt}\setlength{\parskip}{0.55em plus 0.15em}
+\setlist{itemsep=0.15em,topsep=0.2em}\emergencystretch=2em\raggedbottom
+\setcounter{tocdepth}{0}\setcounter{secnumdepth}{1}
+\titleformat{\chapter}[display]{\sffamily\bfseries\color{ink}}{\large Chapter \thechapter}{0.2em}{\Huge\raggedright}
+\titlespacing*{\chapter}{0pt}{-0.5em}{0.8em}
+\titleformat{\section}{\sffamily\bfseries\Large\color{ink}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\sffamily\bfseries\large\color{ink}}{}{0em}{}
+\titleformat{\part}[display]{\centering\sffamily\bfseries\color{ink}}{\LARGE Part \thepart}{0.6em}{\fontsize{34}{40}\selectfont}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\sffamily\nouppercase{\leftmark}}\fancyhead[R]{\small\sffamily\thepage}
+\renewcommand{\headrulewidth}{0.3pt}\renewcommand{\chaptermark}[1]{\markboth{\thechapter\ \ #1}{}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\sffamily\thepage}\renewcommand{\headrulewidth}{0pt}}
+\lstdefinestyle{cpp}{language=C++,basicstyle=\ttfamily\small,keywordstyle=\color{ink}\bfseries,
+ commentstyle=\color{leaf}\itshape,stringstyle=\color{accent},numbers=left,numberstyle=\tiny\color{gray},numbersep=7pt,
+ xleftmargin=1.8em,breaklines=true,breakatwhitespace=true,columns=fullflexible,keepspaces=true,showstringspaces=false,tabsize=4,
+ morekeywords={ll,ull,constexpr,noexcept,nullptr,auto,decltype,int64_t,uint64_t,uint32_t}}
+\lstset{style=cpp}
+\newtcolorbox{bookbox}[3]{enhanced,breakable,colback=#1,colframe=#2,boxrule=0pt,leftrule=3pt,arc=0pt,
+ left=9pt,right=9pt,top=6pt,bottom=6pt,before skip=0.8em,after skip=0.8em,fonttitle=\sffamily\bfseries,
+ coltitle=#2,colbacktitle=#1,title={#3},titlerule=0pt,toptitle=5pt,bottomtitle=0pt,parbox=false}
+\newenvironment{idea}[1][The idea]{\begin{bookbox}{soft!55}{ink}{#1}}{\end{bookbox}}
+\newenvironment{example}[1][Worked example]{\begin{bookbox}{mint!55}{leaf}{#1}}{\end{bookbox}}
+\newenvironment{pitfall}[1][Watch out]{\begin{bookbox}{warm!55}{accent}{#1}}{\end{bookbox}}
+\theoremstyle{plain}\newtheorem{claim}{Claim}[chapter]\newtheorem{theorem}[claim]{Theorem}\newtheorem{lemma}[claim]{Lemma}
+\theoremstyle{definition}\newtheorem{definition}[claim]{Definition}
+% \chapterinfo{level 1-5}{what you should know first}{key complexity}
+\newcommand{\dots@lvl}[1]{\foreach \i in {1,...,5}{\ifnum\i>#1\textcolor{ink!20}{$\bullet$}\else\textcolor{accent}{$\bullet$}\fi}}
+\newcommand{\chapterinfo}[3]{{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}>{\bfseries\color{ink}}l>{\raggedright\arraybackslash}X@{}}
+ Difficulty & \dots@lvl{#1}\\ Read first & #2\\ Cost & #3\end{tabularx}\par}\vspace{0.3em}{\color{ink!30}\hrule}\vspace{0.6em}}
+\newcommand{\chref}[1]{\hyperref[ch:#1]{Chapter~\ref*{ch:#1}}}
+% \cppfile{chapter-slug/name.hpp}{caption}
+\newcommand{\cppfile}[2]{\par\needspace{6\baselineskip}\medskip{\small\sffamily\bfseries\color{ink}#2}\hfill{\scriptsize\ttfamily\color{gray}code/\detokenize{#1}}\par\vspace{-0.3em}\lstinputlisting[firstline=5]{code/#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+\RequirePackage{etoolbox}
+\makeatletter
+\patchcmd{\l@chapter}{1.5em}{2.3em}{}{\PackageError{book}{contents patch failed}{}}
+\makeatother
+\newenvironment{problems}{\needspace{250pt}\section{Problems}\small\renewcommand{\arraystretch}{1.15}
+ \begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.60\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedleft\arraybackslash}p{0.13\linewidth}@{}}
+ \toprule\sffamily\bfseries Problem&\sffamily\bfseries Judge&\sffamily\bfseries Level\\\midrule\endhead\bottomrule\endfoot}{\end{longtable}}
+% \prob{judge}{problem name}{url}{level}
+\newcommand{\prob}[4]{\href{#3}{#2}&#1&#4\\}

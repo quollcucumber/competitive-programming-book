@@ -1,0 +1,186 @@
+\chapter{The Chinese Remainder Theorem}\label{ch:crt}
+\chapterinfo{3}{\chref{gcd-euclid}, \chref{modular-arithmetic}}{$O(\log m)$ to combine two congruences; $O(k^2)$ for Garner's algorithm with $k$ moduli below $2^{31}$, plus $k$ inverses}
+
+One lighthouse flashes every $5$ seconds and another every $7$ seconds. The first flashes at times $3, 8, 13,\dots$ and the second at times $4, 11, 18,\dots$. When do they flash together? If $x$ is such a time, then
+\[ x\equiv3\pmod5\qquad\text{and}\qquad x\equiv4\pmod7. \]
+Trying all $x$ works here. With periods near $10^9$ it does not. This chapter shows how to turn several conditions like these into a single one, when that is possible at all, and how to use the same idea backwards to replace one hard modulus by several easy ones.
+
+A condition of the form $x \equiv r \pmod m$ is called a \emph{congruence} on $x$, with remainder $r$ and modulus $m\ge1$. We always take $0\le r<m$.
+
+\section{Two congruences with coprime moduli}
+
+We look for integers $x$ with
+\[ x\equiv r_1\pmod{m_1},\qquad x\equiv r_2\pmod{m_2}, \]
+and assume first that $\gcd(m_1,m_2)=1$.
+
+The first congruence tells us the shape of $x$. It must be $x = r_1+m_1k$ for some integer $k$. The only unknown now is $k$. Put this into the second congruence:
+\[ r_1+m_1k\equiv r_2\pmod{m_2}\quad\Longleftrightarrow\quad m_1k\equiv r_2-r_1\pmod{m_2}. \]
+Since $\gcd(m_1,m_2)=1$, the number $m_1$ has an inverse $m_1^{-1}$ modulo $m_2$, and
+\[ k\equiv(r_2-r_1)\cdot m_1^{-1}\pmod{m_2}. \]
+Exactly one value of $k$ in $[0,m_2)$ qualifies, and the others are obtained by adding multiples of $m_2$. Adding $m_2$ to $k$ adds $m_1m_2$ to $x$.
+
+\begin{theorem}[Chinese remainder theorem]\label{crt:two}
+If $\gcd(m_1,m_2)=1$, then for all $r_1,r_2$ the two congruences together are equivalent to a single congruence $x\equiv r\pmod{m_1m_2}$, for exactly one $r$ with $0\le r<m_1m_2$.
+\end{theorem}
+
+The computation above is the proof: every step was an equivalence. The number $r = r_1+m_1k$ with $0\le k<m_2$ lies in the right range, because $r\le(m_1-1)+m_1(m_2-1) = m_1m_2-1$.
+
+\begin{example}
+For the lighthouses, $r_1=3$, $m_1=5$, $r_2=4$, $m_2=7$. So $x = 3+5k$ and $5k\equiv1\pmod7$. The inverse of $5$ modulo $7$ is $3$, because $15\equiv1$. So $k\equiv3$ and $x = 3+15 = 18$. Check: $18 = 3\cdot5+3 = 2\cdot7+4$. They flash together at $18, 53, 88,\dots$, every $35$ seconds.
+\end{example}
+
+\subsection{A picture of the theorem}
+
+Draw a grid with one row for each remainder modulo $m_1$ and one column for each remainder modulo $m_2$, and write each $x$ in the cell given by its two remainders. Counting up by one moves one step diagonally, wrapping around at the edges. With $m_1 = 3$ and $m_2=5$:
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.75cm,every node/.style={font=\small}]
+\foreach \n in {0,...,14}{\pgfmathtruncatemacro{\r}{mod(\n,3)}\pgfmathtruncatemacro{\c}{mod(\n,5)}
+ \ifnum\n<3 \node[draw=ink!50,fill=mint,minimum width=0.9cm,minimum height=0.68cm] at (\c,-\r){\n};
+ \else\ifnum\n<5 \node[draw=ink!50,fill=warm,minimum width=0.9cm,minimum height=0.68cm] at (\c,-\r){\n};
+ \else \node[draw=ink!50,minimum width=0.9cm,minimum height=0.68cm] at (\c,-\r){\n};\fi\fi}
+\foreach \c in {0,...,4}\node[text=accent,font=\scriptsize] at (\c,0.75){\c};
+\foreach \r in {0,1,2}\node[text=accent,font=\scriptsize] at (-0.8,-\r){\r};
+\node[text=accent,font=\scriptsize] at (2,1.25){$x \bmod 5$};\node[text=accent,font=\scriptsize,rotate=90] at (-1.25,-1){$x\bmod3$};
+\node[anchor=west,text width=6.6cm] at (5,-1){Green: the walk $0,1,2$ goes down the diagonal. Orange: at $3$ it re-enters at the top row, and at $5$ it will re-enter in the left column. After $15$ steps it is back at the start, having visited every cell once.};
+\end{tikzpicture}
+\end{center}
+Every cell gets exactly one number. Two different numbers in $0,\dots,14$ cannot share a cell, since their difference would be a multiple of $3$ and of $5$, so of $15$. And $15$ numbers in $15$ cells with no repeats must fill them all.
+
+So a number modulo $m_1m_2$ is the same information as a pair of remainders. The pairs can also be added and multiplied separately in each coordinate, by the rules of \chref{modular-arithmetic}. For instance $7\cdot8 = 56$, and in pairs modulo $(3,5)$ that is $(1,2)\cdot(2,3) = (2,1)$. The cell in row 2, column 1 contains $11$, and $56 = 3\cdot15+11$.
+
+\section{Moduli with a common factor}
+
+Now let $g = \gcd(m_1,m_2)$ be anything. The start is the same: $x = r_1+m_1k$ and
+\[ m_1k\equiv r_2-r_1\pmod{m_2}. \]
+This is a linear congruence in $k$, which we solved in \chref{modular-arithmetic}. It has a solution exactly when $g$ divides $r_2-r_1$.
+
+There is a direct way to see why this is needed. Since $g$ divides both moduli, the first congruence fixes $x$ modulo $g$ as $r_1$, and the second fixes it as $r_2$. If these disagree the system contradicts itself.
+
+If $g\mid r_2-r_1$, divide by $g$:
+\[ \frac{m_1}g\,k\equiv\frac{r_2-r_1}g\pmod{\frac{m_2}g}. \]
+Now $m_1/g$ and $m_2/g$ are coprime, so $k$ is determined modulo $m_2/g$. Adding $m_2/g$ to $k$ adds $m_1m_2/g$ to $x$, which is the least common multiple of $m_1$ and $m_2$.
+
+\begin{idea}[Combining any two congruences]
+The system $x\equiv r_1\pmod{m_1}$, $x\equiv r_2\pmod{m_2}$ has a solution exactly when $r_1\equiv r_2\pmod{\gcd(m_1,m_2)}$. If it does, it is equivalent to one congruence modulo $\operatorname{lcm}(m_1,m_2)$.
+\end{idea}
+
+\begin{example}
+\textbf{A system that works.} $x\equiv4\pmod6$ and $x\equiv8\pmod{10}$. Here $g=2$ divides $8-4 = 4$. With $x = 4+6k$ we need $6k\equiv4\pmod{10}$, so $3k\equiv2\pmod5$. The inverse of $3$ modulo $5$ is $2$, so $k\equiv4$ and $x = 28$. The result is $x\equiv28\pmod{30}$. On the number line, with the multiples counted up to $60$:
+\begin{center}
+\begin{tikzpicture}[x=0.205cm,every node/.style={font=\scriptsize}]
+\draw[black!50,->] (0,0)--(63,0);
+\foreach \x in {0,10,...,60}\draw[black!50] (\x,0.08)--(\x,-0.08);
+\foreach \x in {4,10,16,22,34,40,46,52}{\filldraw[ink] (\x,0.35) circle (2pt);\node[ink] at (\x,0.65){\x};}
+\foreach \x in {8,18,38,48}{\filldraw[leaf] (\x,-0.35) circle (2pt);\node[leaf] at (\x,-0.65){\x};}
+\foreach \x in {28,58}{\filldraw[ink] (\x,0.35) circle (2pt);\filldraw[leaf] (\x,-0.35) circle (2pt);\draw[accent,thick] (\x,0.35)--(\x,-0.35);\node[accent,font=\small\bfseries] at (\x,0.72){\x};}
+\draw[accent,<->] (28,-0.95)--node[below]{$30 = \operatorname{lcm}(6,10)$}(58,-0.95);
+\node[ink,anchor=east] at (-0.5,0.35){$4+6k$};\node[leaf,anchor=east] at (-0.5,-0.35){$8+10j$};
+\end{tikzpicture}
+\end{center}
+\textbf{A system that fails.} $x\equiv1\pmod6$ and $x\equiv4\pmod{10}$. The first makes $x$ odd and the second makes it even. In the formula, $g = 2$ does not divide $3$.
+\end{example}
+
+In the code, the extended Euclidean algorithm gives $s_x$ and $s_y$ with $m_1s_x+m_2s_y=g$. Dividing by $g$ shows that $s_x$ is the inverse of $m_1/g$ modulo $m_2/g$. So one call yields both the gcd and the inverse.
+
+\cppfile{crt/merge.hpp}{Combining congruences with any moduli}
+
+\subsection{More than two}
+
+Combining two congruences gives one congruence, so a list can be processed one at a time, starting from $x\equiv0\pmod1$, which every integer satisfies. For $k$ congruences this takes $O(k\log M)$, where $M$ is the largest modulus involved. The result is valid because each step replaces two conditions by an equivalent one.
+
+The intermediate modulus is the lcm so far, and it can grow quickly. The product inside needs \code{\_\_int128}. If even the lcm may exceed $9\cdot10^{18}$, there are three ways out:
+\begin{itemize}
+\item If the problem only asks about $x$ up to some bound $B$, you can stop growing once the modulus passes $B$. From then on there is at most one candidate $x\leq B$, and you only need to test it against the remaining congruences.
+\item If you only need to know \emph{whether} a solution exists, use the pairwise test below.
+\item If you need the answer modulo some other number, use Garner's algorithm.
+\end{itemize}
+
+\begin{claim}\label{crt:pairwise}
+A system $x\equiv r_i\pmod{m_i}$ for $i=1,\dots,k$ has a solution exactly when every two of its congruences are compatible: $r_i\equiv r_j\pmod{\gcd(m_i,m_j)}$ for all $i,j$.
+\end{claim}
+\begin{proof}
+If $x$ solves the system then $r_i\equiv x\equiv r_j$ modulo $\gcd(m_i,m_j)$.
+
+For the other direction, look at one prime $p$ at a time. A congruence modulo $m_i$ is equivalent to a set of congruences modulo the prime powers in $m_i$, by the theorem for coprime moduli. Let $p^e$ be the highest power of $p$ that divides any of the moduli, and let $m_i$ be a modulus that has it. If another modulus $m_j$ contains $p^f$ with $f\le e$, then $p^f$ divides $\gcd(m_i,m_j)$, so $r_i\equiv r_j\pmod{p^f}$. Therefore $x\equiv r_i\pmod{p^e}$ implies $x\equiv r_j\pmod{p^f}$. So for each prime only the congruence with the highest power matters. These remaining congruences have pairwise coprime moduli, and combining them one by one always succeeds.
+\end{proof}
+
+The proof is also a method. Split every modulus into prime powers, keep the strongest congruence for each prime, and check the others against it. This detects contradictions without any large numbers.
+
+\section{One formula for coprime moduli}
+
+If $m_1,\dots,m_k$ are pairwise coprime, let $M$ be their product and $M_i = M/m_i$. The number $M_i$ is a multiple of every modulus except $m_i$, and it is coprime to $m_i$. Let $t_i$ be the inverse of $M_i$ modulo $m_i$. Then $M_it_i$ leaves remainder $1$ modulo $m_i$ and $0$ modulo each of the others, so
+\[ x\equiv\sum_{i=1}^kr_i\,M_i\,t_i\pmod M \]
+satisfies all the congruences. For $r = (3,4)$ and $m = (5,7)$: $M_1 = 7$ with inverse $3$ modulo $5$, and $M_2 = 5$ with inverse $3$ modulo $7$. The sum is $3\cdot7\cdot3+4\cdot5\cdot3 = 63+60 = 123\equiv18\pmod{35}$, as before.
+
+This is handy when the moduli are fixed, because the numbers $M_it_i$ can be computed once and for all. Its drawback is that everything happens modulo $M$, which may be huge.
+
+\section{Garner's algorithm}
+
+Suppose we know a number $x$ only through its remainders $r_1,\dots,r_k$ modulo pairwise coprime $m_1,\dots,m_k$, and we know that $0\le x<M=m_1\cdots m_k$. We want $x \bmod T$ for some unrelated number $T$, and $M$ does not fit in 64 bits. This happens when an exact integer result is computed modulo several primes and then wanted modulo $10^9+7$. The convolutions in \chref{ntt} do this with three primes.
+
+Here is why the remainder $x\bmod T$ cannot come from the formula above by just reducing modulo $T$. The sum equals $x$ plus some unknown multiple of $M$, and that multiple changes the remainder modulo $T$. We have to pin down $x$ itself, without ever writing it out.
+
+\begin{idea}[Mixed digits]
+Write $x$ in the form
+\[ x = d_1+d_2\,m_1+d_3\,m_1m_2+\dots+d_k\,m_1m_2\cdots m_{k-1},\qquad 0\le d_i<m_i. \]
+This is like decimal notation, except that the base changes from digit to digit. All the digits are small, and once we have them, $x\bmod T$ is easy.
+\end{idea}
+
+Such digits exist and are unique for every $x$ with $0\le x<M$: $d_1$ is the remainder of $x$ modulo $m_1$, then $d_2$ is the remainder of $(x-d_1)/m_1$ modulo $m_2$, and so on, as when converting to another base. After $k$ divisions nothing remains, since $x<M$.
+
+To find the digits from the remainders, look at the expression modulo $m_i$. Every term after the $i$-th contains the factor $m_i$ and vanishes:
+\[ r_i\equiv\underbrace{d_1+d_2m_1+\dots+d_{i-1}\,m_1\cdots m_{i-2}}_{\text{known part }V}+d_i\cdot\underbrace{m_1\cdots m_{i-1}}_{\text{weight }W}\pmod{m_i}. \]
+When $d_1,\dots,d_{i-1}$ are known, this has one unknown left:
+\[ d_i\equiv(r_i-V)\cdot W^{-1}\pmod{m_i}. \]
+The weight $W$ has an inverse because the moduli are pairwise coprime. It is the substitution $x = r_1+m_1k$ from the start of the chapter, repeated, with all calculations done modulo the small $m_i$.
+
+\begin{example}
+Find $x$ with $0\le x<5\cdot7\cdot9 = 315$ and $x\equiv3\pmod5$, $x\equiv1\pmod7$, $x\equiv4\pmod9$.
+\begin{center}\small
+\begin{tabular}{@{}clll@{}}
+\toprule
+$i$ & modulo $m_i$ & equation for the digit & digit\\\midrule
+1 & $5$ & $d_1\equiv3$ & $d_1=3$\\
+2 & $7$ & $3+5d_2\equiv1$, so $5d_2\equiv5$ & $d_2 = 1$\\
+3 & $9$ & $3+1\cdot5+35d_3\equiv4$, so $8d_3\equiv5$, and $8\equiv-1$ & $d_3 = 4$\\\bottomrule
+\end{tabular}
+\end{center}
+So $x = 3+1\cdot5+4\cdot35 = 148$. Check: $148 = 29\cdot5+3 = 21\cdot7+1 = 16\cdot9+4$. To get $x$ modulo $11$ without forming $148$, compute from the top digit: $4\cdot7+1 = 29\equiv7$, then $7\cdot5+3 = 38\equiv5$. And $148 = 13\cdot11+5$.
+\end{example}
+
+\cppfile{crt/garner.hpp}{Garner's algorithm}
+
+For each $i$ the code runs over the earlier digits, so it takes $O(k^2)$ multiplications and $k$ inverses. The function \code{digitsMod} computes $d_1+m_1(d_2+m_2(d_3+\dots))$ from the inside out. The digits also let you \emph{compare} two numbers given by remainders. Compare the last digits first, then the ones before. That works because the terms before position $i$ add up to less than one unit of $m_1\cdots m_{i-1}$, just as in decimal.
+
+\section{Splitting a modulus}
+
+The theorem is often used in the opposite direction. A statement may ask for an answer modulo a composite number $m$, where some method needs a prime. Factorise $m$ into prime powers $q_1,\dots,q_s$. Solve the problem modulo each $q_i$, then combine the $s$ results into one modulo $m$.
+
+If $m$ is a product of different primes, every $q_i$ is a prime, and each part has inverses for all nonzero remainders. Otherwise some $q_i = p^e$ with $e\ge2$, and numbers divisible by $p$ have no inverse there. A common fix is to write each number as $p^c\cdot u$ with $p\nmid u$, track the exponent $c$ separately, and divide only the parts $u$.
+
+Counting also splits. A polynomial congruence such as $x^2\equiv1\pmod m$ holds exactly when it holds modulo each $q_i$, and by the grid picture every combination of solutions modulo the $q_i$ gives one solution modulo $m$. So the numbers of solutions multiply. Modulo $15$ there are $2$ solutions modulo $3$ (namely $1,2$) and $2$ modulo $5$ (namely $1,4$), so there are $4$ in total: $1,4,11,14$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Assuming the moduli are coprime.} If the statement does not promise it, use the general version and handle ``no solution''.
+\item \textbf{Overflow.} $r_1+m_1k$ is below the lcm, but the product used to compute $k$ is not. Do that one in \code{\_\_int128}.
+\item \textbf{A negative difference.} $r_2-r_1$ may be negative, so $k$ must be moved into $[0,m_2/g)$. In C++, \code{diff \% g != 0} is still a correct divisibility test for negative \code{diff}.
+\item \textbf{The smallest solution may be too small.} If the statement wants $x\ge L$ or $x>0$, add the lcm as often as needed: the first solution $\geq L$ is $r+\lceil (L-r)/m\rceil\cdot m$ when $r<L$, where $m$ is the combined modulus.
+\item \textbf{Not enough primes.} Garner recovers $x$ only if $0\le x<m_1\cdots m_k$. Bound the true answer before choosing the primes.
+\end{itemize}
+\end{pitfall}
+
+\clearpage
+\begin{problems}
+\prob{Kattis}{Chinese Remainder}{https://open.kattis.com/problems/chineseremainder}{Easy}
+\prob{Kattis}{Heliocentric}{https://open.kattis.com/problems/heliocentric}{Easy}
+\prob{Kattis}{Chinese Remainder Theorem (non-relatively prime moduli)}{https://open.kattis.com/problems/generalchineseremainder}{Easy}
+\prob{AtCoder}{Oversleeping}{https://atcoder.jp/contests/abc193/tasks/abc193_e}{Medium}
+\prob{Codeforces}{Koxia and Number Theory}{https://codeforces.com/problemset/problem/1770/C}{1700}
+\prob{Codeforces}{Remainders Game}{https://codeforces.com/problemset/problem/687/B}{1800}
+\prob{Codeforces}{Congruence Equation}{https://codeforces.com/problemset/problem/919/E}{2100}
+\prob{Codeforces}{Two chandeliers}{https://codeforces.com/problemset/problem/1500/B}{2200}
+\prob{Codeforces}{Two Arithmetic Progressions}{https://codeforces.com/problemset/problem/710/D}{2500}
+\prob{Codeforces}{Cyclic Cipher}{https://codeforces.com/problemset/problem/722/F}{2800}
+\prob{Codeforces}{GCD Table}{https://codeforces.com/problemset/problem/338/D}{2900}
+\end{problems}

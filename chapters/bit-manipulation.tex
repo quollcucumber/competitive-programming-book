@@ -1,0 +1,301 @@
+\chapter{Bit Manipulation}\label{ch:bit-manipulation}
+\chapterinfo{1}{\chref{complexity}, \chref{cpp-toolkit}}{One operation on a whole number: $O(1)$. All submasks of all masks of $n$ bits: $O(3^n)$}
+
+A computer stores a number as a row of zeros and ones, and it can work on all of them in one step. This is useful in two ways. Some problems are about the digits themselves. In others, each digit answers a yes-or-no question, such as ``is person 3 in the team?''. Then one \code{int} stores a whole team, and it can be compared, copied and used as an array index in a single step.
+
+\section{Binary numbers}
+
+In the decimal number $345$, the digits stand for $3$ hundreds, $4$ tens and $5$ ones. The place values are powers of ten. In \emph{binary} the place values are powers of two, $1, 2, 4, 8, 16, \dots$, and each digit is $0$ or $1$. A binary digit is called a \emph{bit}. We number the bits from the right, starting at $0$, so that bit $i$ has the place value $2^i$.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\foreach \v/\i/\p/\c in {1/5/32/soft,0/4/16/white,1/3/8/soft,1/2/4/soft,0/1/2/white,1/0/1/soft}{
+ \node[draw=ink,minimum size=8mm,fill=\c] at (5-\i,0) {\v};
+ \node[font=\scriptsize,text=gray] at (5-\i,0.7) {bit \i};
+ \node[font=\scriptsize] at (5-\i,-0.7) {\p};}
+\node[anchor=west] at (5.8,0) {$= 32 + 8 + 4 + 1 = 45$};
+\node[anchor=east,font=\scriptsize] at (-0.6,-0.7) {place value};
+\end{tikzpicture}
+\end{center}
+
+To convert a number to binary, look at its remainder when divided by $2$. That is bit $0$, because all other place values are even. Then halve the number, rounding down, and repeat. From $45$ we get the numbers $45, 22, 11, 5, 2, 1$ with remainders $1, 0, 1, 1, 0, 1$. These are the bits from right to left.
+
+With $k$ bits we can write the numbers from $0$ to $2^k - 1$. The largest one consists of $k$ ones, since $1 + 2 + 4 + \dots + 2^{k-1} = 2^k - 1$: adding $1$ to it carries through all the ones and gives a $1$ followed by $k$ zeros.
+
+In C++, a number that starts with \code{0b} is read as binary, so \code{0b101101} is $45$.
+
+\section{The operators}
+
+C++ has six operators that work on bits. The first three compare two numbers bit by bit: bit $i$ of the result depends only on bit $i$ of $x$ and bit $i$ of $y$.
+
+\begin{description}[leftmargin=1.5em]
+\item[And, \code{x \& y}.] The result has a $1$ where \emph{both} numbers have a $1$. Use it to keep some bits and erase the rest: \code{x \& 0b111} keeps the lowest three.
+\item[Or, \code{x | y}.] The result has a $1$ where \emph{at least one} has a $1$. Use it to switch bits on.
+\item[Exclusive or, \code{x \^{} y}.] Also called \emph{xor}. The result has a $1$ where the two bits are \emph{different}. Use it to flip bits: a $1$ in $y$ flips that bit of $x$, and a $0$ leaves it alone.
+\end{description}
+
+\begin{example}
+Take $x = 12$ and $y = 10$.
+\begin{center}\small
+\begin{tabular}{@{}lcr@{\qquad\qquad}lcr@{\qquad\qquad}lcr@{}}
+$x$ & \code{1100} & 12 & $x$ & \code{1100} & 12 & $x$ & \code{1100} & 12\\
+$y$ & \code{1010} & 10 & $y$ & \code{1010} & 10 & $y$ & \code{1010} & 10\\\midrule
+\code{x \& y} & \code{1000} & 8 & \code{x | y} & \code{1110} & 14 & \code{x \^{} y} & \code{0110} & 6
+\end{tabular}
+\end{center}
+\end{example}
+
+The other three operators change a single number.
+
+\begin{description}[leftmargin=1.5em]
+\item[Shift left, \code{x <{}< k}.] Moves every bit $k$ places to the left and fills up with zeros. Each place value grows by the factor $2^k$, so the result is $x \cdot 2^k$ if it still fits into the type. In particular \code{1 <{}< k} is $2^k$, a number with only bit $k$ set.
+\item[Shift right, \code{x >{}> k}.] Moves every bit $k$ places to the right. The lowest $k$ bits fall out. For $x \ge 0$ this is $x / 2^k$ rounded down.
+\item[Not, \code{\textasciitilde x}.] Flips every bit, including all the leading zeros.
+\end{description}
+
+\subsection{Negative numbers}
+
+An \code{int} has 32 bits. If the top bit, bit $31$, had the place value $2^{31}$, there would be no room for negative numbers. So the place value of the top bit is $-2^{31}$, and all others stay as they were. This system is called \emph{two's complement}. The number with all bits set is therefore $-2^{31} + (2^{31} - 1) = -1$.
+
+The numbers $x$ and \code{\textasciitilde x} have a $1$ in opposite places, so together they have every bit set once: $x + (\code{\textasciitilde x}) = -1$. Rearranged, this gives the rule
+\[ -x = (\code{\textasciitilde x}) + 1. \]
+To negate a number, flip all bits and add $1$. With GCC, shifting a negative number to the right also rounds down, so \code{-7 >{}> 1} is $-4$, while \code{-7 / 2} is $-3$.
+
+\begin{pitfall}[Precedence]
+The bit operators bind more weakly than you expect. The expression \code{x \& 1 == 0} means \code{x \& (1 == 0)}, which is always $0$. Write \code{(x \& 1) == 0}. Also \code{1 <{}< n - 1} means \code{1 <{}< (n - 1)}. When in doubt, use brackets.
+
+And remember that \code{1 <{}< k} is an \code{int}. For $k \ge 31$ write \code{1LL <{}< k}.
+\end{pitfall}
+
+\section{Working with single bits}
+
+The operators combine into a few small tools.
+
+\cppfile{bit-manipulation/single_bits.hpp}{Tools for single bits}
+
+The first four use the number \code{1LL <{}< i}, whose only $1$ is at position $i$. To test bit $i$ we move it to position $0$ and erase everything else. To clear it, we keep all bits \emph{except} bit $i$.
+
+The other functions use the lowest $1$. Suppose $x > 0$ has its lowest $1$ at position $p$. Then $x$ looks like this, where $A$ stands for any bits:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+$x$ & \code{A\,1\,000} & lowest 1 at position $p$, followed by $p$ zeros\\
+$x - 1$ & \code{A\,0\,111} & subtracting has to borrow from that 1\\
+\code{x \& (x - 1)} & \code{A\,0\,000} & \textbf{the lowest 1 is removed}\\\midrule
+\code{\textasciitilde x} & \code{B\,0\,111} & $B$ is $A$ with every bit flipped\\
+\code{-x} $=$ \code{\textasciitilde x + 1} & \code{B\,1\,000} & the 1 carries up to position $p$\\
+\code{x \& -x} & \code{0\,1\,000} & \textbf{only the lowest 1 is left}
+\end{tabular}
+\end{center}
+
+A power of two has exactly one $1$, so removing the lowest $1$ must leave $0$. The function \code{onePositions} removes one $1$ after another. For $45$ it returns $0, 2, 3, 5$ after four rounds, one for each $1$ and not one for each bit. The trick \code{x \& -x} is the heart of \chref{fenwick-tree}.
+
+\subsection{Built-in functions}
+
+GCC has functions for common questions. The versions ending in \code{ll} take a \code{long long}.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+Function & Result & For $x = 40 = \code{101000}$\\\midrule
+\code{\_\_builtin\_popcount(x)} & number of ones & 2\\
+\code{\_\_builtin\_ctz(x)} & number of zeros behind the lowest 1, which is the position of the lowest 1 & 3\\
+\code{\_\_builtin\_clz(x)} & number of zeros before the highest 1, in 32 bits & 26\\
+\code{31 - \_\_builtin\_clz(x)} & position of the highest 1, equal to $\lfloor \log_2 x\rfloor$ & 5\\
+\code{\_\_builtin\_parity(x)} & 1 if the number of ones is odd, else 0 & 0\\\bottomrule
+\end{tabularx}
+\end{center}
+
+The brackets $\lfloor\ \rfloor$ mean rounding down. For $x = 0$ there is no highest or lowest $1$, and the results of \code{ctz} and \code{clz} are undefined. For a \code{long long}, the position of the highest $1$ is \code{63 - \_\_builtin\_clzll(x)}. Calling the version without \code{ll} on a \code{long long} silently looks at the lower 32 bits only.
+
+\section{What xor is good for}
+
+Xor has unusually simple rules. For all $x$, $y$, $z$:
+\[ x \oplus x = 0, \qquad x \oplus 0 = x, \qquad x \oplus y = y \oplus x, \qquad (x \oplus y) \oplus z = x \oplus (y \oplus z). \]
+Here $\oplus$ is the mathematical sign for xor. All four can be checked for one bit at a time. Look at a single position in $x_1 \oplus x_2 \oplus \dots \oplus x_m$: every $1$ flips the result, so the result is $1$ exactly if the number of ones in this position is odd. The order plays no role.
+
+So xor undoes itself: if $z = x \oplus y$, then $z \oplus y = x$. As a small application, suppose that in an array every value occurs exactly twice, except for one value that occurs once. The xor of the whole array is this value. All pairs cancel, wherever they are. That takes $O(n)$ time and one variable.
+
+There is also a link between the operators and ordinary addition:
+\[ x + y = (x \oplus y) + 2\,(x \mathbin{\&} y). \]
+In one column, two bits that differ add up to $1$, and two ones add up to $2$. The first case is what xor finds. The second is what \emph{and} finds, and these ones count double.
+
+\subsection{One bit at a time}
+
+If a problem uses only \code{\&}, \code{|} and \code{\^{}}, then different positions never influence each other. You can often solve it for each position separately, where all numbers are just $0$ or $1$, and put the answers together at the end.
+
+Change the last example: now every value occurs exactly \emph{three} times, except for one that occurs once. Xor no longer cancels, because three copies leave one behind. But look at one position. The values with three copies contribute $0$ or $3$ ones each. So the number of ones in this position, modulo $3$, is the bit of the single value.
+
+\begin{example}
+For $a = [5, 3, 5, 5]$ the numbers in binary are \code{101}, \code{011}, \code{101}, \code{101}.
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+& bit 2 & bit 1 & bit 0\\\midrule
+number of ones & 3 & 1 & 4\\
+modulo 3 & 0 & 1 & 1\\\bottomrule
+\end{tabular}
+\end{center}
+The result is \code{011}, which is $3$.
+\end{example}
+
+\cppfile{bit-manipulation/odd_one_out.hpp}{The value that occurs once, solved for each bit separately}
+
+This takes $31n$ steps for $n$ numbers.
+
+\section{Numbers as sets}
+
+Let the elements of a set be numbered $0, 1, \dots, n-1$. We store a subset as a number whose bit $i$ is $1$ exactly if element $i$ is in it. Such a number is called a \emph{mask}. The subset $\{0, 2, 3\}$ becomes \code{1101} $= 13$. The $2^n$ subsets correspond to the numbers from $0$ to $2^n - 1$.
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{\qquad\qquad}ll@{}}
+\toprule
+Set operation & Code & Set operation & Code\\\midrule
+empty set & \code{0} & intersection of $S$ and $T$ & \code{S \& T}\\
+all $n$ elements & \code{(1 <{}< n) - 1} & union & \code{S | T}\\
+is $i$ in $S$? & \code{S >{}> i \& 1} & elements of $S$ not in $T$ & \code{S \& \textasciitilde T}\\
+add $i$ & \code{S | 1 <{}< i} & is $S$ a subset of $T$? & \code{(S \& T) == S}\\
+number of elements & \code{\_\_builtin\_popcount(S)} & no element in common? & \code{(S \& T) == 0}\\\bottomrule
+\end{tabular}
+\end{center}
+
+The loop \code{for (int mask = 0; mask < 1 <{}< n; mask++)} therefore visits every subset, and it visits the subsets of a set before the set itself. The second part holds because removing elements makes the number smaller. \chref{complete-search} and \chref{bitmask-dp} build on this. For sets with more than 64 possible elements, see \chref{bitset-tricks}.
+
+\section{All subsets of a subset}
+
+\subsection{The problem}
+
+Here is a task in which one loop over subsets is not enough. There are $n$ people. For each possible team, given as a mask, we know a value \code{value[team]}, which may be negative. Everybody has to be in exactly one team, and there may be any number of teams. What is the largest total value?
+
+Let \code{best[mask]} be the answer if only the people in \code{mask} exist, with \code{best[0]} $= 0$. In any solution for \code{mask}, look at one of its teams. The other teams form a solution for the remaining people, and it should be a best one. So
+\[ \text{best}[\text{mask}] = \max_{\text{team}}\ \bigl(\text{value}[\text{team}] + \text{best}[\text{mask} \oplus \text{team}]\bigr), \]
+where \emph{team} goes through all nonempty subsets of \code{mask}. A subset of the set given by a mask is called a \emph{submask}. The xor removes the team, because all its bits are set in \code{mask}.
+
+The simple way is to try all $2^n$ numbers for \emph{team} and test whether each is a submask. Over all masks this costs $2^n \cdot 2^n = 4^n$. For $n = 16$ that is over 4 billion. Most of these tests fail, and we would like to jump straight from one submask to the next.
+
+\subsection{The jump}
+
+Start with $s = \text{mask}$ and repeat $s \leftarrow (s - 1) \mathbin{\&} \text{mask}$ until $s$ is $0$. For the mask \code{1101} this gives:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+$s$ & \code{1101} & \code{1100} & \code{1001} & \code{1000} & \code{0101} & \code{0100} & \code{0001}\\
+$s - 1$ & \code{1100} & \code{1011} & \code{1000} & \code{0111} & \code{0100} & \code{0011} & \code{0000}\\
+\code{(s - 1) \& mask} & \code{1100} & \code{1001} & \code{1000} & \code{0101} & \code{0100} & \code{0001} & \code{0000}\\
+only bits 3, 2, 0 of $s$ & \code{111} & \code{110} & \code{101} & \code{100} & \code{011} & \code{010} & \code{001}\\\bottomrule
+\end{tabular}
+\end{center}
+
+The last row explains why it works. We crossed out every position that is not in the mask, and the short numbers that remain count down from $7$ to $1$.
+
+\begin{claim}
+The loop visits every nonempty submask exactly once, in decreasing order.
+\end{claim}
+\begin{proof}
+Let the mask have $k$ ones. For a submask $s$, let its \emph{short form} be the $k$-bit number that we get by deleting all positions outside the mask. Every $k$-bit number is the short form of exactly one submask. We show that one step of the loop decreases the short form by exactly $1$.
+
+Let $p$ be the position of the lowest $1$ of $s$. In $s - 1$, bit $p$ is $0$, all bits below $p$ are $1$, and the bits above $p$ are unchanged. The \emph{and} with the mask turns the ones outside the mask back into zeros. In the short form, the lowest $1$ has become $0$, and all places below it have become $1$. That is precisely what subtracting $1$ does to the short form.
+
+The loop starts at the short form with $k$ ones, which is $2^k - 1$, and so it passes through $2^k - 1, 2^k - 2, \dots, 1$. Comparing two submasks gives the same result as comparing their short forms, because the highest position where they differ is in the mask. So the submasks themselves decrease too.
+\end{proof}
+
+\cppfile{bit-manipulation/team_split.hpp}{Best split into teams, using all submasks of all masks}
+
+If you also need the empty submask, handle it after the loop. With the condition \code{team >= 0} the loop would never end, since $(0 - 1) \mathbin{\&} \text{mask}$ is the full mask again.
+
+\begin{claim}
+All loops together run at most $3^n$ times.
+\end{claim}
+\begin{proof}
+We count the pairs (\emph{mask}, \emph{team}) where \emph{team} is a submask of \emph{mask}. For each of the $n$ people there are three possibilities: not in \emph{mask}, in \emph{mask} but not in \emph{team}, or in both. The choices are independent, so there are $3 \cdot 3 \cdots 3 = 3^n$ pairs.
+\end{proof}
+
+For $n = 16$ this is 43 million, about 100 times less than $4^{16}$, and the program took 0.04 seconds. \chref{sos-dp} shows how some sums over all submasks can be computed even faster.
+
+\subsection{Only subsets of a fixed size}
+
+Sometimes only masks with exactly $k$ ones are interesting. You can go through all masks and skip those with a different \code{popcount}. If there are few, it is better to jump from each one to the next larger number with the same number of ones.
+
+Let us find the number after $x = \code{10110} = 22$ that also has three ones. To make $x$ larger, some $0$ must become a $1$, at the lowest possible place. A $1$ must disappear below it to keep the count. So we take the lowest $0$ that has a $1$ somewhere below it. This is the $0$ just above the lowest block of ones. The block has two ones here. One of them moves up into this $0$, and the others go to the very bottom, to make the number as small as possible. The result is \code{11001} $= 25$.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\foreach \v/\i/\c in {1/0/white,0/1/white,1/2/warm,1/3/warm,0/4/white} \node[draw=ink,fill=\c,minimum size=7mm] (a\i) at (0.8*\i,0) {\v};
+\foreach \v/\i/\c in {1/0/white,1/1/warm,0/2/white,0/3/white,1/4/warm} \node[draw=ink,fill=\c,minimum size=7mm] (b\i) at (0.8*\i,-1.6) {\v};
+\draw[-{Stealth},accent,thick] (a2)--(b1); \draw[-{Stealth},accent,thick] (a3)--(b4);
+\node[anchor=west] at (4.0,0) {22}; \node[anchor=west] at (4.0,-1.6) {25};
+\end{tikzpicture}
+\end{center}
+
+Adding the lowest $1$ makes the block carry: $\code{10110} + \code{00010} = \code{11000}$. This clears the block and sets the bit above it. Suppose the block has $r$ ones and its lowest position is $p$. Then \code{mask \^{} carried} has ones in the $r$ old places and in the new one, that is $r + 1$ ones starting at position $p$. We want $r - 1$ ones starting at position $0$. So we shift right by $p + 2$. In the code, the shift by $p$ is a division by \code{low} $= 2^p$.
+
+\cppfile{bit-manipulation/fixed_size.hpp}{All masks with exactly k ones}
+
+\section{Gray code}
+
+Suppose you want the sum of every subset of $n$ numbers. Adding up each subset from scratch costs up to $n$ steps per subset. If we could visit the subsets in an order where only one element enters or leaves at a time, then one addition or subtraction would be enough. Counting upwards does not do this: from \code{011} to \code{100}, three bits change.
+
+An order of all $n$-bit numbers in which neighbours differ in exactly one bit is called a \emph{Gray code}. We can build one step by step. For one bit take $0, 1$. If we have a list for $n - 1$ bits, write it down once with a $0$ in front. Then write it again in \emph{reverse}, with a $1$ in front.
+
+\begin{center}
+\begin{tikzpicture}[font=\ttfamily\small]
+\foreach \t/\i in {0/0,1/1} \node at (0,-0.5*\i) {\t};
+\foreach \f/\t/\i in {0/0/0,0/1/1,1/1/2,1/0/3} \node at (2.4,-0.5*\i) {\textcolor{accent}{\f}\t};
+\foreach \f/\t/\i in {0/00/0,0/01/1,0/11/2,0/10/3,1/10/4,1/11/5,1/01/6,1/00/7} \node at (5,-0.5*\i) {\textcolor{accent}{\f}\t};
+\draw[dashed,gray] (1.9,-0.75)--(2.9,-0.75) (4.4,-1.75)--(5.6,-1.75);
+\foreach \i in {0,...,7} \node[text=gray,font=\scriptsize] at (6.2,-0.5*\i) {\i};
+\node[font=\small\sffamily] at (0,0.6) {1 bit}; \node[font=\small\sffamily] at (2.4,0.6) {2 bits}; \node[font=\small\sffamily] at (5,0.6) {3 bits};
+\end{tikzpicture}
+\end{center}
+
+Inside each half, neighbours differ in one bit because they did so before. At the dashed line, the last entry of the first half meets its own copy, and only the new bit in front differs.
+
+There is also a formula. The entry at position $i$, counting from $0$, is
+\[ \operatorname{gray}(i) = i \oplus \lfloor i/2 \rfloor. \]
+This means: bit $j$ of the Gray code is $1$ exactly if bits $j$ and $j+1$ of $i$ are different. For $i = 4 = \code{100}$ we get $\code{100} \oplus \code{010} = \code{110}$, as in the picture.
+
+\begin{claim}
+$\operatorname{gray}(i)$ and $\operatorname{gray}(i+1)$ differ in exactly one bit. Its position is the position of the lowest $1$ of $i + 1$.
+\end{claim}
+\begin{proof}
+Let $i$ end in exactly $k$ ones. Then $i = \code{A\,0\,1\dots1}$ and $i + 1 = \code{A\,1\,0\dots0}$, with $k$ equal digits at the end and the same bits $A$ in front. The lowest $1$ of $i + 1$ is at position $k$.
+
+Bits of the Gray code above position $k$ compare two bits of $A$, so they stay the same. Bit $k$ compares the last bit of $A$ with a bit that changed, so it changes. If $k \ge 1$, bit $k - 1$ compares $0$ with $1$ before the step and $1$ with $0$ after it. Both times they are different, so this bit is $1$ in both codes. All lower bits compare two equal digits, so they are $0$ in both.
+\end{proof}
+
+The formula never produces the same value twice, since $i$ can be recovered from its Gray code. Bits $j$ and $j+1$ of $i$ differ exactly if bit $j$ of the code is $1$. Above the highest $1$ of the code, all bits of $i$ are $0$. Going down from there, each bit of the code tells us whether to switch. So bit $j$ of $i$ is the xor of all code bits at positions $j$ and higher, which is what \code{grayInverse} computes. The formula also gives the same list as the construction with the mirror; we do not need this fact and leave it as an exercise.
+
+Now we can solve this task quickly: given $n$ numbers, which may be negative, how close can the sum of a subset come to a given target?
+
+\cppfile{bit-manipulation/gray_code.hpp}{Gray code, and subset sums with one addition per subset}
+
+\begin{example}
+Let $a = [5, 8, 3]$ with target $10$. Position $i$ of the array belongs to bit $i$ of the mask.
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+$i$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7\\
+$\operatorname{gray}(i)$ & \code{000} & \code{001} & \code{011} & \code{010} & \code{110} & \code{111} & \code{101} & \code{100}\\
+change & & $+5$ & $+8$ & $-5$ & $+3$ & $+5$ & $-8$ & $-5$\\
+sum & 0 & 5 & 13 & 8 & 11 & 16 & 8 & 3\\\bottomrule
+\end{tabular}
+\end{center}
+The closest sum is $11 = 8 + 3$, at distance $1$.
+\end{example}
+
+For $n = 28$ this is a loop with 268 million short rounds, and it ran in 0.36 seconds. For larger $n$, such as $40$, use \chref{meet-in-the-middle}.
+
+\needspace{18\baselineskip}
+\begin{problems}
+\prob{Kattis}{Bit by Bit}{https://open.kattis.com/problems/bitbybit}{Easy}
+\prob{Codeforces}{And Then There Were K}{https://codeforces.com/problemset/problem/1527/A}{800}
+\prob{Codeforces}{XORwice}{https://codeforces.com/problemset/problem/1421/A}{800}
+\prob{Codeforces}{Raising Bacteria}{https://codeforces.com/problemset/problem/579/A}{1000}
+\prob{Codeforces}{Array Elimination}{https://codeforces.com/problemset/problem/1601/A}{1300}
+\prob{AtCoder}{Xor Sum 4}{https://atcoder.jp/contests/abc147/tasks/abc147_d}{Medium}
+\prob{CSES}{Hamming Distance}{https://cses.fi/problemset/task/2136}{Medium}
+\prob{Codeforces}{AND, OR and square sum}{https://codeforces.com/problemset/problem/1368/D}{1700}
+\prob{Codeforces}{Ehab the Xorcist}{https://codeforces.com/problemset/problem/1325/D}{1700}
+\prob{AtCoder}{Close Group}{https://atcoder.jp/contests/abc187/tasks/abc187_f}{Hard}
+\end{problems}

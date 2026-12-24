@@ -1,0 +1,280 @@
+\chapter{Aho-Corasick}\label{ch:aho-corasick}
+\chapterinfo{4}{\chref{prefix-function}, \chref{tries}}{$O(S\sigma)$ to build and $O(n)$ to scan, for words of total length $S$ over $\sigma$ letters and a text of length $n$}
+
+KMP finds one word in a text. Now we have $m$ words and one text, and we want to know where each word occurs, or how often. Let $n$ be the length of the text and $S$ the total length of all the words. Running KMP once per word costs $O(nm + S)$. With $n = 10^6$ and $m = 10^5$ that is $10^{11}$ steps, although the text itself can be read in a million.
+
+The waste is that the text is read $m$ times. We want to read it once and follow all the words at the same time. The Aho-Corasick automaton does this. It is a trie of the words, with the idea of the prefix function added to it.
+
+Throughout, the words are non-empty and use letters from an alphabet of $\sigma$ letters (26 in the code). A \emph{node} is a node of the trie of all words. As in \chref{tries}, we identify a node with the string spelled on the path to it, so ``a suffix of $v$'' makes sense for a node $v$. The root is the empty string. There are at most $S + 1$ nodes.
+
+\section{What to remember while reading}
+
+Suppose we have read some prefix $T$ of the text. A word that is still being matched has its first few letters at the very end of $T$. In other words, some suffix of $T$ is a prefix of a word, which is the same as saying that some suffix of $T$ is a node.
+
+There can be several such suffixes. If the words are \code{acab} and \code{cab} and we have read \code{aca}, then \code{aca} is the start of the first word and \code{ca} is the start of the second. But we do not need to store both.
+
+\begin{idea}
+Remember only the \emph{longest} suffix of $T$ that is a node, and call it the \emph{state}. Every other suffix of $T$ that is a node is shorter, so it is a suffix of the state. The state therefore determines all of them.
+\end{idea}
+
+KMP does the same with one word: its state is the longest prefix of the word that is a suffix of the text so far. There, the shorter candidates were found by following the prefix function. Here we need the same for a trie.
+
+\begin{definition}
+For a node $v$ other than the root, the \emph{failure link} $\mathit{fail}(v)$ is the longest proper suffix of $v$ that is a node. (Proper means shorter than $v$ itself.) It always exists, because the empty string is a node.
+\end{definition}
+
+Following failure links from $v$ gives shorter and shorter suffixes until the root. This list, including $v$ itself, is the \emph{failure chain} of $v$.
+
+\begin{claim}\label{aho-corasick:chain}
+The failure chain of $v$ contains exactly the suffixes of $v$ that are nodes.
+\end{claim}
+\begin{proof}
+Every element of the chain is a node and a suffix of the element before it, so it is a suffix of $v$. Conversely, let $x$ be a suffix of $v$ that is a node. Take the shortest element $y$ of the chain that is at least as long as $x$. Both are suffixes of $v$, so $x$ is a suffix of $y$. If $x \ne y$, then $x$ is a proper suffix of $y$ and a node, so $\mathit{fail}(y)$ is at least as long as $x$. That contradicts the choice of $y$. Hence $x = y$ is in the chain.
+\end{proof}
+
+Here is the trie of \code{acab}, \code{cab}, \code{ca} and \code{abc}, which we use for most of this chapter. The nodes are numbered in the order in which the code creates them, and words end at the double circles.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,nd/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt},wd/.style={nd,fill=mint,double},x=1.5cm,y=1.05cm]
+\node[nd] (0) at (0,0){0};
+\node[nd] (5) at (-2,-1){5};\node[wd] (6) at (-2,-2){6};\node[wd] (7) at (-2,-3){7};
+\node[nd] (1) at (2,-1){1};\node[nd] (2) at (1,-2){2};\node[nd] (3) at (1,-3){3};\node[wd] (4) at (1,-4){4};
+\node[nd] (8) at (3,-2){8};\node[wd] (9) at (3,-3){9};
+\foreach \a/\b/\l/\p in {0/5/c/above left,0/1/a/above right,5/6/a/left,6/7/b/left,1/2/c/above left,1/8/b/above right,2/3/a/right,3/4/b/right,8/9/c/right}
+ \draw[->,ink] (\a)--(\b) node[midway,\p=1pt]{\ttfamily\l};
+\foreach \a/\b in {2/5,3/6,4/7} \draw[->,accent,dashed,thick] (\a)--(\b);
+\node[left=3pt] at (6.west){\ttfamily ca};\node[left=3pt] at (7.west){\ttfamily cab};
+\node[right=3pt] at (4.east){\ttfamily acab};\node[right=3pt] at (9.east){\ttfamily abc};
+\end{tikzpicture}
+\end{center}
+
+The dashed arrows are three of the failure links. For example, node 3 is \code{aca}. Its proper suffixes are \code{ca}, \code{a} and the empty string. The longest, \code{ca}, is node 6, so $\mathit{fail}(3) = 6$. Drawing every link would hide the tree, so the full list is in this table:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+node & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9\\
+string & \ttfamily a & \ttfamily ac & \ttfamily aca & \ttfamily acab & \ttfamily c & \ttfamily ca & \ttfamily cab & \ttfamily ab & \ttfamily abc\\
+\midrule
+fail & 0 & 5 & 6 & 7 & 0 & 1 & 8 & 0 & 5\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Reading one letter}
+
+Let the state be $v$ and let the next letter be $c$. Write $xc$ for the string $x$ followed by $c$. What is the new state?
+
+Any non-empty suffix of $Tc$ has the form $xc$ where $x$ is a suffix of $T$. If $xc$ is a node, then so is its parent $x$. By the choice of $v$, this $x$ is a suffix of $v$, so by Claim~\ref{aho-corasick:chain} it is in the failure chain of $v$. So the new state is found like this: go down the failure chain of $v$, take the first $x$ that has a child by $c$, and move to that child. If no element of the chain has one, not even the root, the new state is the root.
+
+This works, but one letter may take many failure steps. Over a whole text the total is still $O(n)$, by the argument used for KMP: each letter makes the state at most one longer, and each failure step makes it at least one shorter. We can do better and store the result for every state and letter.
+
+\begin{definition}
+For a node $v$ and a letter $c$, let $\mathit{go}(v, c)$ be the longest suffix of $vc$ that is a node.
+\end{definition}
+
+By the argument above, $\mathit{go}(v,c)$ is the new state after reading $c$ in state $v$. It is one array lookup. A machine with finitely many states and a fixed move for each state and letter is a \emph{finite automaton}, and this one is the completed trie.
+
+\subsection{Computing the table}
+
+Two rules give all values.
+
+\begin{claim}\label{aho-corasick:rules}
+Let $v$ be a node and $c$ a letter.
+\begin{enumerate}
+\item If $vc$ is a node, then $\mathit{go}(v,c) = vc$. If also $v$ is not the root, then $\mathit{fail}(vc) = \mathit{go}(\mathit{fail}(v), c)$. If $v$ is the root, then $\mathit{fail}(vc)$ is the root.
+\item If $vc$ is not a node, then $\mathit{go}(v,c) = \mathit{go}(\mathit{fail}(v), c)$ when $v$ is not the root, and $\mathit{go}(v,c)$ is the root when $v$ is the root.
+\end{enumerate}
+\end{claim}
+\begin{proof}
+If $vc$ is a node, it is the longest suffix of itself, which gives $\mathit{go}(v,c) = vc$. If $v$ is the root, the only proper suffix of the single letter $vc$ is the empty string. That is $\mathit{fail}(vc)$, and it is also $\mathit{go}(v,c)$ when the letter $vc$ is not a node.
+
+Now let $v$ be a non-root node. In both remaining cases we want the longest \emph{proper} suffix of $vc$ that is a node: in rule 1 this is the definition of $\mathit{fail}(vc)$, and in rule 2 the string $vc$ itself is ruled out. If that suffix is non-empty, it is $xc$ for a proper suffix $x$ of $v$, and $x$ is a node. So $x$ is a suffix of $\mathit{fail}(v)$, and $xc$ is a suffix of $\mathit{fail}(v)c$. The other way round, every suffix of $\mathit{fail}(v)c$ is a proper suffix of $vc$. So we are looking for the longest suffix of $\mathit{fail}(v)c$ that is a node, and that is $\mathit{go}(\mathit{fail}(v), c)$.
+\end{proof}
+
+Both rules look up a value at $\mathit{fail}(v)$, which is shorter than $v$. So handle the nodes in order of depth, using breadth-first search from the root. When we reach $v$, the whole row of $\mathit{fail}(v)$ is finished. We then fill the row of $v$ and set the failure links of its children.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,nd/.style={circle,draw=ink,fill=soft,minimum size=0.72cm,inner sep=1pt},x=1.6cm,y=1.1cm]
+\begin{scope}
+\node[nd] (v) at (0,0){$v$};\node[nd] (u) at (0,-1.5){$vc$};
+\node[nd] (f) at (2,0){$f$};\node[nd] (g) at (2,-1.5){};
+\draw[->,ink] (v)--(u) node[midway,left]{$c$};\draw[->,ink] (f)--(g) node[midway,right]{$c$};
+\draw[->,accent,dashed,thick] (v)--(f) node[midway,above]{fail};
+\draw[->,accent,dashed,very thick] (u)--(g) node[midway,below=5pt,fill=white,inner sep=1pt]{new link};
+\node at (1,-2.7){$v$ has a child by $c$};
+\end{scope}
+\begin{scope}[xshift=7cm]
+\node[nd] (v) at (0,0){$v$};\node[nd] (f) at (2,0){$f$};\node[nd] (g) at (2,-1.5){};
+\draw[->,ink] (f)--(g) node[midway,right]{$c$};
+\draw[->,accent,dashed,thick] (v)--(f) node[midway,above]{fail};
+\draw[->,leaf,very thick] (v)--(g) node[midway,below left]{new move by $c$};
+\node at (1,-2.7){$v$ has no child by $c$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Here $f = \mathit{fail}(v)$, and the unnamed node is $\mathit{go}(f,c)$. It need not be a child of $f$: it may itself be a move that was filled in earlier.
+
+\begin{example}
+Look at three steps of the search in the trie above.
+\begin{enumerate}
+\item At $v = 1$ (\code{a}) with $\mathit{fail}(1) = 0$. The child by \code{c} is node 2, so $\mathit{fail}(2) = \mathit{go}(0, \code{c}) = 5$. The child by \code{b} is node 8, and $\mathit{fail}(8) = \mathit{go}(0, \code{b}) = 0$ since no word starts with \code{b}. There is no child by \code{a}, so $\mathit{go}(1, \code{a}) = \mathit{go}(0,\code{a}) = 1$: after \code{aa} only the last \code{a} is useful.
+\item Later, at $v = 7$ (\code{cab}) with $\mathit{fail}(7) = 8$ (\code{ab}). There is no child by \code{c}, so $\mathit{go}(7,\code{c}) = \mathit{go}(8,\code{c}) = 9$. Indeed \code{cabc} ends in \code{abc}.
+\item At $v = 4$ (\code{acab}) with $\mathit{fail}(4) = 7$. Again there is no child by \code{c}, so $\mathit{go}(4,\code{c}) = \mathit{go}(7,\code{c}) = 9$. The value from step 2 is reused, so we do not have to follow two failure links.
+\end{enumerate}
+\end{example}
+
+\section{Which words end here?}
+
+A word $w$ ends at the current position of the text exactly when $w$ is a suffix of $T$. Since $w$ is a node, the choice of the state $v$ makes this the same as: $w$ is a suffix of $v$. By Claim~\ref{aho-corasick:chain} this means that $w$ is in the failure chain of $v$. Checking only whether $v$ itself is a word is a common mistake. In state 4 (\code{acab}), the word \code{cab} ends too.
+
+Walking the whole chain at each position can be slow. If the only word is \code{aaa...ab}, with a long run of the letter \code{a}, then a text of only \code{a} leads to long chains with no word on them at all. So we skip the useless nodes. The \emph{output link} $\mathit{out}(v)$ is the first node after $v$ in its failure chain where a word ends, or the root (number 0) if there is none. With $f = \mathit{fail}(v)$, it is $f$ if a word ends at $f$, and $\mathit{out}(f)$ otherwise. It can be computed in the same search.
+
+In the example, $\mathit{out}(3) = 6$ and $\mathit{out}(4) = 7$, and all other output links are 0. Node 9 (\code{abc}) has $\mathit{fail}(9) = 5$, where no word ends, and nothing follows but the root.
+
+\cppfile{aho-corasick/aho_corasick.hpp}{The automaton}
+
+Before \code{build}, the entry \code{go[v][c]} is the child or 0. After it, the entry is $\mathit{go}(v,c)$. The two meanings share one array safely because row $v$ is only changed when $v$ is taken from the queue, and that is also the moment when its children are looked at. The failure links of the children of the root stay 0. Several copies of the same word are allowed: \code{wordsAt} lists all their numbers.
+
+Building costs $O(\sigma)$ per node, so $O(S\sigma)$ in total. In this code a node takes 104 bytes for the table and about 32 for the rest.
+
+\needspace{15\baselineskip}
+\begin{example}[Reading \texttt{acabca}]
+The words are \code{acab}, \code{cab}, \code{ca} and \code{abc}, as before.
+\begin{center}\small
+\begin{tabular}{@{}ccll@{}}
+\toprule
+letter & new state & how & words that end here\\\midrule
+\code{a} & 1 (\code{a}) & child & none\\
+\code{c} & 2 (\code{ac}) & child & none\\
+\code{a} & 3 (\code{aca}) & child & \code{ca}, by the output link to 6\\
+\code{b} & 4 (\code{acab}) & child & \code{acab}, then \code{cab} by the output link to 7\\
+\code{c} & 9 (\code{abc}) & filled move & \code{abc}\\
+\code{a} & 6 (\code{ca}) & filled move & \code{ca}\\\bottomrule
+\end{tabular}
+\end{center}
+The last move is $\mathit{go}(9,\code{a}) = \mathit{go}(5,\code{a}) = 6$. In total there are five occurrences.
+\end{example}
+
+\section{The failure tree}
+
+Each node except the root has one failure link, and the link leads to a shorter string. So the links form a tree with the same root, called the \emph{failure tree}. It has the same nodes as the trie but different edges.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,nd/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt},wd/.style={nd,fill=mint,double},x=1.5cm,y=1.05cm]
+\node[nd] (0) at (0,0){0};
+\node[nd] (1) at (-2.6,-1){1};\node[nd] (5) at (0,-1){5};\node[nd] (8) at (2,-1){8};
+\node[wd] (6) at (-2.6,-2){6};\node[nd] (3) at (-2.6,-3){3};
+\node[nd] (2) at (-0.6,-2){2};\node[wd] (9) at (0.6,-2){9};
+\node[wd] (7) at (2,-2){7};\node[wd] (4) at (2,-3){4};
+\foreach \a/\b in {1/0,5/0,8/0,6/1,3/6,2/5,9/5,7/8,4/7} \draw[->,accent,dashed,thick] (\a)--(\b);
+\foreach \a/\s in {1/a,6/ca,3/aca,2/ac} \node[left=3pt] at (\a.west){\ttfamily\s};
+\foreach \a/\s in {5/c,8/ab,9/abc,7/cab,4/acab} \node[right=3pt] at (\a.east){\ttfamily\s};
+\begin{scope}[on background layer]\node[fit=(6)(3),draw=leaf,rounded corners=6pt,inner xsep=26pt,inner ysep=5pt,fill=mint!40]{};\end{scope}
+\end{tikzpicture}
+\end{center}
+
+By Claim~\ref{aho-corasick:chain}, the ancestors of $v$ in this tree, together with $v$, are the suffixes of $v$ that are nodes. Read from the other end, this says:
+
+\begin{idea}
+The subtree of $w$ in the failure tree consists of all nodes that end with $w$. The word $w$ occurs at a position of the text exactly when the state there lies in the subtree of $w$.
+\end{idea}
+
+So string questions become questions about subtrees. The simplest use is counting. To find how often every word occurs, count how often each state is visited while reading the text, and then sum over subtrees. In \code{acabca} the states 1, 2, 3, 4, 9 and 6 are visited once each. The subtree of node 6 (\code{ca}), shaded above, contains the visited nodes 6 and 3, so \code{ca} occurs twice.
+
+The summation needs no recursion. The search order lists nodes by depth in the trie, and $\mathit{fail}(v)$ always has smaller depth than $v$. Going through the list backwards, every node is complete before it is added to its failure link.
+
+\cppfile{aho-corasick/search.hpp}{Counting and listing occurrences}
+
+\code{countOccurrences} takes $O(n + S + m)$ after the build, however many occurrences there are. \code{listOccurrences} takes $O(n + z)$, where $z$ is the number of occurrences reported, because every step along an output link reports at least one.
+
+The value $z$ can be large. With the words \code{a}, \code{aa}, \code{aaa} and so on, up to length $k$, nearly every position of a text of only \code{a} has $k$ words ending there. There is a limit, though: distinct words that end at the same position have different lengths. If there are $k$ of them, their total length is at least $1 + 2 + \dots + k = k(k+1)/2$, and it is at most $S$. So $k < \sqrt{2S}$. For $S = 10^5$ this is at most 446 output steps per position. That is sometimes affordable, and sometimes not.
+
+\subsection{Subtrees as ranges}
+
+For harder questions, number the nodes of the failure tree so that every subtree is a range of consecutive numbers, as in \chref{euler-tour-flattening}. A Fenwick tree (\chref{fenwick-tree}) can then add at one node and sum over a subtree, each in $O(\log S)$.
+
+As an example, take $q$ questions of the form: how often does word $x$ occur inside word $y$? Reading $y$ from the root visits exactly the nodes on the trie path to $y$, one per letter. The answer is how many of these lie in the failure subtree of $x$. This mixes the two trees: a path in the trie, a subtree in the failure tree. We group the questions by $y$. For each $y$, add 1 at each node of its path, answer its questions by range sums, and then subtract the ones again.
+
+With \code{acab} as $y$ the path is 1, 2, 3, 4. For $x = {}$\code{ca} the subtree is $\{6, 3\}$, which contains one of them, and \code{ca} does occur once in \code{acab}.
+
+\cppfile{aho-corasick/fail_tree.hpp}{How often one word occurs in another}
+
+Instead of a depth-first search, the code gives out ranges from the top down. Node $v$ gets the positions from \code{tin[v]} to \code{tin[v] + size[v] - 1}, with $v$ itself first. The value \code{used[v]} says how many of them have been given away so far, and each child takes the next free block of its own size. This avoids recursion, which matters because the tree can be $S$ levels deep. The cost is $O(S\sigma + (S + q)\log S)$.
+
+\section{Dynamic programming over the automaton}
+
+The automaton can also be used without any text. Suppose we want to count strings of length $L$ that contain none of the given words. A string is built letter by letter, and all we need to know about the part built so far is its state. Two beginnings with the same state allow the same continuations, since the state decides which words end at any later point.
+
+Call a node \emph{bad} if a word ends at it or at some node in its failure chain. That is the case when \code{wordsAt[v]} is non-empty or \code{out[v]} is not 0. A string contains one of the words exactly when some prefix of it has a bad state. Let $\mathit{ways}_i(v)$ be the number of strings of length $i$ whose state is $v$ and that never had a bad state. Then $\mathit{ways}_0$ is 1 at the root and 0 elsewhere. To get from $i$ to $i + 1$, each good $v$ passes $\mathit{ways}_i(v)$ on to $\mathit{go}(v,c)$ for every letter $c$, unless that node is bad. Each string has exactly one path through the automaton, so it is counted once.
+
+\needspace{17\baselineskip}
+\begin{example}[Avoiding \texttt{aa} and \texttt{bab}]
+Use only the letters \code{a} and \code{b}. The nodes are the empty string, \code{a}, \code{aa}, \code{b}, \code{ba} and \code{bab}, and \code{aa} and \code{bab} are bad. These are the good states with their moves. Red moves lead to a bad state and are not used.
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,nd/.style={ellipse,draw=ink,fill=soft,minimum width=1.05cm,minimum height=0.7cm,inner sep=1pt},bd/.style={nd,draw=accent,fill=warm},x=1.7cm,y=1.2cm]
+\node[nd] (e) at (0,0){empty};\node[nd] (a) at (1.6,1){\ttfamily a};\node[nd] (b) at (1.6,-1){\ttfamily b};
+\node[nd] (ba) at (3.6,-1){\ttfamily ba};\node[bd] (aa) at (3.6,1){\ttfamily aa};\node[bd] (bab) at (5.4,-1){\ttfamily bab};
+\draw[->,ink] (e)--(a) node[midway,above left=0pt]{\ttfamily a};\draw[->,ink] (e)--(b) node[midway,below left=0pt]{\ttfamily b};
+\draw[->,ink] (a)--(b) node[midway,right]{\ttfamily b};\draw[->,ink] (b)--(ba) node[midway,above]{\ttfamily a};
+\draw[->,ink] (b) edge[loop below,min distance=0.8cm] node[below]{\ttfamily b} (b);
+\draw[->,accent] (a)--(aa) node[midway,above]{\ttfamily a};\draw[->,accent] (ba)--(aa) node[midway,right]{\ttfamily a};
+\draw[->,accent] (ba)--(bab) node[midway,above]{\ttfamily b};
+\end{tikzpicture}
+\end{center}
+The move from \code{ba} by \code{a} leads to \code{aa}, because $\mathit{fail}(\code{ba}) = \code{a}$. The counts are:
+\begin{center}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+length & empty & \code{a} & \code{b} & \code{ba} & total\\\midrule
+0 & 1 & 0 & 0 & 0 & 1\\
+1 & 0 & 1 & 1 & 0 & 2\\
+2 & 0 & 0 & 2 & 1 & 3\\
+3 & 0 & 0 & 2 & 2 & 4\\
+4 & 0 & 0 & 2 & 2 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+For length 4 the strings are \code{abbb}, \code{abba}, \code{bbbb} and \code{bbba}.
+\end{example}
+
+\cppfile{aho-corasick/avoid.hpp}{Counting strings that avoid all words}
+
+The cost is $O(L S \sigma)$. If there are few nodes and $L$ is huge, one step is a multiplication by a fixed matrix, and \chref{matrix-exponentiation} gives $O(S^3 \log L)$.
+
+The state can be combined with other information in the usual way. Some examples are a bitmask of the words seen so far, the number of occurrences so far, or the tight flag of \chref{digit-dp}. When a node is entered, all words on its failure chain take effect, so first combine their masks or values along the failure links in search order: the value of $v$ becomes its own value together with the finished value of $\mathit{fail}(v)$. \chref{dp-automata-matrix} treats dynamic programming over automata in general.
+
+\section{Large alphabets}
+
+The table needs $\sigma$ entries per node. If the letters are arbitrary integers this is impossible. Then store only the real children, in a map, together with the failure links, and find each move by walking the failure chain as described at the start.
+
+Reading a text of length $n$ this way still takes $O(n)$ steps, each with a map lookup. The failure links can be computed by the same walk. Along the path of a single word, the depth of the failure link grows by at most 1 per letter and drops at every extra step, so the walking for that word is bounded by its length. The sum over all words is $O(S)$.
+
+This bound is only for reading one string from start to end. If you go back to an earlier state and continue differently, as in a search over many possible continuations, the same long chain may be walked again each time. In that situation the completed table is needed.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Forgetting shorter words.} A word can end at a state that is not itself a word. Use the output link, or pass values along the failure links.
+\item \textbf{Adding words after \code{build}.} The filled moves look like children, so \code{addWord} would follow them and put the word in the wrong place.
+\item \textbf{Walking chains per position.} Following every output link is fine for listing, but it can cost $\sqrt{2S}$ steps per letter. For counts, use subtree sums.
+\item \textbf{Equal words.} They share a node. Keep a list of numbers, or for each word the node where it ends.
+\item \textbf{Confusing the two trees.} Prefixes are ancestors in the trie. Suffixes are ancestors in the failure tree.
+\item \textbf{Overflow.} The number of occurrences summed over all words can be about $n\sqrt{2S}$, which does not fit in 32 bits for large inputs.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{CSES}{Finding Patterns}{https://cses.fi/problemset/task/2102}{Medium}
+\prob{Kattis}{String Multimatching}{https://open.kattis.com/problems/stringmultimatching}{Medium}
+\prob{AtCoder}{Taboo}{https://atcoder.jp/contests/abc268/tasks/abc268_h}{Medium}
+\prob{USACO}{Censoring (Gold)}{https://usaco.org/index.php?page=viewproblem2\&cpid=533}{Hard}
+\prob{Codeforces}{You Are Given Some Strings...}{https://codeforces.com/problemset/problem/1202/E}{2400}
+\prob{Codeforces}{Genetic engineering}{https://codeforces.com/problemset/problem/86/C}{2500}
+\prob{Codeforces}{Legen...}{https://codeforces.com/problemset/problem/696/D}{2500}
+\prob{Codeforces}{Death DBMS}{https://codeforces.com/problemset/problem/1437/G}{2600}
+\prob{Codeforces}{Indie Album}{https://codeforces.com/problemset/problem/1207/G}{2700}
+\prob{Codeforces}{x-prime Substrings}{https://codeforces.com/problemset/problem/1400/F}{2800}
+\prob{Codeforces}{e-Government}{https://codeforces.com/problemset/problem/163/E}{2800}
+\prob{Codeforces}{Birthday}{https://codeforces.com/problemset/problem/590/E}{3200}
+\end{problems}

@@ -1,0 +1,256 @@
+\chapter{Classic Sequence DPs: LIS, LCS and Edit Distance}\label{ch:sequence-dp}
+\chapterinfo{2}{\chref{dp-introduction}, \chref{binary-search}}{LIS $O(n \log n)$; LCS and edit distance $O(nm)$ for lengths $n$ and $m$}
+
+A \emph{subsequence} of a sequence is what remains after deleting some of its elements (possibly none) without changing the order of the others. From $4, 7, 2, 9$ we can get $4, 9$ or $7, 2$, but not $9, 4$. A \emph{substring} or \emph{subarray} is more restricted: it has to be one contiguous piece.
+
+This chapter solves three problems that appear everywhere, often inside other problems:
+\begin{itemize}
+\item the \emph{longest increasing subsequence} (LIS) of one sequence,
+\item the \emph{longest common subsequence} (LCS) of two sequences,
+\item the \emph{edit distance}: how many small changes turn one string into another.
+\end{itemize}
+A sequence of length $n$ has up to $2^n$ subsequences, so trying them all is hopeless. Each problem needs a good choice of state.
+
+\section{Longest increasing subsequence}
+
+Given numbers $a_0, a_1, \dots, a_{n-1}$, find a subsequence as long as possible in which every element is strictly larger than the one before it. We will use the sequence $4, 7, 2, 9, 5, 3, 8$ throughout.
+
+\begin{center}
+\begin{tikzpicture}[xscale=1.0,yscale=0.36]
+\draw[->,ink!60] (-0.5,0) -- (6.8,0) node[right,font=\small] {position};
+\draw[->,ink!60] (-0.5,0) -- (-0.5,10) node[above,font=\small] {value};
+\draw[accent,very thick] (2,2) -- (5,3) -- (6,8);
+\draw[leaf,thick,dashed] (0,4) -- (1,7) -- (3,9);
+\foreach \v [count=\i from 0] in {4,7,2,9,5,3,8}{
+  \fill[ink] (\i,\v) circle [x radius=0.07,y radius=0.19];
+  \node[font=\small,above=2pt] at (\i,\v) {\v};
+  \node[font=\scriptsize,text=gray,below] at (\i,0) {\i};}
+\end{tikzpicture}
+\end{center}
+In the picture, an increasing subsequence is a path that always goes right and up. Two of length 3 are drawn. There is none of length 4.
+
+\subsection{The quadratic solution}
+
+Suppose we have built part of a subsequence and want to extend it. The only thing that matters is its last element. So let $L_i$ be the length of the longest increasing subsequence that \emph{ends with} $a_i$. The element before $a_i$, if there is one, is some $a_j$ with $j < i$ and $a_j < a_i$, and what comes before should be as long as possible:
+\[ L_i = 1 + \max\{\, L_j : j < i,\ a_j < a_i \,\}, \]
+where the maximum counts as 0 if there is no such $j$. The answer is the largest $L_i$, because the best subsequence can end anywhere. For our sequence, $L = 1, 2, 1, 3, 2, 2, 3$.
+
+Looking at every $j$ for every $i$ takes $O(n^2)$ time. That is fine for $n = 5000$ and too slow for $n = 10^6$.
+
+\subsection{Keeping only the best endings}
+
+When $a_i$ arrives, which earlier subsequences are worth remembering? Say there are two increasing subsequences of the same length, one ending in 7 and one ending in 4. Anything that can follow the 7 can also follow the 4. So the one ending in 7 can be forgotten.
+
+\begin{idea}
+For every length, remember only the smallest value at which an increasing subsequence of that length can end.
+\end{idea}
+
+Let $t_k$ be that smallest last value for length $k$, considering the elements read so far. In our sequence, after reading $4, 7$ we have $t_1 = 4$ and $t_2 = 7$.
+
+\begin{lemma}
+At every moment $t_1 < t_2 < t_3 < \cdots$.
+\end{lemma}
+\begin{proof}
+Take an increasing subsequence of length $k + 1$ that ends in $t_{k+1}$. Remove its last element. What is left has length $k$ and ends in some value $x < t_{k+1}$. Since $t_k$ is the smallest possible ending for length $k$, we get $t_k \le x < t_{k+1}$.
+\end{proof}
+
+Now a new element $a$ arrives. Which $t_k$ change? A subsequence of length $k$ ending in this new $a$ exists exactly when $k = 1$ or $t_{k-1} < a$. It improves $t_k$ exactly when $a < t_k$ (or when there was no subsequence of length $k$ yet). Because the $t$ values are sorted, there is one $k$ with
+\[ t_{k-1} < a \le t_k, \]
+where a missing $t_{k-1}$ counts as $-\infty$ and a missing $t_k$ as $+\infty$. For larger $k$ the first condition fails, and for smaller $k$ the second one does. So \emph{at most one entry changes}, and it becomes $a$. This is the first entry that is at least $a$, and binary search finds it.
+
+\begin{example}
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}
+\toprule
+read & first entry $\ge a$ & $t$ afterwards\\\midrule
+4 & none, so append & $\mathbf{4}$\\
+7 & none, so append & $4, \mathbf{7}$\\
+2 & $t_1 = 4$ & $\mathbf{2}, 7$\\
+9 & none, so append & $2, 7, \mathbf{9}$\\
+5 & $t_2 = 7$ & $2, \mathbf{5}, 9$\\
+3 & $t_2 = 5$ & $2, \mathbf{3}, 9$\\
+8 & $t_3 = 9$ & $2, 3, \mathbf{8}$\\\bottomrule
+\end{tabular}
+\end{center}
+Three entries at the end, so the LIS has length 3.
+\end{example}
+
+Look at the third row. The list is $2, 7$, but in the sequence the 7 comes \emph{before} the 2. So $t$ is in general not a subsequence of the input. Each $t_k$ is the end of its own subsequence, and these can be different ones. (That the last row happens to be a valid answer is luck.)
+
+To recover a real subsequence, remember for each element its predecessor: when $a_i$ goes into entry $k$, the element that stands in entry $k-1$ at this moment comes before it. It has a smaller index because it was read earlier, and a smaller value by the condition above. In the example, 8 gets the predecessor 3, and 3 gets the predecessor 2. So the answer is $2, 3, 8$.
+
+\cppfile{sequence-dp/lis.hpp}{Longest increasing subsequence with reconstruction}
+
+Each element costs one binary search, so the time is $O(n \log n)$ and the memory $O(n)$.
+
+\subsection{Strict or not strict}
+
+For a longest \emph{non-decreasing} subsequence, equal neighbours are allowed. Repeat the argument: the new $a$ can follow $t_{k-1}$ if $t_{k-1} \le a$, and it improves $t_k$ if $a < t_k$. So we need the first entry that is strictly greater than $a$, which is \code{upper\_bound}. For decreasing subsequences, negate all values or reverse the sequence.
+
+\subsection{Covering by non-increasing sequences}\label{sequence-dp:cover}
+
+Here is a question that looks different. Split the sequence into as few non-increasing subsequences as possible. How many are needed?
+
+At least as many as the LIS is long, because two elements of an increasing subsequence can never be in the same part. And that many are enough: put $a_i$ into part number $L_i$. If $j < i$ are in the same part, then $L_j = L_i$. We cannot have $a_j < a_i$, since then $L_i \ge L_j + 1$. So $a_j \ge a_i$, and every part is non-increasing. Our sequence splits into $4, 2$ and $7, 5, 3$ and $9, 8$.
+
+So the length of the longest increasing subsequence equals the smallest number of non-increasing parts. This is a special case of a theorem about partial orders (\chref{bipartite-matching}).
+
+\section{Longest common subsequence}
+
+Now there are two strings, $a$ of length $n$ and $b$ of length $m$. We want the longest string that is a subsequence of both. For \code{MARBLE} and \code{AMBER} one answer is \code{MBE}.
+
+Look at the ends of the two strings. Let $C(i, j)$ be the length of an LCS of the first $i$ letters of $a$ and the first $j$ letters of $b$. Write $a_i$ for the $i$-th letter of $a$ and $b_j$ for the $j$-th letter of $b$, counted from 1. If $i = 0$ or $j = 0$, one string is empty and $C(i, j) = 0$. Otherwise there are two cases.
+
+\textbf{The last letters are different.} They cannot both be the last letter of the common subsequence. So at least one of them is unused, and we can remove it:
+\[ C(i, j) = \max\bigl(C(i-1, j),\ C(i, j-1)\bigr). \]
+
+\textbf{The last letters are equal.} Then it is safe to match them with each other:
+\[ C(i, j) = C(i-1, j-1) + 1. \]
+Why safe? Take any longest common subsequence $s$ of the two prefixes. If neither $a_i$ nor $b_j$ is used by $s$, we could add this letter to the end of $s$ and make it longer, which is impossible. So at least one is used, and it is used for the last letter of $s$. If its partner is an earlier letter of the other string, move the partner to the end. The letters are the same, and nothing else was using the end. So some longest $s$ matches $a_i$ with $b_j$, and the rest of it is a common subsequence of the prefixes of lengths $i - 1$ and $j - 1$.
+
+Each cell needs its upper, left and upper left neighbours, so we can fill the table row by row in $O(nm)$ time.
+
+\begin{example}
+The table $C$ for \code{MARBLE} (rows) and \code{AMBER} (columns). The shaded cells are the walk back from the corner, and the darker ones are matches.
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!35,minimum size=0.68cm,font=\small},w/.style={c,fill=warm},g/.style={c,fill=leaf!35},x=0.68cm,y=0.68cm]
+\foreach \r [count=\i from 0] in {{0,0,0,0,0,0},{0,0,1,1,1,1},{0,1,1,1,1,1},{0,1,1,1,1,2},{0,1,1,2,2,2},{0,1,1,2,2,2},{0,1,1,2,3,3}}
+  \foreach \v [count=\j from 0] in \r {\node[c] at (\j,-\i) {\v};}
+\foreach \i/\j/\v in {6/5/3,5/3/2,3/2/1,2/2/1,0/1/0}{\node[w] at (\j,-\i) {\v};}
+\foreach \i/\j/\v in {6/4/3,4/3/2,1/2/1}{\node[g] at (\j,-\i) {\v};}
+\foreach \l [count=\j from 1] in {A,M,B,E,R}{\node[font=\ttfamily\small] at (\j,0.85) {\l};}
+\foreach \l [count=\i from 1] in {M,A,R,B,L,E}{\node[font=\ttfamily\small] at (-0.9,-\i) {\l};}
+\end{tikzpicture}
+\end{center}
+Start in the bottom right corner. \code{E} and \code{R} are different, and the 3 comes from the left. Then \code{E} matches \code{E}, so go diagonally. \code{L} and \code{B} are different, go up. \code{B} matches \code{B}. Go up twice, and \code{M} matches \code{M}. Read backwards, the matches give \code{MBE}.
+\end{example}
+
+\cppfile{sequence-dp/lcs.hpp}{Longest common subsequence with reconstruction}
+
+\subsection{When few letters match}
+
+Only the pairs $(i, j)$ with $a_i = b_j$ do anything interesting. A common subsequence is a chain of such pairs in which both $i$ and $j$ increase strictly. Suppose there are $p$ such pairs. List them by increasing $i$, and for equal $i$ by \emph{decreasing} $j$. Then a chain is the same as a strictly increasing subsequence of the listed $j$ values: the decreasing order for equal $i$ prevents us from using the same letter of $a$ twice.
+
+For \code{MARBLE} and \code{AMBER}, the letters \code{M}, \code{A}, \code{R}, \code{B}, \code{E} of $a$ have positions $2, 1, 5, 3, 4$ in $b$ (and \code{L} has none). The LIS of that list is $2, 3, 4$, which is \code{MBE} again. The time is $O((n + m + p) \log (n + m))$ if the positions of each letter are stored in lists. This is excellent when all letters within a string are different, since then $p \le \min(n, m)$. It is bad for two long strings over a small alphabet, where $p$ can be close to $nm$.
+
+There is also a way to compute the length of an LCS with bit operations, 64 cells at a time. See \chref{bitset-tricks}.
+
+\section{Edit distance}
+
+How different are two strings? One useful measure is the smallest number of single-letter operations that turn $a$ into $b$, where one operation inserts a letter, deletes a letter, or replaces a letter by another. For \code{GRATE} and \code{RATHER} the answer is 3: delete the \code{G}, insert an \code{H}, insert an \code{R} at the end.
+
+A sequence of operations is an awkward object, because operations can happen anywhere and in any order. It helps to look at the result instead. Write the two strings above each other, with gaps:
+\begin{center}
+\begin{tikzpicture}[l/.style={minimum size=0.6cm,font=\ttfamily,draw=ink!35},x=0.6cm,y=0.6cm]
+\foreach \a/\b/\s [count=\i from 0] in {G/-/1,R/R/0,A/A/0,T/T/0,-/H/1,E/E/0,-/R/1}{
+\ifnum\s=1 \node[l,fill=warm] at (\i,0){\a};\node[l,fill=warm] at (\i,-1){\b};\else\node[l] at (\i,0){\a};\node[l] at (\i,-1){\b};\fi}
+\node[anchor=west,font=\small,align=left] at (7,-0.5){Each column is a pair of letters,\\or a letter and a gap.};
+\end{tikzpicture}
+\end{center}
+Such a picture is an \emph{alignment}. Its cost is the number of columns whose two entries differ. An alignment of cost $k$ gives $k$ operations. In the other direction, take any sequence of operations. Each letter of $a$ is either deleted at some point or survives as a letter of $b$, perhaps replaced on the way, and the survivors keep their order. That gives an alignment. One operation touches only one letter, and every column with different entries needs at least one operation of its own. So the alignment costs no more than the number of operations. The edit distance is therefore the smallest cost of an alignment.
+
+Alignments are easy to build from the right. Let $D(i, j)$ be the smallest cost for the first $i$ letters of $a$ and the first $j$ of $b$. The last column is one of three kinds:
+\[ D(i, j) = \min \begin{cases}
+D(i-1, j) + 1 & \text{$a_i$ above a gap (delete),}\\
+D(i, j-1) + 1 & \text{a gap above $b_j$ (insert),}\\
+D(i-1, j-1) + [a_i \ne b_j] & \text{$a_i$ above $b_j$ (keep or replace).}
+\end{cases} \]
+The bracket $[a_i \ne b_j]$ is 1 if the letters differ and 0 if they are equal. The base cases are $D(i, 0) = i$ and $D(0, j) = j$: delete everything, or insert everything.
+
+\begin{example}
+$D$ for \code{GRATE} (rows) and \code{RATHER} (columns):
+\begin{center}\small
+\begin{tabular}{@{}c|ccccccc@{}}
+ & & \code{R} & \code{A} & \code{T} & \code{H} & \code{E} & \code{R}\\\hline
+ & 0 & 1 & 2 & 3 & 4 & 5 & 6\\
+\code{G} & 1 & 1 & 2 & 3 & 4 & 5 & 6\\
+\code{R} & 2 & 1 & 2 & 3 & 4 & 5 & 5\\
+\code{A} & 3 & 2 & 1 & 2 & 3 & 4 & 5\\
+\code{T} & 4 & 3 & 2 & 1 & 2 & 3 & 4\\
+\code{E} & 5 & 4 & 3 & 2 & 2 & 2 & 3\\
+\end{tabular}
+\end{center}
+Take the cell in row \code{E} and the second-to-last column, also \code{E}. Up and left give $3 + 1$ and $2 + 1$. The diagonal gives $2 + 0$, because the letters are equal. So the value is 2. The last cell is $\min(4 + 1,\ 2 + 1,\ 3 + 1) = 3$.
+\end{example}
+
+If only the number is wanted, one row of memory is enough. The diagonal neighbour has just been overwritten when we need it, so the code saves it in a variable first.
+
+\cppfile{sequence-dp/edit_distance.hpp}{Edit distance in one row of memory}
+
+The time is $O(nm)$. The same recurrence works if the three operations have different prices. If replacing is forbidden, everything that is not in the common subsequence has to be deleted or inserted, so the distance is $n + m - 2\,C(n, m)$.
+
+If the distance is known to be at most $k$, the walk through the table never strays more than $k$ from the diagonal, because $D(i, j) \ge |i - j|$. Computing only the cells with $|i - j| \le k$ takes $O(nk)$ time.
+
+\section{Hirschberg: the solution itself in linear memory}
+
+Two strings of length $20\,000$ have a table of $4 \cdot 10^8$ cells. The time is acceptable. The memory, 1.6 GB with \code{int}, is not. One row is enough for the length, but then the walk back is impossible. Hirschberg's method finds the common subsequence itself with only $O(n + m)$ memory, and takes only about twice as long.
+
+Cut $a$ into a top half and a bottom half. An LCS of $a$ and $b$ uses some first part of $b$ for the top half and the rest of $b$ for the bottom half. If we knew the place $j$ where $b$ is divided, we would have two independent smaller problems. For each $j$, let
+\begin{itemize}
+\item $F_j$ be the LCS length of the top half and the first $j$ letters of $b$,
+\item $G_j$ be the LCS length of the bottom half and the remaining $m - j$ letters of $b$.
+\end{itemize}
+The best total is $\max_j (F_j + G_j)$, and any $j$ that reaches the maximum is a correct place to cut.
+
+All values $F_0, \dots, F_m$ are simply the last row of the table for the top half. One pass with one row of memory gives them. The values $G_j$ belong to \emph{suffixes} of $b$. Reverse both strings: then suffixes become prefixes, and a second pass gives all of them.
+
+\begin{center}
+\begin{tikzpicture}[x=0.9cm,y=0.62cm]
+\fill[soft] (0,0) rectangle (2.2,-3);\fill[mint] (2.2,-3) rectangle (6,-6);
+\draw[ink,thick] (0,0) rectangle (6,-6);
+\draw[ink,dashed] (0,-3) -- (6,-3);
+\draw[accent,very thick] (0,0) -- (0.5,-1) -- (1.2,-1.4) -- (2.2,-3) -- (3.4,-3.8) -- (4.6,-5.2) -- (6,-6);
+\fill[accent] (2.2,-3) circle (2.5pt);
+\node[font=\small] at (3,0.5) {$b$};\node[font=\small,left] at (-0.1,-1.5) {top half of $a$};\node[font=\small,left] at (-0.1,-4.5) {bottom half of $a$};
+\draw[-{Stealth},ink] (4.9,-0.5) -- (4.9,-2.7) node[midway,right,font=\small] {$F$};
+\draw[-{Stealth},ink] (1,-5.5) -- (1,-3.3) node[midway,left,font=\small] {$G$};
+\node[anchor=west,font=\small,align=left] at (6.4,-3) {The walk crosses the middle\\at the best $j$. Only the two\\shaded boxes are left.};
+\end{tikzpicture}
+\end{center}
+
+\begin{example}
+$a = $ \code{MARBLE} is cut into \code{MAR} and \code{BLE}, and $b = $ \code{AMBER}.
+\begin{center}\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+$j$ & 0 & 1 & 2 & 3 & 4 & 5\\\midrule
+$F_j$: \code{MAR} and the first $j$ letters & 0 & 1 & 1 & 1 & 1 & 2\\
+$G_j$: \code{BLE} and the other letters & 2 & 2 & 2 & 1 & 0 & 0\\
+sum & 2 & 3 & 3 & 2 & 1 & 2\\\bottomrule
+\end{tabular}
+\end{center}
+The maximum 3 is reached first at $j = 1$. So we continue with \code{MAR} against \code{A}, and \code{BLE} against \code{MBER}. They give \code{A} and \code{BE}, together \code{ABE}. (This is a different LCS of the same length.)
+\end{example}
+
+\textbf{Time.} The two passes together fill $nm$ cells. The two subproblems are boxes with about $n/2$ rows each, and their widths add up to $m$. So together they have about $nm/2$ cells. The next level has $nm/4$, and so on. The sum $nm(1 + \tfrac12 + \tfrac14 + \cdots)$ is below $2nm$. (When $n$ is odd the halves are not quite equal, which changes the total only slightly.)
+
+\textbf{Memory.} The rows are freed before the recursive calls, so at any time only $O(n + m)$ numbers are stored.
+
+\cppfile{sequence-dp/hirschberg.hpp}{Hirschberg's algorithm}
+
+The same cut works for the edit distance: take the minimum of the sums instead of the maximum. More generally, it works for every DP that is a shortest or longest path through a grid. If memory is tight but not that tight, storing one bit or two bits per cell (which neighbour was used) is simpler and often enough.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{\code{lower\_bound} or \code{upper\_bound}.} Test the LIS code on $5, 5$. The answer is 1 for strictly increasing and 2 for non-decreasing.
+\item \textbf{Printing $t$ as the answer.} Its length is right, but its elements need not form a subsequence. Follow the predecessors.
+\item \textbf{``Ends at $i$'' and ``within the first $i$''.} $L_i$ is of the first kind, so the answer is a maximum over all $i$. $C(i, j)$ is of the second kind, so the answer is one cell.
+\item \textbf{Shifted indices.} In the tables, row $i$ is a prefix of length $i$, so its last letter is \code{a[i-1]} in C++.
+\item \textbf{Common substrings.} If the common part has to be contiguous, use a different state: the longest common \emph{suffix} of the two prefixes. It is $0$ when the last letters differ.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Increasing Subsequence}{https://cses.fi/problemset/task/1145}{Easy}
+\prob{CSES}{Longest Common Subsequence}{https://cses.fi/problemset/task/3403}{Easy}
+\prob{CSES}{Edit Distance}{https://cses.fi/problemset/task/1639}{Easy}
+\prob{Library Checker}{Longest Increasing Subsequence}{https://judge.yosupo.jp/problem/longest_increasing_subsequence}{Easy}
+\prob{Codeforces}{Good Sequences}{https://codeforces.com/problemset/problem/264/B}{1500}
+\prob{Kattis}{Prince and Princess}{https://open.kattis.com/problems/princeandprincess}{Medium}
+\prob{Codeforces}{Catching Cheaters}{https://codeforces.com/problemset/problem/1446/B}{1800}
+\prob{AtCoder}{Useless for LIS}{https://atcoder.jp/contests/abc354/tasks/abc354_f}{Medium}
+\prob{Codeforces}{Gargari and Permutations}{https://codeforces.com/problemset/problem/463/D}{1900}
+\prob{Codeforces}{Changing a String}{https://codeforces.com/problemset/problem/56/D}{2100}
+\prob{Codeforces}{LIS of Sequence}{https://codeforces.com/problemset/problem/486/E}{2200}
+\prob{Codeforces}{LCIS}{https://codeforces.com/problemset/problem/10/D}{2800}
+\end{problems}

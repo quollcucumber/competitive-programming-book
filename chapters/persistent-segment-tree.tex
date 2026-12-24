@@ -1,0 +1,146 @@
+\chapter{Persistent Segment Trees}\label{ch:persistent-segment-tree}
+\chapterinfo{3}{\chref{segment-tree}, \chref{dynamic-segment-tree}, \chref{coordinate-compression}}{$O(\log n)$ time and $O(\log n)$ new nodes per update; queries on any old version in $O(\log n)$}
+
+A normal data structure forgets. After \code{a[5] = 0}, the old value of \code{a[5]} is gone. Suppose instead that every update creates a new \emph{version}, and that queries may ask about any version: ``what was the sum of positions 2 to 6 after the third update?'' Updates may also start from any version, so the history can branch, like copies of a document that are edited separately.
+
+Let the array have $n$ elements and let there be $q$ updates. Copying the whole array for each update takes $O(nq)$ time and memory, around $4 \cdot 10^{10}$ numbers for $n = q = 200\,000$. Yet one update changes only one element, so nearly everything we copy is identical to what we had. A data structure that keeps all its versions usable is called \emph{persistent}, and the way to get there cheaply is to share the identical parts.
+
+\section{Path copying}
+
+Take a segment tree in which every node stores the indices of its two children, as in \chref{dynamic-segment-tree}. The depth of a node is its distance from the root. A point update changes the sums on one path from the root to a leaf, which has at most $h + 1$ nodes, where $h = \lceil \log_2 n\rceil$. All other nodes keep their sums.
+
+So we follow one strict rule: \emph{never change a node that already exists}. When a node on the path should get a new sum, create a new node with that sum. One of its children is the new node made one level lower. Its other child is the old, untouched one, which we simply point to.
+
+\begin{example}[One update on eight positions]
+Version 0 stores $3, 1, 4, 1, 5, 9, 2, 6$ at positions $0$ to $7$. We create version 1 by setting position 5 to 0. The nodes that contain position 5 are $[0,8)$, $[4,8)$, $[4,6)$ and the leaf itself. Their sums were $31, 22, 14, 9$ and become $22, 13, 5, 0$.
+
+\begin{center}
+\begin{tikzpicture}[a/.style={draw=ink,fill=soft,minimum width=0.6cm,minimum height=0.48cm,inner sep=1pt,font=\small},
+ b/.style={a,draw=accent,fill=warm,thick},k/.style={font=\scriptsize,text=black!60}]
+\foreach \v [count=\i from 0] in {3,1,4,1,5,9,2,6}{\node[a](l\i) at (1.3*\i,0){\v};\node[k,below=1pt of l\i]{\i};}
+\node[a](p0) at (0.65,1.1){4};\node[a](p1) at (3.25,1.1){5};\node[a](p2) at (5.85,1.1){14};\node[a](p3) at (8.45,1.1){8};
+\node[a](q0) at (1.95,2.2){9};\node[a](q1) at (7.15,2.2){22};\node[a](r) at (4.1,3.3){31};
+\draw (r)--(q0) (r)--(q1) (q0)--(p0) (q0)--(p1) (q1)--(p2) (q1)--(p3) (p0)--(l0) (p0)--(l1) (p1)--(l2) (p1)--(l3) (p2)--(l4) (p2)--(l5) (p3)--(l6) (p3)--(l7);
+\node[b](R) at (10.6,3.9){22};\node[b](Q) at (11.2,2.7){13};\node[b](P) at (11.2,1.5){5};\node[b](L) at (11.6,0){0};
+\begin{scope}[accent,thick]\draw (R)--(Q)--(P)--(L);
+\draw[dashed] (R) to[bend right=12] (q0) (Q)--(p3) (P) to[out=-125,in=30] (l4);\end{scope}
+\node[k,above=1pt of r]{version 0};\node[k,above=1pt of R]{version 1};
+\end{tikzpicture}
+\end{center}
+
+The red nodes are new. A dashed line goes to an old node that version 1 shares with version 0. Starting from the root 31 we can only reach old nodes and we read the old array. Starting from the root 22 we read the new one. For the sum of positions 4 to 7 in version 1, one step gives 13.
+\end{example}
+
+\begin{idea}
+A version is nothing more than the index of its root. An update returns a new root, and a query is told which root to start from. Queries need no change at all.
+\end{idea}
+
+\begin{claim}\label{clm:persistent-segment-tree-safe}
+After any sequence of updates, every version still represents exactly the array it represented when it was created.
+\end{claim}
+\begin{proof}
+The array of a version is determined by the nodes that can be reached from its root. Every child pointer is set when its node is created, and points to a node that already existed. An update only adds nodes and never writes to existing ones. So the set of nodes reachable from an old root, and their contents, stay the same forever. For the new root, the path to \code{pos} was built with the new value, and each branch off that path is the old subtree, in which nothing should change.
+\end{proof}
+
+\cppfile{persistent-segment-tree/persistent_sum.hpp}{Persistent array with range sums}
+
+Building the first version makes $2n-1$ nodes. Each update makes at most $h+1$ more and takes $O(\log n)$ time. With $n = q = 200\,000$ we have $h = 18$ and at most $400\,000 + 200\,000 \cdot 19 = 4\,200\,000$ nodes of 16 bytes, or 67 MB. A vector that grows by doubling can hold twice that, and more for a moment while it moves its contents, so call \code{t.reserve} with your estimate when the memory limit is tight.
+
+\subsection{Range updates}
+
+The rule ``never change an existing node'' also covers lazy tags. Pushing a tag from a node to its children changes the children, so it must first copy both of them, and the node itself must be a copy as well. A range update then creates several nodes per level.
+
+For range addition, the permanent tags of \chref{dynamic-segment-tree} are better. A tag stays at the node where the update stopped. Nothing is pushed, so an update copies only the nodes that it visits, and a query creates none.
+
+\subsection{When a simpler method is enough}
+
+Persistence costs memory. Two alternatives are worth checking first.
+
+If every update starts from the newest version, and queries only read \emph{single elements} of old versions, keep for each position a list of pairs (version, value), in order of versions. To read position $i$ in version $v$, binary search the list of $i$ for the last pair whose version is at most $v$. This takes $O(1)$ memory per update.
+
+If all updates and queries are known in advance, we can treat the versions as a rooted tree, where the parent of a version is the one it was made from. Walk through this tree by DFS with one ordinary array or segment tree. Apply an update when entering a version, answer the queries on this version, and undo the update when leaving. The memory is $O(n + q)$.
+
+\section{Persistent arrays}
+
+A persistent array only supports reading one position and writing one position. For that we can use the same tree without any sums. The values are stored in the leaves, and inner nodes only lead the way.
+
+There is no need to build version 0 if all values start equal. Let node 0 be a node whose two children are both node 0 and whose value is the initial one. Whichever way we walk from there, we stay at node 0 and read the initial value. It acts as a full tree of any size.
+
+\cppfile{persistent-segment-tree/persistent_array.hpp}{Persistent array}
+
+Any algorithm whose whole state lies in arrays becomes persistent if you replace its arrays by persistent ones, at the price of a factor $O(\log n)$ per access. The state is then a handful of roots. There is one catch: time bounds that are only \emph{amortised} do not survive. An amortised bound says that an expensive operation is paid for by many cheap ones before it. With persistence, one can return to the version just before the expensive operation and perform it again and again. Use a variant with a worst-case bound instead.
+
+\section{The $k$-th smallest element in a range}\label{sec:persistent-segment-tree-kth}
+
+So far versions were part of the question. They are also useful when the problem never mentions time. Consider a fixed array $a_0, \dots, a_{n-1}$ and many queries $(l, r, k)$: if we sorted the elements $a_l, \dots, a_{r-1}$, which one would be at index $k$, counting from 0? Sorting for each query takes $O(n \log n)$, which is far too slow for $200\,000$ queries.
+
+Start with an easier question, with $l = 0$ always. Let $M_i$ be the multiset of the first $i$ elements. If we had a segment tree over the \emph{values}, storing in each node how many elements of $M_r$ fall in the node's interval of values, then we could walk down to the $k$-th smallest: if the left child counts more than $k$ elements, the answer is on the left; otherwise subtract that count from $k$ and go right. And $M_{i+1}$ is $M_i$ with one more element. One insertion changes one path, so a persistent tree can hold all of $M_0, M_1, \dots, M_n$ at once, using $O(n \log n)$ memory.
+
+Now allow any $l$. The elements $a_l, \dots, a_{r-1}$ are those of $M_r$ without those of $M_l$. This is the idea of prefix sums (\chref{prefix-sums}), applied to whole trees. For every interval of values,
+\[ \text{count in } a_l, \dots, a_{r-1} \;=\; \text{count in } M_r \;-\; \text{count in } M_l . \]
+Both trees have the same shape, since both cut the same range of values in the same way. So we walk down in both trees at once and use the difference of the two counts wherever the easier version used one count. We never build the tree of differences. We only look at the at most $h$ pairs of nodes that we need.
+
+\begin{example}[Walking down in two versions]
+Let $a = 2, 0, 3, 1, 2, 3$ and ask for $l = 1$, $r = 5$, $k = 2$. The elements are $0, 3, 1, 2$, and sorted they are $0, 1, 2, 3$, so the answer should be 2. Values lie in $[0, 4)$. In the picture each node shows (count in $M_5$) $-$ (count in $M_1$), where $M_5 = \{2,0,3,1,2\}$ and $M_1 = \{2\}$.
+
+\begin{center}
+\begin{tikzpicture}[a/.style={draw=ink,fill=white,minimum width=1.5cm,minimum height=0.55cm,font=\small},
+ on/.style={a,draw=accent,fill=warm,thick},k/.style={font=\scriptsize,text=black!65}]
+\node[on](r) at (4,0){$5-1=4$};
+\node[a](p) at (1.8,-1.2){$2-0=2$};\node[on](q) at (6.2,-1.2){$3-1=2$};
+\node[a](c0) at (0.7,-2.4){$1-0=1$};\node[a](c1) at (2.9,-2.4){$1-0=1$};
+\node[on](c2) at (5.1,-2.4){$2-1=1$};\node[a](c3) at (7.3,-2.4){$1-0=1$};
+\draw (r)--(p) (p)--(c0) (p)--(c1) (q)--(c3);\draw[accent,very thick,-{Stealth}] (r)--(q);\draw[accent,very thick,-{Stealth}] (q)--(c2);
+\node[k,left=2pt of p]{values $[0,2)$};\node[k,right=2pt of q]{values $[2,4)$};
+\foreach \i in {0,1,2,3}\node[k,below=1pt of c\i]{value \i};
+\end{tikzpicture}
+\end{center}
+
+At the root, the left child holds 2 elements of the range. The indices 0 and 1 are there, so index $k=2$ is on the right, at index $2 - 2 = 0$ within that half. At $[2,4)$ the left child holds 1 element and $0 < 1$, so we go left. We arrive at value 2.
+\end{example}
+
+Values can be large or negative, so we first replace each by its rank among the distinct values. This is allowed because it keeps the order. The queries do not need to be known in advance, since their answers are always elements of $a$.
+
+The next listing holds the counting tree. Its function \code{kth} accepts a list of versions to add and a list of versions to subtract, because this costs nothing extra and we need it below.
+
+\cppfile{persistent-segment-tree/persistent_count.hpp}{Persistent multisets with signed $k$-th search}
+\cppfile{persistent-segment-tree/range_kth.hpp}{$k$-th smallest and count less than, in any range}
+
+Building takes $O(n \log n)$ time and memory. Each query takes $O(\log n)$. The price is memory: $O(n\log n)$ nodes, which is up to about 48 MB for $n = 200\,000$ (each node is 12 bytes, up to 19 nodes per insertion). \chref{merge-sort-tree-wavelet} shows structures for the same queries that need much less memory.
+
+\subsection{The same on tree paths}
+
+Consider a tree with $n$ vertices, a root, and a value on each vertex. Let $M_v$ be the multiset of values on the path from the root to $v$, with both ends included. Then $M_v$ is $M_{parent(v)}$ plus one element, so we get all these versions with $n$ insertions. The history now branches, which persistence allows.
+
+For vertices $u$ and $v$, let $w$ be their lowest common ancestor (\chref{lca}). In $M_u + M_v$, the vertices strictly above $w$ are counted twice though they are not on the path from $u$ to $v$, and $w$ is counted twice though it is on the path once. All others on the path are counted once. So the path is
+\[ M_u + M_v - M_w - M_{parent(w)}, \]
+with the empty multiset for the parent of the root. The call \code{kth(\{u, v\}, \{w, parent\}, k)} with the corresponding roots finds the $k$-th smallest value on the path in $O(\log n)$.
+
+\subsection{Why subtracting works here}
+
+We used that a count over $M_r$ minus a count over $M_l$ is the count over the part between. This needs an operation that can be undone. With maxima there is no such rule: the maximum of $M_r$ and the maximum of $M_l$ do not tell us the maximum of the elements in between. When you design a persistent solution, ask first which prefix (or which order of insertion) makes a query readable from \emph{one or two} versions, and whether those versions can be combined.
+
+The order of insertion is free to choose. We inserted elements by position into a tree over values. We could also insert them in order of value into a tree over positions. Version $i$ would then mark the positions of the $i$ smallest elements, and the number of marks in $[l, r)$ is the number of small elements in that range. In this form a node may store any information about the marks that can be merged from left to right, because a query needs only one version.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Changing a shared node.} A single line such as \code{t[x].sum += v} on an old node silently damages every version that shares it. If an old version gives wrong answers while the newest is right, look for this.
+\item \textbf{Losing roots.} After each update store the returned root. If an operation is skipped, still store a root for that moment, so that version numbers match the statement.
+\item \textbf{Off by one in prefix versions.} With $M_i$ meaning the first $i$ elements and half-open ranges, the pair is $M_r$ and $M_l$. For an inclusive range $[l, r]$ in 1-based numbering it is $M_r$ and $M_{l-1}$.
+\item \textbf{Memory.} Count nodes before you code. Building a full version 0 in every test case, or reserving for the worst case in each of many tests, is a common way to exceed limits.
+\item \textbf{Ranks that differ.} Compress once, using all values that will ever be inserted. A tree built with one numbering cannot be compared with one built with another.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Range Queries and Copies}{https://cses.fi/problemset/task/1737}{Easy}
+\prob{Library Checker}{Persistent Queue}{https://judge.yosupo.jp/problem/persistent_queue}{Easy}
+\prob{oj.uz (IOI 2012)}{Crayfish scrivener}{https://oj.uz/problem/view/IOI12_scrivener}{Medium}
+\prob{Codeforces}{Persistent Bookcase}{https://codeforces.com/problemset/problem/707/D}{2200}
+\prob{Codeforces}{Army Creation}{https://codeforces.com/problemset/problem/813/E}{2200}
+\prob{Codeforces}{Subtree Minimum Query}{https://codeforces.com/problemset/problem/893/F}{2300}
+\prob{Codeforces}{Till I Collapse}{https://codeforces.com/problemset/problem/786/C}{2400}
+\prob{Library Checker}{Persistent Unionfind}{https://judge.yosupo.jp/problem/persistent_unionfind}{Medium}
+\prob{Codeforces}{Destiny}{https://codeforces.com/problemset/problem/840/D}{2500}
+\prob{Codeforces}{The Classic Problem}{https://codeforces.com/problemset/problem/464/E}{3000}
+\end{problems}

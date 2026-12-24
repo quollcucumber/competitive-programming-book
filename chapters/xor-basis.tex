@@ -1,0 +1,208 @@
+\chapter{XOR Basis}\label{ch:xor-basis}
+\chapterinfo{3}{\chref{bit-manipulation}; \chref{gaussian-elimination} gives another view of the same idea}{$O(B)$ per insertion or question for values with $B$ bits}
+
+You are given $n$ non-negative integers and may pick any subset and XOR its members together. What is the largest value you can get? Can you get exactly 1000? How many different values are there? There are $2^n$ subsets, so with $n=10^5$ we cannot go through them.
+
+The way out is that most of the numbers are redundant. If the values have $B$ bits, at most $B$ of them matter, and a table with at most $B$ numbers answers all these questions. That table is called an \emph{XOR basis} or \emph{linear basis}. For values up to $10^{18}$, $B=60$.
+
+\section{Makeable values}
+
+XOR is written $\oplus$. It works on each bit separately, the order of the operands does not matter, and $x\oplus x=0$. So it is pointless to use a number twice, and undoing $\oplus x$ means applying $\oplus x$ again.
+
+Let $S$ be a collection of numbers. Call a value \emph{makeable} from $S$ if it is the XOR of some subset of $S$. The empty subset makes 0. The set of all makeable values is called the \emph{span} of $S$. If $u$ and $v$ are makeable, so is $u\oplus v$: combine the two subsets and drop the elements that occur in both.
+
+Two different collections can have the same span. In particular:
+
+\begin{claim}\label{xor-basis-replace}
+If $a$ and $b$ are in the collection, replacing $a$ by $a\oplus b$ does not change the span.
+\end{claim}
+\begin{proof}
+Everything makeable from the new collection is makeable from the old one, because $a\oplus b$ is. In the other direction $a=(a\oplus b)\oplus b$ is makeable from the new collection, so nothing is lost.
+\end{proof}
+
+This is the same as adding one row to another in \chref{gaussian-elimination}, with each number as a row of bits. We may therefore simplify the collection step by step. The goal is a form in which every question is easy.
+
+\section{One number per leading bit}
+
+The \emph{leading bit} of a positive number is the position of its highest 1. Bits are numbered from 0 at the low end, so the leading bit of $12=1100_2$ is 3.
+
+\begin{idea}
+Keep at most one number for each leading bit. If a new number has the same leading bit as a stored one, XOR the two. The leading bits cancel, and what remains has a lower leading bit, or is 0.
+\end{idea}
+
+Let \code{vec[b]} be the stored number with leading bit $b$, or 0 if there is none. To insert $x$, go through the bits from high to low. If bit $b$ of $x$ is 1 and \code{vec[b]} exists, replace $x$ by \code{x \^{} vec[b]}. That clears bit $b$ and only touches bits below $b$ in addition, so bits that were already treated stay as they are. In the end either $x=0$, and the number was redundant, or $x$ has a leading bit $h$ for which \code{vec[h]} is empty, and we store it there.
+
+\begin{example}
+Insert $12, 10, 6, 5$, which are $1100$, $1010$, $0110$, $0101$ in binary.
+\begin{center}\small
+\begin{tabular}{@{}cllccc@{}}\toprule
+Insert & Reduction & Result & \code{vec[3]} & \code{vec[2]} & \code{vec[1]}\\\midrule
+12 & none & stored at bit 3 & 1100 & -- & --\\
+10 & $1010\oplus1100=0110$ & stored at bit 2 & 1100 & 0110 & --\\
+6 & $0110\oplus0110=0$ & redundant & 1100 & 0110 & --\\
+5 & $0101\oplus0110=0011$ & stored at bit 1 & 1100 & 0110 & 0011\\\bottomrule
+\end{tabular}
+\end{center}
+The 6 was redundant because $6=12\oplus10$. The span of $\{12,10,6,5\}$ equals the span of $\{12,6,3\}$. It has the 8 elements $0,3,5,6,9,10,12,15$.
+\end{example}
+
+\subsection{Why it works}
+
+Let $r$ be the number of stored vectors, called the \emph{rank}.
+
+\begin{theorem}
+After inserting all numbers, the stored vectors have the same span as the numbers. Different subsets of the stored vectors make different values, so there are exactly $2^r$ makeable values.
+\end{theorem}
+\begin{proof}
+The first part follows from Claim \ref{xor-basis-replace}: during an insertion we have the stored vectors together with $x$, and we only replace $x$ by $x\oplus{}$a stored vector. Dropping $x$ when it is 0 does not change the span either.
+
+For the second part, suppose two different subsets make the same value. XOR them together. The common elements cancel, and we get a \emph{non-empty} set of stored vectors with XOR 0. Look at the vector in it with the highest leading bit $h$. All other vectors in the set have lower leading bits, so none of them has a 1 at bit $h$. Hence bit $h$ of the XOR is 1, a contradiction.
+\end{proof}
+
+A collection in which no non-empty subset has XOR 0 is called \emph{linearly independent}. The theorem says that the stored vectors are independent. Since their leading bits are different, there are at most $B$ of them. Also, the rank depends only on the numbers and not on the order of insertion, because $2^r$ is the size of the span.
+
+\begin{claim}
+A value $x$ is makeable exactly when reducing it with the stored vectors ends at 0.
+\end{claim}
+\begin{proof}
+If the reduction ends at 0, then $x$ is the XOR of the vectors used. If it ends at some $y\ne0$, then $x$ and $y$ are both makeable or both not. The leading bit $h$ of $y$ has no stored vector. But the XOR of a non-empty set of stored vectors has a leading bit that belongs to one of them, as in the proof above. So $y$ is not makeable.
+\end{proof}
+
+\subsection{The largest XOR}
+
+Go from the highest bit down and keep a current value, starting with 0. For each stored vector \code{vec[b]}, XOR it into the value if that makes the value larger. The vector's leading bit is $b$, so it changes bit $b$ and lower ones only. The value gets larger exactly when its bit $b$ was 0.
+
+This is right because a higher bit is worth more than all lower bits together. The bits above $b$ are final when we reach $b$, and vectors with lower leading bits cannot influence bit $b$. So setting bit $b$ to 1 now, whenever possible, is always the best choice, whatever happens below. For the example: $0\to12$, then $12\oplus6=10$ is smaller, so stay at 12, then $12\oplus3=15$. The answer is 15.
+
+If the start is some number $s$ instead of 0, the same loop computes the largest $s\oplus v$ over all makeable $v$. For the smallest $s \oplus v$, clear each bit that can be cleared. The reduction does exactly that.
+
+\cppfile{xor-basis/xor_basis.hpp}{XOR basis for values below $2^{60}$}
+
+Inserting $n$ numbers costs $O(nB)$. Memory is $O(B)$, regardless of $n$.
+
+\subsection{How many subsets make a value?}
+
+There are $2^n$ subsets of the $n$ given numbers but only $2^r$ values. They are spread evenly:
+
+\begin{claim}
+Each makeable value is the XOR of exactly $2^{n-r}$ subsets of the given $n$ numbers.
+\end{claim}
+\begin{proof}
+Let $r$ of the original numbers be those for which the insertion succeeded. They already have the full span, because the other numbers were makeable when they arrived. There are $2^r$ subsets of them and $2^r$ values, so each value is made by exactly one of these subsets. Now choose any subset of the other $n-r$ numbers, in $2^{n-r}$ ways, and let its XOR be $u$. To reach a target $t$, the $r$ special numbers must make $t\oplus u$, which is possible in exactly one way.
+\end{proof}
+
+In the example, $n=4$ and $r=3$, so every value is made by 2 subsets. For instance, 0 is made by the empty set and by $\{12,10,6\}$.
+
+\section{The \texorpdfstring{$k$}{k}-th smallest value}
+
+List the makeable values in increasing order, with index 0 for the value 0. How do we find the one with index $k$, when there may be $2^{60}$ of them?
+
+It would be nice if the binary digits of $k$ told us directly which vectors to use. For the plain table this fails: with vectors $12,6,3$, using $6$ gives $0110$, but using $6$ and $3$ gives $0101$, which is smaller. The trouble is that 6 has a 1 at bit 1, the leading bit of 3.
+
+So clean up further. For every leading bit $b$ in the table, make sure that no \emph{other} vector has a 1 at bit $b$. If \code{vec[c]} with $c>b$ has a 1 at bit $b$, replace it by \code{vec[c] \^{} vec[b]}. This is the reduced row echelon form again.
+
+\begin{center}
+\begin{tikzpicture}[x=0.55cm,y=0.6cm,font=\small]
+\foreach \x/\rows/\t in {0/{{1,1,0,0},{0,1,1,0},{0,0,1,1}}/{12, 6, 3},9/{{1,0,0,1},{0,1,0,1},{0,0,1,1}}/{9, 5, 3}}{
+\begin{scope}[xshift=\x*0.55cm]
+\foreach \c in {1,2,3}{\fill[soft] (\c-0.5,-0.5) rectangle ++(1,-3);\fill[accent!35] (\c-0.5,-\c+0.5) rectangle ++(1,-1);}
+\foreach \r [count=\i] in \rows {\foreach \v [count=\c] in \r {\node at (\c,-\i) {\v};}}
+\foreach \b [count=\c] in {3,2,1,0}{\node[font=\scriptsize,text=ink!60] at (\c,0) {\b};}
+\node at (2.5,-4.2) {vectors \t};
+\end{scope}}
+\draw[->,>={Stealth},accent,very thick] (6,-2)--(8,-2);
+\node[font=\scriptsize,text=ink!60,anchor=east] at (0.3,0) {bit};
+\end{tikzpicture}
+\end{center}
+
+Now let $v_0<v_1<\dots<v_{r-1}$ be the cleaned vectors, with leading bits $b_0<b_1<\dots<b_{r-1}$. In the XOR of any subset of them, bit $b_i$ is 1 exactly when $v_i$ is used.
+
+\begin{claim}
+The value with index $k$ is the XOR of those $v_i$ for which bit $i$ of $k$ is 1.
+\end{claim}
+\begin{proof}
+We show that a larger index gives a larger value. Then the $2^r$ indices list all values in increasing order. Take $k<k'$ and let $i$ be the highest bit in which they differ. So $k$ has 0 and $k'$ has 1 there. Both use the same vectors above $v_i$, and those contribute equally. The difference is caused by $v_i$ and smaller vectors, which only have bits up to $b_i$. So the two values agree above bit $b_i$, and at bit $b_i$ the first has 0 and the second has 1. The second is larger.
+\end{proof}
+
+For the example the cleaned vectors are $3,5,9$. Index $k=5=101_2$ gives $3\oplus9=10$, and indeed the sorted list $0,3,5,6,9,10,12,15$ has 10 at index 5.
+
+\cppfile{xor-basis/kth.hpp}{The $k$-th smallest makeable value}
+
+In the constructor, the vectors are treated from the lowest leading bit up, so \code{basis.vec[low]} is already clean when it is used.
+
+\textbf{Empty subset not allowed?} Then 0 is still makeable if some insertion failed ($r<n$), by the subset that makes the failed number together with that number. If all insertions succeeded, 0 is not makeable from a non-empty subset. In that case drop index 0 from the list, which shifts all indices by one.
+
+\section{Subarrays: keep the latest positions}
+
+Now the numbers form an array $a_0,\dots,a_{n-1}$, and each question gives $l\le r$ and asks for the largest XOR of a subset of $a_l,\dots,a_r$. One way is a segment tree or sparse table whose nodes hold bases. Merging two bases means inserting up to $B$ vectors into the other table, for $O(B^2)$ per merge. With $B=30$ and several hundred thousand questions this is slow.
+
+A better way answers all questions with right end $r$ from one table. We sweep $r$ from left to right and keep the basis of the prefix $a_0,\dots,a_r$. The table should tell us which part of the basis is still available when the first $l$ elements are taken away. So a vector should depend on elements that are as late as possible.
+
+\begin{idea}
+Store with each vector a position $p$, with the promise that the vector is makeable from $a_p,\dots,a_r$. When two vectors with the same leading bit meet, keep the one with the \emph{later} position in the table. XOR it into the other one, and pass that result on with the \emph{earlier} position.
+\end{idea}
+
+The promise survives. If $s$ is makeable from $a_p,\dots,a_r$ and $t$ from $a_q,\dots,a_r$ with $q<p$, then $s\oplus t$ is makeable from $a_q,\dots,a_r$, so it gets the earlier position $q$.
+
+\begin{example}
+Let $a=[6,5,3,4]$, in binary $110,101,011,100$. An entry $v@p$ is the vector $v$ with position $p$.
+\begin{center}\small
+\begin{tabular}{@{}cp{7.6cm}ccc@{}}\toprule
+$r$ & What happens to $a_r@r$ & bit 2 & bit 1 & bit 0\\\midrule
+0 & $6@0$ is stored & $6@0$ & -- & --\\
+1 & $5@1$ meets $6@0$ and is later, so it takes the place. $6\oplus5=3$ moves on with position 0. & $5@1$ & $3@0$ & --\\
+2 & $3@2$ meets $3@0$ and takes the place. $3\oplus3=0$, done. & $5@1$ & $3@2$ & --\\
+3 & $4@3$ meets $5@1$ and takes the place. $5\oplus4=1$ moves on with position 1. & $4@3$ & $3@2$ & $1@1$\\\bottomrule
+\end{tabular}
+\end{center}
+For $l=2$, $r=3$ use the row $r=3$ and only vectors with position at least 2: these are 4 and 3, and the maximum is 7. Directly: the subarray is $[3,4]$ and $3\oplus4=7$. For $l=0$, $r=1$ use the row $r=1$: $5$, then $5\oplus3=6$, so the maximum is 6. The subarray $[6,5]$ makes $0,6,5,3$.
+\end{example}
+
+\begin{theorem}
+After processing $a_r$, for every $l\le r$ the stored vectors with position at least $l$ have the same span as $a_l,\dots,a_r$.
+\end{theorem}
+\begin{proof}
+By induction on $r$. Take the table for $r-1$ and add the travelling vector $a_r$ with position $r$. For each $l$, the vectors with position at least $l$, including the travelling one, have the span of $a_l,\dots,a_r$. We show that a meeting does not change this for any $l$.
+
+In a meeting, a vector $s$ with the later position $p$ and a vector $t$ with the earlier position $q$ are replaced by $s$ with position $p$ and $s\oplus t$ with position $q$. If $l\le q$, both are included before and after, and the span is the same by Claim \ref{xor-basis-replace}. If $q<l\le p$, only $s$ is included before and after. If $l>p$, neither is included. (Two positions are never equal, because each step brings one new position and the others only move around.) The process ends when the travelling vector finds an empty place or becomes 0, and neither changes a span.
+\end{proof}
+
+The vectors with position at least $l$ still have different leading bits. So they form a proper XOR basis for the subarray, and every question of this chapter can be asked of it.
+
+\cppfile{xor-basis/range_basis.hpp}{Bases of all subarrays}
+
+Building takes $O(nB)$ time and each question $O(B)$. Storing all snapshots takes $2nB$ integers. That is 120 MB for $n=5\cdot10^5$ and $B=30$. If memory is short, read all questions first, group them by $r$, and keep only the current table.
+
+\subsection{Deletions}
+
+A basis does not support removing a number easily, since a stored vector may be a mixture. But if you know in advance when each number will be removed, use the removal time as its position. The proof above only needs that positions can be compared; if two are equal, either may stay. At time $t$, use only vectors whose removal time is later than $t$. If the removal times are not known in advance, this does not work, and maintaining a basis takes considerably more bookkeeping, which we do not cover here. For problems where all events can be read first, \chref{offline-dynamic-connectivity} shows another general way to avoid deletions.
+
+\section{Vectors that do not fit in an integer}
+
+Nothing used the fact that the numbers are integers, apart from comparing sizes. The same algorithm works for sets of up to several thousand elements stored as \code{bitset}, where XOR is the symmetric difference: the elements in exactly one of the two sets. Insertion then costs $O(B^2/64)$ for length $B$. It also works modulo any prime $p$: to clear a leading entry, subtract the right multiple of the stored vector, and $2^r$ becomes $p^r$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Shifting an \code{int}.} \code{1 << b} overflows for $b\ge31$. Write \code{1LL << b}.
+\item \textbf{Too few bits.} Values up to $10^{18}$ need bits 0 to 59. Values up to $10^9$ need bits 0 to 29.
+\item \textbf{The empty subset.} Check whether the statement allows it. It decides whether 0 counts and shifts the index in the $k$-th value.
+\item \textbf{$k$-th value from an unclean table.} The maximum works with any table, but the $k$-th value needs the cleaned one.
+\item \textbf{Stopping at the first vector that is too old.} In the range version, positions are not sorted by bit. Skip old vectors and continue with lower bits.
+\item \textbf{XOR of a subarray is different.} If the chosen elements must be consecutive, use prefix XORs and a trie (\chref{tries}). A basis is for arbitrary subsets.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Maximum Xor Subset}{https://cses.fi/problemset/task/3191}{Easy}
+\prob{CSES}{Number of Subset Xors}{https://cses.fi/problemset/task/3211}{Easy}
+\prob{Kattis}{Xor Maximization}{https://open.kattis.com/problems/xormax}{Easy}
+\prob{AtCoder}{Xor Sum 3}{https://atcoder.jp/contests/abc141/tasks/abc141_f}{Medium}
+\prob{AtCoder}{Partial Xor Enumeration}{https://atcoder.jp/contests/abc283/tasks/abc283_g}{Medium}
+\prob{Codeforces}{Square Subsets}{https://codeforces.com/problemset/problem/895/C}{2000}
+\prob{Codeforces}{(Zero XOR Subset)-less}{https://codeforces.com/problemset/problem/1101/G}{2300}
+\prob{Codeforces}{Shortest Path Problem?}{https://codeforces.com/problemset/problem/845/G}{2300}
+\prob{Codeforces}{Mahmoud and Ehab and yet another xor task}{https://codeforces.com/problemset/problem/959/F}{2400}
+\prob{Codeforces}{Ivan and Burgers}{https://codeforces.com/problemset/problem/1100/F}{2500}
+\prob{Codeforces}{Xor-matic Number of the Graph}{https://codeforces.com/problemset/problem/724/G}{2600}
+\prob{Codeforces}{Duff as a Queen}{https://codeforces.com/problemset/problem/587/E}{2900}
+\end{problems}

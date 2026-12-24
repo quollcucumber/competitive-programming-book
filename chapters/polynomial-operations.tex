@@ -1,0 +1,285 @@
+\chapter{Formal Power Series Operations}\label{ch:polynomial-operations}
+\chapterinfo{5}{\chref{ntt}, \chref{modular-arithmetic}}{$O(n \log n)$ for inverse, log, exp, square root, power and division; $O(n \log^2 n)$ for evaluation at $n$ points}
+
+With the transforms of \chref{ntt} we can multiply two polynomials with $n$ coefficients in $O(n \log n)$ steps. This chapter builds everything else on top of that one operation: dividing, taking square roots, logarithms and exponentials, raising to a huge power, and evaluating a polynomial at many points.
+
+The main customer is counting. In \chref{generating-functions} the answer to a counting problem often turns out to be a coefficient of something like $1/(1 - x - x^2)$ or $e^{x + x^2/2}$. The tools here turn such a formula into its first $n$ coefficients.
+
+\section{Series that never need a value}
+
+A \emph{formal power series} is an endless list of coefficients $a_0, a_1, a_2, \dots$, written
+\[ a(x) = a_0 + a_1 x + a_2 x^2 + \cdots . \]
+The word \emph{formal} says that we never put a number in for $x$. So there is no question of whether the sum converges. The powers of $x$ only mark the positions in the list. Series are added position by position and multiplied like polynomials: the coefficient of $x^k$ in $a(x)b(x)$ is $\sum_{i+j=k} a_i b_j$, a finite sum. We write $[x^k]\,a(x)$ for the coefficient $a_k$.
+
+A computer can store only the first $n$ coefficients. We say that two series are equal \emph{modulo $x^n$}, written $a \equiv b \pmod{x^n}$, if their first $n$ coefficients agree. This fits with multiplication, because the first $n$ coefficients of a product depend only on the first $n$ coefficients of the factors.
+
+All coefficients are numbers modulo a prime $p$, here $998244353$, and we always assume $n \le p$.
+
+\section{The inverse}
+
+The \emph{inverse} of $a(x)$ is the series $g(x)$ with $a(x)g(x) = 1$. For example, $(1 - x)(1 + x + x^2 + \cdots) = 1$, since every power of $x$ except $x^0$ appears once with a plus and once with a minus. So $1 + x + x^2 + \cdots$ is the inverse of $1 - x$.
+
+Compare coefficients in $a(x)g(x) = 1$. Position $0$ says $a_0 g_0 = 1$. Position $k > 0$ says $a_0 g_k + a_1 g_{k-1} + \dots + a_k g_0 = 0$, so
+\[ g_0 = \frac1{a_0}, \qquad g_k = -\frac{1}{a_0} \sum_{j=1}^{k} a_j g_{k-j}. \]
+Two things follow. The inverse exists exactly when $a_0 \ne 0$, and there is only one. But computing it this way costs $O(n^2)$.
+
+\subsection{Doubling the number of correct coefficients}
+
+Suppose we already have a polynomial $g$ that is right in its first $m$ coefficients. Then $ag$ starts with $1, 0, 0, \dots, 0$, and the first possible error is at $x^m$:
+\[ a g = 1 + x^m e \quad\text{for some series } e, \qquad\text{so}\qquad 1 - ag = -x^m e . \]
+The error is divisible by $x^m$. Squaring it makes it divisible by $x^{2m}$. That is what we want, if we can turn the square into a new $g$. Multiply out:
+\[ x^{2m} e^2 = (1 - ag)^2 = 1 - 2ag + a^2g^2 = 1 - a \cdot \bigl(2g - a g^2\bigr). \]
+So $a \cdot (2g - ag^2) \equiv 1 \pmod{x^{2m}}$, and the bracket is the inverse modulo $x^{2m}$.
+
+\begin{idea}
+If $g$ is the inverse of $a$ modulo $x^m$, then $g\,(2 - a g)$ is the inverse of $a$ modulo $x^{2m}$. Start with the single number $1/a_0$ and double until there are $n$ correct coefficients.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[x=0.6cm,y=0.62cm,>={Stealth}]
+\foreach \y/\m in {0/1,1/2,2/4,3/8}{
+ \foreach \i in {0,...,15}{\draw[ink!25] (\i,-\y*1.25) rectangle (\i+1,-\y*1.25-0.8);}
+ \foreach \i in {1,...,\m}{\draw[ink!60,fill=mint] (\i-1,-\y*1.25) rectangle (\i,-\y*1.25-0.8);}
+ \node[anchor=west,font=\small] at (16.4,-\y*1.25-0.4) {\m\ correct};}
+\foreach \y in {0,1,2}{\draw[->,accent,thick] (-0.35,-\y*1.25-0.4) to[bend right=50] (-0.35,-\y*1.25-1.65);}
+\end{tikzpicture}
+\end{center}
+
+\begin{example}
+Let $a = 1 - x - x^2$.
+
+Start with $g = 1$, correct modulo $x$. Then $2 - ag = 1 + x + x^2$, and modulo $x^2$ the new $g$ is $1 + x$.
+
+Next, $ag = (1 - x - x^2)(1 + x) = 1 - 2x^2 - x^3$. As promised, there is nothing at $x^1$. So $2 - ag = 1 + 2x^2 + x^3$, and
+\[ g \cdot (2 - ag) = (1 + x)(1 + 2x^2 + x^3) \equiv 1 + x + 2x^2 + 3x^3 \pmod{x^4}. \]
+These are Fibonacci numbers. The equation $g_k = g_{k-1} + g_{k-2}$ is what $a g = 1$ says at position $k \ge 2$.
+\end{example}
+
+The step from $m$ to $2m$ costs a few transforms of length $4m$. Summing over $m = 1, 2, 4, \dots$ gives a total proportional to $n + n/2 + n/4 + \dots < 2n$, times $\log n$. So the whole computation is $O(n \log n)$, only a constant factor more than its last step.
+
+\cppfile{polynomial-operations/inverse.hpp}{The inverse of a power series}
+
+The transform length must hold the whole product $p\,g^2$, where $p$ is $a$ cut to $2m$ coefficients. Its degree is at most $(2m - 1) + 2(m - 1) = 4m - 3$, so length $4m$ is enough and nothing wraps around.
+
+\section{Newton's method}
+
+The same doubling works for many other equations. Suppose we want the series $g^*$ that solves $F(g^*) = 0$, where $F(y)$ is an expression in $y$ whose coefficients may be power series. For the inverse, $F(y) = 1/y - a$. For the square root, $F(y) = y^2 - a$.
+
+Suppose $g$ agrees with the solution $g^*$ modulo $x^m$, and let $d = g^* - g$ be the part that is missing. It is divisible by $x^m$. For a power of $y$ the binomial theorem gives
+\[ (g + d)^k = g^k + k g^{k-1} d + d^2 \cdot (\text{more terms}). \]
+Here $k g^{k-1}$ is the derivative of $y^k$ at $g$. Adding up such powers with coefficients, we get for general $F$
+\begin{equation}\label{polynomial-operations:taylor}
+F(g + d) = F(g) + F'(g)\, d + d^2 \cdot (\text{some power series}),
+\end{equation}
+where $F'$ is the derivative with respect to $y$. The left side is $F(g^*) = 0$. The last term is divisible by $x^{2m}$. So
+\[ 0 \equiv F(g) + F'(g)\,d \pmod{x^{2m}}, \qquad\text{that is}\qquad g^* \equiv g - \frac{F(g)}{F'(g)} \pmod{x^{2m}}. \]
+We may divide by $F'(g)$ as long as its constant term is not zero.
+
+\begin{idea}[Newton's step]
+Replace $g$ by $g - F(g)/F'(g)$. The number of correct coefficients doubles.
+\end{idea}
+
+Equation (\ref{polynomial-operations:taylor}) was derived for sums of powers of $y$. We will also use it for $1/y$ and $\ln y$. Both can be written as sums of powers of $y - g$ around any $g$ with $g_0 \ne 0$. For instance,
+\[ \frac1{g+d} = \frac1g \cdot \frac{1}{1 + d/g} = \frac1g - \frac{d}{g^2} + \frac{d^2}{g^3} - \cdots, \]
+which has the required shape. The sum makes sense because $d$ has no constant term, so each position receives only finitely many contributions.
+
+For the inverse, $F'(y) = -1/y^2$, and the step is $g + (1/g - a)\,g^2 = 2g - ag^2$. That is the formula we found by squaring.
+
+\section{Logarithm and exponential}
+
+\subsection{Derivatives without limits}
+
+The \emph{derivative} of a series is defined by the rule from school:
+\[ a'(x) = a_1 + 2a_2 x + 3a_3x^2 + \cdots . \]
+The product rule $(ab)' = a'b + ab'$ still holds. By linearity it is enough to check it for $a = x^i$, $b = x^j$, where it says $(i + j)x^{i+j-1} = i\,x^{i+j-1} + j\,x^{i+j-1}$. Going back, the \emph{integral} divides the coefficient of $x^{i}$ by $i + 1$ and moves it to $x^{i+1}$. We choose constant term $0$. Dividing by $i + 1 < p$ is allowed modulo $p$, and this is why we need $n \le p$.
+
+A series with derivative $0$ has only a constant term (up to $x^{p-1}$). So two series with the same derivative and the same constant term are equal. We will use this several times.
+
+\subsection{The logarithm}
+
+In calculus, $(\ln a)' = a'/a$. We take this as the definition. For a series with $a_0 = 1$, let $\ln a$ be the series with constant term $0$ and derivative $a'/a$:
+\[ \ln a = \int \frac{a'(x)}{a(x)}\,dx . \]
+One inverse, one product and one pass each for the derivative and the integral compute it in $O(n \log n)$.
+
+The familiar rule survives: $\ln(ab) = \ln a + \ln b$. Both sides have constant term $0$, and the derivatives agree because $(ab)'/(ab) = a'/a + b'/b$. In particular $\ln(a^k) = k \ln a$.
+
+As an example, take $a = 1/(1-x)$. Then $\ln a = -\ln(1 - x)$, whose derivative is $1/(1-x) = 1 + x + x^2 + \cdots$. Integrating,
+\begin{equation}\label{polynomial-operations:log}
+\ln \frac1{1-x} = x + \frac{x^2}2 + \frac{x^3}3 + \cdots .
+\end{equation}
+
+\subsection{The exponential}
+
+For a series with $a_0 = 0$, define
+\[ e^{a} = 1 + a + \frac{a^2}{2!} + \frac{a^3}{3!} + \cdots . \]
+Since $a^k$ starts at $x^k$ or later, each coefficient is a finite sum. Taking the derivative term by term, $a^k/k!$ becomes $a' \cdot a^{k-1}/(k-1)!$, so $(e^a)' = a' e^a$. Therefore $\ln(e^a)$ has derivative $a'$ and constant term $0$, and is equal to $a$. It also works the other way round. If $\ln u = \ln v$, then $\ln(u/v) = 0$, so $u/v$ has derivative $0$ and constant term $1$, which means $u = v$. With $u = e^{\ln b}$ and $v = b$ this gives $e^{\ln b} = b$. (Modulo $p$ we may not write $1/k!$ for $k \ge p$. Those terms start beyond $x^{p-1}$, and we never look there.)
+
+The equation $g' = a'g$ for $g = e^a$ already gives an algorithm. Compare the coefficients of $x^{i-1}$:
+\begin{equation}\label{polynomial-operations:slowexp}
+i\,g_i = \sum_{j=1}^{i} j\,a_j\,g_{i-j}, \qquad g_0 = 1.
+\end{equation}
+This takes $O(n^2)$ steps and four lines of code. For $n \le 5000$, use it.
+
+For large $n$, use Newton's step. The unknown $g = e^a$ solves $\ln g - a = 0$, so $F(y) = \ln y - a$ and $F'(y) = 1/y$. The step is
+\[ g - \frac{\ln g - a}{1/g} = g\,(1 - \ln g + a). \]
+It starts with $g = 1$. Each step computes a logarithm of twice the length, and the lengths double, so the total is $O(n \log n)$ again.
+
+\begin{example}
+Let $a = x + \frac{x^2}{2}$, and find $e^a$ modulo $x^4$.
+
+From $g = 1$: $\ln 1 = 0$, so the new $g$ is $1 + a \equiv 1 + x \pmod{x^2}$.
+
+From $g = 1 + x$: here $\ln(1 + x) = x - \frac{x^2}2 + \frac{x^3}3 - \cdots$, so
+\[ 1 - \ln g + a \equiv 1 + x^2 - \tfrac{x^3}{3}, \qquad g \to (1 + x)\bigl(1 + x^2 - \tfrac{x^3}3\bigr) \equiv 1 + x + x^2 + \tfrac23x^3 \pmod{x^4}. \]
+
+The slow formula agrees. With $a_1 = 1$ and $a_2 = \frac12$ it reads $i g_i = g_{i-1} + g_{i-2}$, so $g_1 = 1$, $2g_2 = 2$ gives $g_2 = 1$, and $3g_3 = 2$ gives $g_3 = \frac23$.
+\end{example}
+
+\cppfile{polynomial-operations/log_exp.hpp}{Logarithm and exponential}
+
+The integral needs $1/i$ for all $i \le n$. The recurrence $1/i = -\lfloor p/i \rfloor \cdot 1/(p \bmod i)$ is explained in \chref{modular-arithmetic}.
+
+\section{Square roots and powers}
+
+\subsection{Square root}
+
+We want $g$ with $g^2 = a$. With $F(y) = y^2 - a$ and $F'(y) = 2y$, the step is
+\[ g - \frac{g^2 - a}{2g} = \frac12\Bigl(g + \frac ag\Bigr). \]
+The starting value is a number whose square is $a_0$. If $a_0 = 1$, start with $1$ (the other choice, $-1$, gives $-g$).
+
+Take $a = 1 + 2x + 3x^2$. From $g = 1$ we get $\frac12(1 + 1 + 2x) = 1 + x$ modulo $x^2$. Next, $a/(1 + x) \equiv 1 + x + 2x^2 - 2x^3$ modulo $x^4$, and the average with $1 + x$ is $g = 1 + x + x^2 - x^3$. Squaring gives $1 + 2x + 3x^2 + 0x^3$ plus higher terms, as it should.
+
+In the general case, let $a_z$ be the first nonzero coefficient, so $a = x^z(a_z + a_{z+1}x + \cdots)$. A square root exists only if $z$ is even and $a_z$ is a square modulo $p$, because the first term of $g^2$ is the square of the first term of $g$. Take the root $r$ of $a_z$ with an algorithm from \chref{discrete-log-roots}, divide the series by $x^z a_z$, take the square root of what remains, and multiply by $r x^{z/2}$.
+
+\subsection{Powers}
+
+To raise $a$ to a large power $k$, repeated squaring needs about $\log_2 k$ squarings. When $a_0 = 1$ there is something faster. From $\ln(a^k) = k \ln a$,
+\[ a^k = e^{k \ln a}, \]
+which is one logarithm and one exponential for any $k$. The coefficients of $\ln a$ are numbers modulo $p$, so only $k \bmod p$ matters there.
+
+If $a_0 \ne 1$, separate the first nonzero term as before. Write $a = x^z \cdot a_z \cdot b$ with $b_0 = 1$. Then
+\[ a^k = x^{zk} \cdot a_z^k \cdot b^k . \]
+If $zk \ge n$, all of the first $n$ coefficients are zero. Be careful to test this without overflow. In $a_z^k$ the exponent must not be reduced modulo $p$. By Fermat's little theorem it could be reduced modulo $p - 1$; the code simply uses the full $k$.
+
+\cppfile{polynomial-operations/sqrt_pow.hpp}{Square root and power}
+
+The same formula with $k = \frac12$ is another way to compute square roots, and it gives cube roots with $k = \frac13$, where the fraction means the inverse of $3$ modulo $p$.
+
+\section{Division with remainder}
+
+Now $a$ and $b$ are ordinary polynomials of degrees $N$ and $M$ with $N \ge M$. As with integers, there are unique polynomials $q$ and $r$ with
+\[ a = b\,q + r, \qquad \deg r < M . \]
+The quotient $q$ has degree $K = N - M$. School long division finds it from the top down in $O(NM)$ steps. A power series inverse works from the bottom up. So turn everything upside down.
+
+Let $\operatorname{rev} a$ be $a$ with its coefficients in the opposite order: $\operatorname{rev} a = x^N a(1/x)$. For example, $\operatorname{rev}(2x^3 + 3x^2 + 5) = 2 + 3x + 5x^3$. Put $1/x$ for $x$ in $a = bq + r$ and multiply by $x^N = x^M \cdot x^K$:
+\[ \operatorname{rev} a = \operatorname{rev} b \cdot \operatorname{rev} q + x^N r(1/x). \]
+Every power of $x$ in $r$ is at most $M - 1$. So every power in the last term is at least $N - (M - 1) = K + 1$. Modulo $x^{K+1}$ the remainder disappears:
+\[ \operatorname{rev} q \equiv \operatorname{rev} a \cdot (\operatorname{rev} b)^{-1} \pmod{x^{K+1}} . \]
+The quotient has exactly $K + 1$ coefficients, so this determines it. The inverse exists because the constant term of $\operatorname{rev} b$ is the leading coefficient of $b$, which is not $0$. Afterwards $r = a - bq$.
+
+\begin{center}
+\begin{tikzpicture}[x=0.62cm,y=0.62cm]
+\newcommand{\bars}[5]{% y, count, first colour count, colour1, colour2
+ \foreach \i in {1,...,#2}{\ifnum\i>#3 \draw[ink!50,fill=#5] (\i-1,#1) rectangle (\i,#1-0.7);\else\draw[ink!50,fill=#4] (\i-1,#1) rectangle (\i,#1-0.7);\fi}}
+\node[anchor=east,font=\small] at (-0.3,-0.35) {$\operatorname{rev} a$};\bars{0}{10}{4}{mint}{white}
+\node[anchor=east,font=\small] at (-0.3,-1.45) {$\operatorname{rev} b \cdot \operatorname{rev} q$};\bars{-1.1}{10}{4}{mint}{white}
+\node[anchor=east,font=\small] at (-0.3,-2.55) {$x^N r(1/x)$};\bars{-2.2}{10}{4}{black!8}{warm}
+\foreach \i in {0,1,2,3}{\node[font=\scriptsize,text=black!50] at (\i+0.5,-2.55) {0};}
+\draw[decorate,decoration={brace,amplitude=4pt,mirror},thick] (0.05,-3.1)--(3.95,-3.1) node[midway,below=5pt,font=\small]{find $q$ here};
+\draw[decorate,decoration={brace,amplitude=4pt,mirror},thick] (4.05,-3.1)--(9.95,-3.1) node[midway,below=5pt,font=\small]{$r$ interferes here};
+\end{tikzpicture}
+\end{center}
+
+\begin{example}
+Divide $a = 2x^3 + 3x^2 + 5$ by $b = x^2 - x + 1$. Here $K = 1$, so we work modulo $x^2$. We have $\operatorname{rev} a \equiv 2 + 3x$ and $\operatorname{rev} b \equiv 1 - x$, whose inverse is $1 + x$. The product is $2 + 5x$ modulo $x^2$. Reversed, $q = 2x + 5$.
+
+Then $bq = 2x^3 + 3x^2 - 3x + 5$ and $r = a - bq = 3x$.
+\end{example}
+
+\cppfile{polynomial-operations/division.hpp}{Quotient and remainder}
+
+\section{Evaluating at many points}
+
+Given $f$ with $n$ coefficients and points $x_1, \dots, x_n$, compute all values $f(x_i)$. One value takes $O(n)$ steps by Horner's rule, and all of them take $O(n^2)$. The NTT is fast only because its points are special, and here they are arbitrary.
+
+The key is that evaluation is a remainder. Divide $f$ by $x - x_i$. The remainder is a constant $r$, and putting $x = x_i$ into $f = (x - x_i)q + r$ gives $r = f(x_i)$.
+
+More generally, let $P$ be the product of $x - x_i$ over some set of points, and let $r$ be the remainder of $f$ on division by $P$. Then $f(x_i) = r(x_i)$ for all points in the set, since $P(x_i) = 0$. If the set is small, $r$ has low degree. So we can replace $f$ by something shorter without changing the values we care about.
+
+\begin{idea}
+Split the points into two halves. Reduce $f$ modulo the product for each half, and solve each half with its own, shorter polynomial.
+\end{idea}
+
+\begin{example}
+Let $f = x^3 + 2x + 1$ and take the points $1, 2, 3, 4$.
+\begin{center}
+\begin{tikzpicture}[b/.style={draw=ink!50,fill=soft!50,rounded corners=2pt,font=\small,align=center,inner sep=5pt},>={Stealth[length=5pt]}]
+\node[b] (r) at (0,0) {points $1,2,3,4$\\$f = x^3 + 2x + 1$};
+\node[b] (l) at (-3.9,-1.9) {points $1, 2$\\modulo $x^2 - 3x + 2$: $\;9x - 5$};
+\node[b] (g) at (3.9,-1.9) {points $3, 4$\\modulo $x^2 - 7x + 12$: $\;39x - 83$};
+\foreach \n/\x/\p/\v in {a/-5.5/1/4,b/-2.3/2/13,c/2.3/3/34,d/5.5/4/73}{\node[b,fill=mint] (\n) at (\x,-3.8) {$f(\p) = \v$};}
+\draw[->] (r)--(l);\draw[->] (r)--(g);\draw[->] (l)--(a);\draw[->] (l)--(b);\draw[->] (g)--(c);\draw[->] (g)--(d);
+\end{tikzpicture}
+\end{center}
+For the left half, $x^2$ may be replaced by $3x - 2$, so $x^3 = x \cdot x^2$ becomes $3x^2 - 2x$ and then $3(3x - 2) - 2x = 7x - 6$. With $2x + 1$ added this is $9x - 5$. Its values at $1$ and $2$ are $4$ and $13$, the same as $f(1)$ and $f(2)$.
+\end{example}
+
+The products for all halves form a binary tree, built from the bottom up with one multiplication per node. This is called the \emph{product tree}. On each level the polynomials have total length $O(n)$, so building the tree takes $O(n \log^2 n)$. On the way down each node does one division, with the same bound.
+
+\subsection{Interpolation runs the tree backwards}
+
+Now suppose the points $x_i$ are different and we know values $y_i$. We want the coefficients of the polynomial $f$ of degree less than $n$ with $f(x_i) = y_i$. \chref{lagrange-interpolation} derives the formula
+\[ f(x) = \sum_i c_i \prod_{j \ne i} (x - x_j), \qquad c_i = \frac{y_i}{\prod_{j \ne i}(x_i - x_j)} . \]
+
+First we need all the denominators. Let $P(x) = \prod_j (x - x_j)$. By the product rule, $P'(x)$ is the sum over $i$ of the products that leave out the factor $x - x_i$. At $x = x_i$ all of these vanish except the one that leaves out $x - x_i$ itself. So the denominator is $P'(x_i)$, and one multipoint evaluation of $P'$ gives them all.
+
+Then add up the products. Split the points into halves $L$ and $R$ with products $P_L$ and $P_R$. In the terms with $i \in L$, all factors from $R$ are present, and we can take out $P_R$. The same holds with the halves exchanged. If $S_L$ and $S_R$ are the sums computed inside each half,
+\[ S = S_L \cdot P_R + S_R \cdot P_L . \]
+That is one more pass up the same tree, in $O(n \log^2 n)$.
+
+\cppfile{polynomial-operations/multipoint.hpp}{Multipoint evaluation and interpolation}
+
+For $n = 2^{16}$ each direction takes about half a second. This is the slowest tool in the chapter, and many problems that seem to need it have points with more structure.
+
+\section{Shifting a polynomial}
+
+One such structure is worth knowing. Given $f$ with coefficients $f_0, \dots, f_{n-1}$ and a number $s$, find the coefficients of $f(x + s)$. By the binomial theorem the coefficient of $x^j$ is
+\[ \sum_{i \ge j} f_i \binom ij s^{i-j} = \frac{1}{j!} \sum_{i \ge j} \bigl(f_i\, i!\bigr) \cdot \frac{s^{i-j}}{(i-j)!}, \]
+using $\binom ij = \frac{i!}{j!\,(i-j)!}$. In the last sum the two indices $i$ and $i - j$ have a fixed difference. That is a convolution with one list reversed, exactly as in the section on differences in \chref{fft}. So a shift is a single product.
+
+\section{What it costs in practice}
+
+These are the times of the listings for $n = 500\,000$ on an ordinary computer.
+
+\begin{center}\small
+\begin{tabular}{@{}lrl@{}}\toprule
+Operation & Seconds & Needs\\\midrule
+product & 0.13 & \\
+inverse & 0.19 & $a_0 \ne 0$\\
+logarithm & 0.27 & $a_0 = 1$\\
+square root & 0.59 & $a_0 = 1$ in the listing\\
+exponential & 0.70 & $a_0 = 0$\\\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Wrong constant term.} \code{logarithm} silently returns garbage if $a_0 \ne 1$, and so does \code{exponential} if $a_0 \ne 0$. Factor out the constant first.
+\item \textbf{Off by one in the length.} All functions take the number of coefficients, not the degree. For the coefficient of $x^n$ you need $n + 1$ of them.
+\item \textbf{Keeping too many coefficients.} After a product of truncated series, cut the result back to $n$. The coefficients beyond $x^{n-1}$ are wrong, and they make the next product slower.
+\item \textbf{Leading zeros in a divisor.} The degree of $b$ must be its real degree. Remove zero coefficients at the top first.
+\item \textbf{Reaching for the heavy tool.} For $n \le 5000$ the $O(n^2)$ recurrences for inverse and exponential are shorter and fast enough. If $a$ has only a few nonzero coefficients, the same recurrences take $O(n)$ times the number of those.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Inv of Formal Power Series}{https://judge.yosupo.jp/problem/inv_of_formal_power_series}{Medium}
+\prob{Library Checker}{Division of Polynomials}{https://judge.yosupo.jp/problem/division_of_polynomials}{Medium}
+\prob{Library Checker}{Exp of Formal Power Series}{https://judge.yosupo.jp/problem/exp_of_formal_power_series}{Hard}
+\prob{Library Checker}{Pow of Formal Power Series}{https://judge.yosupo.jp/problem/pow_of_formal_power_series}{Hard}
+\prob{Library Checker}{Multipoint Evaluation}{https://judge.yosupo.jp/problem/multipoint_evaluation}{Hard}
+\prob{Codeforces}{The Child and Binary Tree}{https://codeforces.com/problemset/problem/438/E}{3100}
+\prob{Codeforces}{Perpetual Subtraction}{https://codeforces.com/problemset/problem/923/E}{3100}
+\prob{Codeforces}{PolandBall and Many Other Balls}{https://codeforces.com/problemset/problem/755/G}{3200}
+\prob{AtCoder}{Sugoroku 5}{https://atcoder.jp/contests/abc345/tasks/abc345_g}{Very hard}
+\end{problems}

@@ -1,0 +1,232 @@
+\chapter{Miller-Rabin and Pollard's Rho}\label{ch:miller-rabin-pollard}
+\chapterinfo{4}{\chref{modular-arithmetic}, \chref{gcd-euclid}, \chref{sieves}, \chref{crt} for one proof}{Primality test: at most 12 modular powers for $n < 2^{64}$. Factoring: about $n^{1/4}$ modular multiplications, expected, not proved}
+
+You are given one integer $n$ of about eighteen digits. Is it prime? If it is not, what are its prime factors?
+
+Trial division tries the divisors $2, 3, 4, \dots$ up to $\sqrt n$. For $n \approx 10^{18}$ that means up to $10^9$ divisions of 64-bit numbers for a single $n$, several seconds of work. A sieve does not help either, because $n$ is far beyond any array size.
+
+The two questions turn out to have very different difficulty. We can recognise a prime without finding any divisor, by checking a property that all primes have and composites break. That takes microseconds. Finding an actual divisor is harder, and there we will use a random walk that finds a prime factor $p$ after about $\sqrt p$ steps instead of $p$ steps.
+
+Throughout, $a \equiv b \pmod n$ means that $n$ divides $a - b$, and $a \bmod n$ is the remainder in the range $0$ to $n-1$.
+
+\section{Testing a number without dividing it}
+
+\subsection{First attempt: Fermat's test}
+
+Fermat's little theorem (\chref{modular-arithmetic}) says that if $p$ is prime and $p$ does not divide $a$, then $a^{p-1} \equiv 1 \pmod p$. So pick some $a$ with $1 < a < n$ and compute $a^{n-1} \bmod n$ by fast exponentiation. If the result is not $1$, then $n$ is certainly composite, although we have no divisor in hand.
+
+If the result is $1$, we know less than we would like. Take $n = 341 = 11 \cdot 31$ and $a = 2$. Since $2^{10} = 1024 = 3 \cdot 341 + 1$, we get $2^{340} = (2^{10})^{34} \equiv 1$, so $341$ passes the test for $a = 2$. Trying other values of $a$ exposes $341$, but some composites, called \emph{Carmichael numbers}, pass for every $a$ that has no common factor with $n$. The smallest is $561 = 3 \cdot 11 \cdot 17$. For such an $n$ with only large prime factors, Fermat's test would practically never notice.
+
+\subsection{Looking at the square roots of 1}
+
+We need a second property of primes. Suppose $p$ is prime and $x^2 \equiv 1 \pmod p$. Then $p$ divides $x^2 - 1 = (x-1)(x+1)$, and a prime dividing a product divides one of the factors. So $x \equiv 1$ or $x \equiv -1$. Modulo a prime, the number $1$ has only those two square roots.
+
+Modulo a composite number there can be more. Modulo $341$ we have $32^2 = 1024 \equiv 1$, and $32$ is neither $1$ nor $340$. Seeing such an $x$ proves that the modulus is composite.
+
+Fermat's test hands us square roots of $1$ for free. Let $n > 2$ be odd, so $n - 1$ is even, and write
+\[ n - 1 = 2^s d, \qquad d \text{ odd},\ s \ge 1. \]
+Here $s$ counts how often $2$ divides $n-1$. Instead of computing $a^{n-1}$ in one go, compute $a^d \bmod n$ and square it $s$ times:
+\[ a^d,\quad a^{2d},\quad a^{4d},\quad \dots,\quad a^{2^s d} = a^{n-1}. \]
+Each number is the square of the one before it. Suppose $n$ is prime. The last number is $1$ by Fermat. Walk backwards from it: the number before a $1$ is a square root of $1$, so it is $1$ or $-1$. If it is $1$, continue walking back. We either meet a $-1$ at some point, or we reach the start and find $a^d \equiv 1$.
+
+\begin{idea}[The strong test for base $a$]
+If $n$ is an odd prime and $n$ does not divide $a$, then one of these holds:
+\begin{itemize}
+\item $a^d \equiv 1 \pmod n$, or
+\item $a^{2^i d} \equiv -1 \pmod n$ for some $i$ with $0 \le i < s$.
+\end{itemize}
+If neither holds, $n$ is composite, and $a$ is called a \emph{witness}. If $n$ is composite and one of them holds anyway, $a$ is called a \emph{liar} for $n$.
+\end{idea}
+
+\begin{example}
+\textbf{$n = 341$, $a = 2$.} We have $340 = 2^2 \cdot 85$, so $s = 2$ and $d = 85$. The sequence is
+\[ 2^{85} \equiv 32, \qquad 2^{170} \equiv 1, \qquad 2^{340} \equiv 1 . \]
+The first number is not $1$, and no number before the last is $340 \equiv -1$. So $2$ is a witness, although it fooled Fermat's test.
+
+\textbf{$n = 561$, $a = 2$.} Now $560 = 2^4 \cdot 35$, and the sequence is $263, 166, 67, 1, 1$. We jumped from $67$ to $1$, so $67$ is a forbidden square root of $1$, and $561$ is composite.
+
+\textbf{$n = 89$, $a = 3$.} Here $88 = 2^3 \cdot 11$ and the sequence is $37, 34, 88, 1$. The third number is $88 \equiv -1$, with $i = 2 < s = 3$, so $3$ is no witness. This is what must happen, since $89$ is prime.
+\end{example}
+
+\subsection{How many liars can there be?}
+
+A test is useful only if witnesses are common. They are.
+
+\begin{theorem}\label{miller-rabin-pollard:half}
+If $n$ is odd and composite, at most half of the numbers $1, 2, \dots, n-1$ are liars.
+\end{theorem}
+\begin{proof}
+A number $a$ is called a \emph{unit} if $\gcd(a, n) = 1$. Every liar is a unit, because a power of it is $1$ or $-1$ modulo $n$, which is impossible if it shares a factor with $n$. We find a set $G$ of units that contains every liar, is closed under multiplication, and misses at least one unit $u$. That is enough: the products $ug$ for $g \in G$ are different from each other, and none is in $G$. (If $ug = g'$ with $g' \in G$, then $u = g' g^{-1}$; the inverse $g^{-1}$ is a power of $g$, so it lies in $G$, and then so would $u$.) So there are at least as many units outside $G$ as inside.
+
+\emph{Case 1: $n$ is a prime power, $n = p^k$ with $k \ge 2$.} Let $G$ be the set of all $a$ with $a^{n-1} \equiv 1$. It contains every liar. Take $u = 1 + p^{k-1}$. In the binomial expansion of $u^p$, every term after the leading $1$ is divisible by $p^k$, so $u^p \equiv 1$ and therefore $u^n \equiv 1$, as $p$ divides $n$. If also $u^{n-1} \equiv 1$, dividing gives $u \equiv 1$, which is false. So $u \notin G$.
+
+\emph{Case 2: $n = vw$ with $v, w > 1$ and $\gcd(v, w) = 1$.} Let $i$ be the largest index below $s$ for which some $b$ satisfies $b^{2^i d} \equiv -1 \pmod n$. Such an index exists, since $i = 0$ works with $b = -1$ ($d$ is odd). Let $G$ be the set of all $a$ with $a^{2^i d} \equiv 1$ or $-1$. It is closed under multiplication. It contains every liar: if $a^d \equiv 1$ then $a^{2^i d} \equiv 1$; and if $a^{2^j d} \equiv -1$, then $j \le i$ by the choice of $i$, so squaring $i - j$ times gives $1$ or $-1$.
+
+By the Chinese remainder theorem (\chref{crt}) there is a number $u$ with $u \equiv b \pmod v$ and $u \equiv 1 \pmod w$. It is a unit. Its power $u^{2^i d}$ is $-1$ modulo $v$ and $1$ modulo $w$. As $v$ and $w$ are odd and larger than $1$, that is neither $1$ nor $-1$ modulo $n$, so $u \notin G$.
+\end{proof}
+
+The true bound is one quarter instead of one half (Rabin, 1980); we do not prove the stronger version. It is reached: for $n = 9$, the liars are $1$ and $8$, two of the eight numbers. For most $n$ the share is much smaller. A count by computer gives $10$ liars out of $560$ for $n = 561$.
+
+So with $k$ bases chosen at random, independently, a composite $n$ survives with probability at most $4^{-k}$. That is the original Miller-Rabin test.
+
+\subsection{Fixed bases for 64-bit numbers}
+
+In a contest $n$ has a known limit, and then we can remove the randomness. People have searched by computer for the smallest composite that fools a given list of bases. These results are computations, not something you can check by hand:
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Bases & Correct for all $n$ below\\\midrule
+$2, 7, 61$ & $4\,759\,123\,141$, so all 32-bit numbers\\
+$2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37$ & $3.1 \cdot 10^{23}$, so all 64-bit numbers\\\bottomrule
+\end{tabular}
+\end{center}
+
+The code uses the second row. The product of two 64-bit numbers does not fit into 64 bits, so \code{mulMod} goes through \code{unsigned \_\_int128}.
+
+\cppfile{miller-rabin-pollard/miller_rabin.hpp}{Deterministic Miller-Rabin for 64-bit numbers}
+
+Each base costs one modular power, which is at most $64$ squarings and as many multiplications. A prime $n$ goes through all twelve bases. A random composite usually fails at the first one or is caught by the small divisions.
+
+\section{Finding a factor}
+
+Now let $n$ be composite, as Miller-Rabin has told us, and let $p$ be its smallest prime factor. Then $p \le \sqrt n$, since $n$ has at least two prime factors counted with repetition.
+
+\subsection{Collisions are easier to find than multiples}
+
+Here is a slow way to find $p$: pick random numbers $x$ and compute $\gcd(x, n)$, hoping that $x$ is a multiple of $p$. Each try works with probability about $1/p$, so we need about $p$ tries.
+
+Suppose instead that we collect random numbers $x_1, \dots, x_k$ and look at all differences. If two of them have the same remainder modulo $p$, say $x_i \equiv x_j \pmod p$, then $p$ divides $x_i - x_j$, and so $\gcd(|x_i - x_j|, n)$ is divisible by $p$. We do not need to know $p$ to compute that gcd. With $k$ numbers we have about $k^2/2$ pairs, and each has a chance of $1/p$, so $k \approx \sqrt{2p}$ should be enough to expect a hit. This is the birthday paradox: among 23 people, two probably share a birthday, although there are 365 days.
+
+More exactly, if the remainders modulo $p$ are uniform and independent, the probability that the first $k$ are all different is
+\[ \prod_{i=1}^{k-1}\Bigl(1 - \frac ip\Bigr) \;\le\; \prod_{i=1}^{k-1} e^{-i/p} = e^{-k(k-1)/(2p)}, \]
+using $1 - z \le e^{-z}$. For $k = 3\sqrt p$ this is about $e^{-4.5} \approx 0.011$.
+
+There is one obstacle. We cannot see which pair collides, because we do not know $p$, and testing all $k^2/2$ pairs by gcd brings us back to about $p$ operations.
+
+\subsection{A walk that repeats itself}
+
+The way out is to make the numbers depend on each other. Choose a constant $c$, let
+\[ f(x) = (x^2 + c) \bmod n, \]
+start at $x_0 = 2$, and define $x_{i+1} = f(x_i)$. Think about the same sequence modulo $p$. Because $p$ divides $n$, the remainder of $x_{i+1}$ modulo $p$ is determined by the remainder of $x_i$ modulo $p$. So once two remainders agree, $x_i \equiv x_j$, the next ones agree as well: $x_{i+1} \equiv x_{j+1}$, and so on forever. From then on the sequence modulo $p$ goes round a cycle.
+
+Let $\mu$ be the number of steps before the sequence modulo $p$ enters its cycle, and $\lambda$ the length of the cycle. For all $i \ge \mu$ we have $x_i \equiv x_{i + \lambda} \pmod p$. Drawn on paper, the tail and the cycle look like the Greek letter $\rho$ (rho), which gave the method its name.
+
+\begin{example}[Worked example: the walk for $n = 7387$]
+Take $c = 1$. In truth $7387 = 83 \cdot 89$, but the algorithm does not know that. The walk begins
+\begin{center}\small
+\begin{tabular}{@{}lccccccccccc@{}}
+\toprule
+$i$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\\midrule
+$x_i$ & 2 & 5 & 26 & 677 & 336 & 2092 & 3361 & 1599 & 900 & 4818 & 3171\\
+$x_i \bmod 83$ & 2 & 5 & 26 & 13 & 4 & 17 & 41 & 22 & 70 & 4 & 17\\\bottomrule
+\end{tabular}
+\end{center}
+The numbers $x_i$ themselves look patternless. Modulo $83$, the value $4$ appears at $i = 4$ and again at $i = 9$. So $\mu = 4$ and $\lambda = 5$:
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.78cm,inner sep=0pt,font=\small},c/.style={v,fill=warm},>={Stealth}]
+\node[v] (a) at (0,0){2};\node[v] (b) at (1.5,0){5};\node[v] (d) at (3,0){26};\node[v] (e) at (4.5,0){13};
+\foreach \k/\t/\nm in {0/4/f,1/17/g,2/41/h,3/22/i,4/70/j}{\node[c] (\nm) at ($(7.4,0)+(180-\k*72:1.4)$){\t};}
+\draw[->] (a)--(b);\draw[->] (b)--(d);\draw[->] (d)--(e);\draw[->] (e)--(f);
+\draw[->] (f) to[bend left=18] (g);\draw[->] (g) to[bend left=18] (h);\draw[->] (h) to[bend left=18] (i);\draw[->] (i) to[bend left=18] (j);\draw[->] (j) to[bend left=18] (f);
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}] (-0.4,-0.6)--(4.9,-0.6) node[midway,below=5pt,font=\small]{tail, $\mu = 4$};
+\node[font=\small] at (7.4,0){$\lambda = 5$};
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+Now use Floyd's cycle-finding trick. Move one variable $x$ by one step at a time and another variable $y$ by two steps at a time. After $k$ rounds, $x = x_k$ and $y = x_{2k}$, and we compute $\gcd(|x_k - x_{2k}|, n)$.
+
+\begin{claim}
+At the latest after $\mu + \lambda$ rounds, $p$ divides $x_k - x_{2k}$.
+\end{claim}
+\begin{proof}
+Among the $\lambda$ consecutive numbers $\mu + 1, \dots, \mu + \lambda$ there is a multiple $k$ of $\lambda$. For this $k$, both $x_k$ and $x_{2k}$ are on the cycle, and they are $k$ steps apart, a whole number of turns.
+\end{proof}
+
+In the example, round $k = 5$ compares $x_5 = 2092$ with $x_{10} = 3171$. The difference is $1079 = 13 \cdot 83$, so the gcd with $7387$ is $83$. All four earlier gcds were $1$.
+
+\cppfile{miller-rabin-pollard/rho_floyd.hpp}{Pollard's rho with Floyd's cycle finding}
+
+\subsection{When the gcd is \texorpdfstring{$n$}{n}}
+
+It can happen that all prime factors of $n$ collide in the same round. Then the gcd is $n$, which tells us nothing. For $n = 3127 = 53 \cdot 59$ with $c = 1$ this is what we see: the first five gcds are $1$, and in round 6 both $x_6$ and $x_{12}$ are $2081$, so the difference is $0$ and the gcd is $3127$. Changing $c$ gives a different walk, and the loop in the code moves on to the next $c$.
+
+This is also why $n$ must be composite. For prime $n$ the only possible gcds are $1$ and $n$, and the function would run forever.
+
+\subsection{How long does it take?}
+
+If $f$ were a truly random function on the $p$ remainders, the birthday calculation above would apply to the walk, and $\mu + \lambda$ would be about $\sqrt{\pi p / 2} \approx 1.25 \sqrt p$ on average. Of course $x^2 + c$ is not random. Nobody has proved that it behaves like a random function, but it does in practice. So the statement ``rho takes about $\sqrt p$ steps'' is an observation supported by an analogy, and not a theorem.
+
+Since $p \le \sqrt n$, we get about $n^{1/4}$ steps. For $n \approx 10^{18}$ that is about $32\,000$, where trial division would need up to $10^9$.
+
+\section{Brent's version: fewer steps, far fewer gcds}
+
+Floyd's version spends three evaluations of $f$ and one gcd per round. The gcd is the expensive part, since it takes dozens of divisions. Two changes, both used by Brent, make the program several times faster.
+
+\subsection{Multiply first, take the gcd later}
+
+If $p$ divides one of the differences $D_1, D_2, \dots, D_{128}$, it divides their product, and it still divides the product after reducing modulo $n$, because $p$ divides $n$. So keep
+\[ q = D_1 D_2 \cdots D_{128} \bmod n \]
+and take a single gcd, $\gcd(q, n)$. This replaces $128$ gcds by $128$ modular multiplications and one gcd.
+
+The danger is that a batch collects more than one prime factor. Then the gcd may be all of $n$ although the primes were found in different steps. The cure is to remember where the batch began (\code{back} in the code) and to replay it, now with a gcd in every step. During the replay we stop at the first difference that shares a factor with $n$. Only if that single gcd is $n$ do we need a new $c$.
+
+\subsection{A cheaper way to detect the cycle}
+
+Instead of moving both variables, keep $x$ standing still while $y$ walks. Let $x$ wait at $x_0$ while $y$ visits $x_1$. Then put $x$ at $x_1$ while $y$ visits $x_2, x_3$. Then put $x$ at $x_3$ while $y$ visits $x_4, \dots, x_7$. In general, $x$ waits at position $2^j - 1$ while $y$ takes $2^j$ steps.
+
+\begin{center}
+\begin{tikzpicture}[s/.style={draw=ink!50,minimum size=0.6cm,inner sep=0pt,font=\scriptsize}]
+\foreach \i in {0,...,15}{\node[s] (p\i) at (\i*0.72,0){$x_{\i}$};}
+\foreach \a/\b/\c/\h in {0/1/1/0.62,1/2/3/0.62,3/4/7/0.62,7/8/15/0.62}{
+ \draw[-{Stealth},accent,thick] ($(p\a.north)+(0.08,0)$) -- ++(0,0.25) -| (p\b.north);
+ \ifnum\b<\c \draw[ink,thick] ($(p\b.south west)+(0.04,-0.12)$)--($(p\c.south east)+(-0.04,-0.12)$);\fi}
+\node[font=\small,anchor=north] at (1.8,-0.5){2 steps};\node[font=\small,anchor=north] at (3.96,-0.5){4 steps};\node[font=\small,anchor=north] at (8.28,-0.5){8 steps};
+\end{tikzpicture}
+
+\small Each arrow goes from the waiting position to the first position compared with it.
+\end{center}
+
+As soon as $2^j - 1 \ge \mu$, the waiting $x$ is on the cycle, and if also $2^j \ge \lambda$, then $y$ goes all the way round and meets it. The first $j$ satisfying both has $2^j < 2\max(\mu + 1, \lambda)$ or $j = 0$. The rounds up to that one contain fewer than $2^{j+1}$ steps in total, so $y$ takes fewer than $4\max(\mu + 1, \lambda)$ steps, and each step needs one evaluation of $f$. This worst-case bound is no better than Floyd's $3(\mu + \lambda)$, but on average Brent's scheme needs fewer evaluations.
+
+\cppfile{miller-rabin-pollard/rho_brent.hpp}{Pollard's rho, Brent's version with batches}
+
+Two details deserve a look. The gcd is taken after each batch \emph{and} at the end of each round, before $x$ moves, since the replay needs the $x$ that belongs to the batch. And if $q$ becomes $0$, then $\gcd(0, n) = n$ sends us into the replay, which is right: some product of differences was divisible by all of $n$.
+
+\section{The full factorisation}
+
+A factor $d$ found by rho need not be prime. If several primes collide together, $d$ is their product. So we split recursively, and Miller-Rabin tells us when to stop.
+
+\cppfile{miller-rabin-pollard/factorize.hpp}{Complete factorisation of a 64-bit number}
+
+The most expensive input is a product of two primes near $\sqrt n$. After the smallest prime has been split off, everything that remains is smaller, so the first split dominates the time.
+
+\begin{example}[Worked example: factoring $13\,357\,452$]
+Dividing by the primes below $50$ removes $2, 2, 3$ and leaves $1\,113\,121$, which no other prime below $50$ divides. Miller-Rabin says it is composite. The simple version of rho with $c = 1$ finds the factor $107$ in round 6, and $1\,113\,121 / 107 = 10\,403$. Now $107$ is prime, so it goes to the output. The number $10\,403$ is composite, and rho finds $101$ in round 9, leaving $103$. Both are prime. The result is
+\[ 13\,357\,452 = 2^2 \cdot 3 \cdot 101 \cdot 103 \cdot 107 . \]
+\end{example}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Calling rho on a prime.} It never returns. Test with \code{isPrime} first.
+\item \textbf{Overflow in $x^2 + c$ or in \code{mulMod}.} For $n$ above $2^{32}$ the square does not fit into 64 bits. The product must be computed as a 128-bit number before the reduction.
+\item \textbf{Bases that are multiples of $n$.} For $n = 7$ and base $7$, all powers are $0$, and the test would call $7$ composite. The code settles all $n$ divisible by one of the bases before the main loop.
+\item \textbf{Many small numbers.} If you need the factors of a million numbers up to $10^7$, a smallest-prime-factor sieve (\chref{sieves}) is faster and simpler.
+\item \textbf{Even $n$ in rho.} We return $2$ at once. This is needed: for $n = 4$ and the start $x_0 = 2$, the gcd is $4$ for every $c$, and the loop would never end.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{Kattis}{Pseudoprime numbers}{https://open.kattis.com/problems/pseudoprime}{Easy}
+\prob{Library Checker}{Primality Test}{https://judge.yosupo.jp/problem/primality_test}{Medium}
+\prob{SPOJ}{Prime or Not}{https://www.spoj.com/problems/PON/}{Medium}
+\prob{CSES}{Next Prime}{https://cses.fi/problemset/task/3396}{Medium}
+\prob{Library Checker}{Factorize}{https://judge.yosupo.jp/problem/factorize}{Hard}
+\prob{Kattis}{Divisions}{https://open.kattis.com/problems/divisions}{Hard}
+\prob{POJ}{Prime Test}{http://poj.org/problem?id=1811}{Hard}
+\prob{POJ}{GCD \& LCM Inverse}{http://poj.org/problem?id=2429}{Hard}
+\prob{SPOJ}{Integer Factorization (20 digits)}{https://www.spoj.com/problems/FACT0/}{Hard}
+\prob{Codeforces}{New Year and the Factorisation Collaboration}{https://codeforces.com/problemset/problem/1091/G}{3200}
+\end{problems}

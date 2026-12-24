@@ -1,0 +1,45 @@
+\chapter*{How to use this book}\addcontentsline{toc}{chapter}{How to use this book}\markboth{How to use this book}{}
+
+This book starts with things you need for your first contest and ends with things most people never need at all. Nobody should read it front to back in one go. Pick a chapter, work through its example on paper, close the book, write the code yourself, and then go and solve something.
+
+\section*{What is in a chapter}
+
+At the top of each chapter are a difficulty from one to five dots, the chapters worth reading first, and the running time of the main algorithm. The dots mean roughly this:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+1 & Learn it before anything else\\
+2 & Standard knowledge for national olympiads and Codeforces Div.~2\\
+3 & Expected at the IOI level and in Div.~1\\
+4 & Specialist tools that decide some hard problems\\
+5 & Rare, long to implement, or mainly here because they are beautiful\\\bottomrule
+\end{tabularx}
+\end{center}
+
+Blue boxes hold the main idea, green boxes hold worked examples, and red boxes list the mistakes people usually make.
+
+\section*{About the code}
+
+All code is C++17. Each listing is a separate file in the \code{code} folder of the repository, under the name printed at its top right. The listings leave out these three lines, which every file starts with:
+
+\begin{lstlisting}[numbers=none]
+#pragma once
+#include <bits/stdc++.h>
+using namespace std;
+\end{lstlisting}
+
+The \code{tests} folder contains a program for each chapter that compares the listings with a slow, simple solution on many small random inputs. That is good evidence that the code works, not a guarantee. If you find a bug, trust your counterexample.
+
+\section*{About the problem lists}
+
+The problems are ordered from easiest to hardest. Codeforces problems show their official rating. The other levels are only estimates. The lists contain no hints. Still, finding a problem in the chapter on some technique tells you which technique it uses, and in a contest nobody will tell you that. Mix in problems whose topic you do not know.
+
+\section*{A route through the book}
+
+\begin{enumerate}
+\item \textbf{Starting out.} All of \emph{Foundations}, then \chref{dsu}, \chref{graph-traversal}, \chref{dijkstra}, \chref{dp-introduction} and \chref{knapsack}.
+\item \textbf{National olympiad.} \chref{fenwick-tree}, \chref{segment-tree}, \chref{lazy-propagation}, \chref{lca}, \chref{euler-tour-flattening}, \chref{tree-dp}, \chref{bitmask-dp}, \chref{mst}, \chref{scc} and \chref{string-hashing}.
+\item \textbf{IOI level.} \chref{persistent-segment-tree}, \chref{treap}, \chref{heavy-light-decomposition}, \chref{centroid-decomposition}, \chref{small-to-large}, \chref{convex-hull-trick}, \chref{divide-conquer-dp}, \chref{aliens-trick}, \chref{parallel-binary-search}, \chref{offline-dynamic-connectivity}, and \chref{interactive-communication}. Flows, FFT and heavy number theory are outside the IOI syllabus, though ICPC and Codeforces use them.
+\item \textbf{For fun.} \chref{link-cut-tree}, \chref{top-trees}, \chref{suffix-automaton}, \chref{matroids}, and whatever else looks strange enough.
+\end{enumerate}

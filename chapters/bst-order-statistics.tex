@@ -1,0 +1,247 @@
+\chapter{Search Trees and Order Statistics}\label{ch:bst-order-statistics}
+\chapterinfo{2}{\chref{complexity}, \chref{cpp-toolkit}, \chref{binary-search}}{$O(\log n)$ per operation, $O(n)$ memory}
+
+We want to keep a collection of numbers while numbers are being added and removed. At any moment we may be asked one of these questions, where $x$ is some value and $k$ is some index.
+
+\begin{itemize}
+\item Is $x$ in the collection? What is the next larger element after $x$?
+\item How many elements are smaller than $x$? This count is the \emph{rank} of $x$.
+\item Which element has exactly $k$ elements before it in sorted order? This is the \emph{$k$-th smallest} element, counting from 0.
+\end{itemize}
+
+The last two are called \emph{order statistics}. Let $n$ be the number of elements stored. If nothing ever changed, a sorted array would do: binary search (\chref{binary-search}) finds the rank of $x$ in $O(\log n)$, and the $k$-th smallest is simply entry $k$. The trouble is insertion. Putting a new number at the front of a sorted array shifts all $n$ others, so $200\,000$ insertions can cost about $200\,000^2/2 = 2\cdot 10^{10}$ moves.
+
+A search tree keeps the thing that made binary search fast, which is throwing away a large part of the data with one comparison, and drops the thing that made insertion slow, which is storing neighbours next to each other in memory.
+
+\section{A binary search tree}
+
+A \emph{binary tree} is a set of nodes in which one node is the \emph{root}, and every node has a left child and a right child, either of which may be missing. A node with no children is a \emph{leaf}. The \emph{subtree} of a node $v$ consists of $v$ and everything below it. The \emph{depth} of a node is the number of steps from the root down to it, and the \emph{height} of a tree is the number of nodes on its longest path from the root downwards. An empty tree has height 0.
+
+\begin{definition}
+A binary tree with a key in every node is a \emph{binary search tree} (BST) if for every node $v$, no key in the left subtree of $v$ is larger than the key of $v$, and no key in the right subtree of $v$ is smaller.
+\end{definition}
+
+Every node is therefore a signpost. Looking for 5 at a node with key 6, we know that the whole right subtree is useless and go left. To insert a key we search for it and hang a new leaf at the place where the search falls off the tree.
+
+\begin{example}
+Insert the keys 6, 2, 9, 1, 4, 8 in this order. The first becomes the root, 2 goes to its left, 9 to its right, and so on. The left picture shows the result. Now insert 5. We have $5<6$, so go left; $5>2$, so go right; $5>4$, so go right, and there is nothing there. The new node goes in that spot.
+
+\begin{center}
+\begin{tikzpicture}[tn/.style={circle,draw=ink,fill=white,minimum size=6.4mm,inner sep=0pt,font=\small},new/.style={tn,fill=warm},sz/.style={font=\scriptsize,text=accent}]
+\node[tn](a) at (0,0){6};\node[tn](b) at (-1.3,-1){2};\node[tn](c) at (1.3,-1){9};
+\node[tn](d) at (-2,-2){1};\node[tn](e) at (-0.6,-2){4};\node[tn](f) at (0.7,-2){8};
+\draw (a)--(b) (a)--(c) (b)--(d) (b)--(e) (c)--(f);
+\begin{scope}[xshift=7cm]
+\node[tn](a) at (0,0){6};\node[tn](b) at (-1.3,-1){2};\node[tn](c) at (1.3,-1){9};
+\node[tn](d) at (-2,-2){1};\node[tn](e) at (-0.6,-2){4};\node[tn](f) at (0.7,-2){8};\node[new](g) at (0,-3){5};
+\draw (a)--(b) (a)--(c) (b)--(d) (b)--(e) (c)--(f);\draw[accent,thick] (e)--(g);
+\node[sz] at (0.55,0.15){7};\node[sz] at (-1.85,-0.85){4};\node[sz] at (1.85,-0.85){2};\node[sz] at (-2.5,-1.85){1};\node[sz] at (-0.05,-1.85){2};\node[sz] at (1.2,-1.85){1};\node[sz] at (0.5,-2.85){1};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+The small numbers in the right picture are subtree sizes. We use them below.
+\end{example}
+
+If you visit the left subtree, then the node, then the right subtree, and do the same recursively everywhere, you read the keys in sorted order. This is called the \emph{in-order} traversal. It follows from the definition: everything on the left is at most the node's key, everything on the right is at least that, and each side is sorted for the same reason. We will use this view constantly. \textbf{A search tree is a sorted sequence, and the shape of the tree only decides how fast we can move around in it.}
+
+\subsection{Removing a key}
+
+Find the node $v$ with the key. If $v$ is missing a child, its other child (perhaps empty) can take its place. If $v$ has two children, removing it would leave two orphans and only one free link. The way out is to look at the next key in sorted order, called the \emph{successor}. It is the leftmost node of the right subtree. Being leftmost, it has no left child, so it is easy to remove. We remove that node and write its key into $v$. The order survives, because the successor is exactly the key that comes right after everything in the left subtree and $v$ itself.
+
+\begin{center}
+\begin{tikzpicture}[tn/.style={circle,draw=ink,fill=white,minimum size=6.4mm,inner sep=0pt,font=\small},del/.style={tn,fill=warm},mv/.style={tn,fill=mint}]
+\node[tn](a) at (0,0){6};\node[del](b) at (-1.3,-1){2};\node[tn](c) at (1.3,-1){9};
+\node[tn](d) at (-2,-2){1};\node[mv](e) at (-0.6,-2){4};\node[tn](f) at (0.7,-2){8};\node[tn](g) at (0,-3){5};
+\draw (a)--(b) (a)--(c) (b)--(d) (b)--(e) (c)--(f) (e)--(g);
+\draw[-{Stealth},leaf,thick,dashed] (e) to[bend right=35] (b);
+\draw[-{Stealth},thick] (2.4,-1.3)--node[above,font=\small]{erase 2}(4.1,-1.3);
+\begin{scope}[xshift=7cm]
+\node[tn](a) at (0,0){6};\node[mv](b) at (-1.3,-1){4};\node[tn](c) at (1.3,-1){9};
+\node[tn](d) at (-2,-2){1};\node[tn](e) at (-0.6,-2){5};\node[tn](f) at (0.7,-2){8};
+\draw (a)--(b) (a)--(c) (b)--(d) (b)--(e) (c)--(f);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\section{Counting with subtree sizes}
+
+Store in every node the number of nodes in its subtree. Both order statistics now take one walk from the root.
+
+\textbf{Rank of $x$.} Walk down as if searching for $x$, keeping a running count. At a node with key smaller than $x$, that node and its whole left subtree are smaller than $x$, so add (size of left subtree) $+1$ and go right. Otherwise nothing at this node or to its right counts, so go left.
+
+\textbf{The $k$-th smallest.} At a node whose left subtree has $b$ nodes, exactly $b$ elements of this subtree come before it. If $k<b$, the answer is on the left. If $k=b$, it is this node. If $k>b$, it is on the right, where it has index $k-b-1$ because we skip $b+1$ elements.
+
+\begin{example}[Worked example: both walks]
+Use the right-hand tree above, which holds 1, 2, 4, 5, 6, 8, 9.
+
+Rank of 8. At 6: $6<8$, so add $4+1=5$ and go right. At 9: not smaller, go left. At 8: not smaller than 8, go left, and we have left the tree. The rank is 5, and indeed 1, 2, 4, 5, 6 are smaller.
+
+Element with index $k=3$. At 6: $b=4$ and $3<4$, go left. At 2: $b=1$ and $3>1$, so go right with $k=3-1-1=1$. At 4: $b=0$ and $1>0$, so go right with $k=0$. At 5: $b=0=k$. The answer is 5.
+\end{example}
+
+In the code all nodes live in one vector and a child is an index into it. Index 0 stands for the empty tree, with size and height 0, so we can read the size of a missing child without a special case. The struct also has a function \code{fix}, which every node on the path runs after something below it changed. For the plain tree it only recomputes the stored size and height.
+
+\cppfile{bst-order-statistics/bst.hpp}{A binary search tree with order statistics}
+
+Equal keys are allowed. An insertion sends an equal key to the right. After the rotations of the next section an equal key may also sit on the left, and none of the functions mind, since they only rely on the in-order sequence being sorted.
+
+\section{The problem with this tree}
+
+Each operation walks down one path, so it costs $O(h)$, where $h$ is the height. How large is $h$? Insert $1, 2, 3, \dots, n$ in this order. Every new key goes to the right of the previous one, and the tree is a chain of height $n$. We are back to $O(n)$ per operation, and sorted input is not an exotic case.
+
+If the $n$ keys are different and arrive in a random order, the height is small. We inserted random permutations of $100\,000$ keys ten times, and the average height was about 41. \chref{treap} proves an $O(\log n)$ bound for a tree of exactly this random shape. But the judge picks the order, not us, so we need a way to repair a bad shape.
+
+\section{Rotations}
+
+A \emph{rotation} changes the shape of a search tree without changing the sorted sequence. Take a node $y$ with left child $x$. There are three subtrees hanging below them, which we call $A$, $B$ and $C$ from left to right.
+
+\begin{center}
+\begin{tikzpicture}[tn/.style={circle,draw=ink,fill=white,minimum size=7mm,inner sep=0pt,font=\small},st/.style={isosceles triangle,shape border rotate=90,draw=ink!70,fill=soft,minimum width=9mm,minimum height=9mm,inner sep=1pt,font=\small,anchor=north}]
+\node[tn](y) at (0,0){$y$};\node[tn](x) at (-1.1,-1){$x$};
+\node[st](A) at (-1.9,-1.9){$A$};\node[st](B) at (-0.3,-1.9){$B$};\node[st](C) at (1.1,-0.9){$C$};
+\draw (y)--(x) (x)--(A.north) (x)--(B.north) (y)--(C.north);
+\draw[-{Stealth},thick] (2.2,-0.7)--node[above,font=\small]{rotate right at $y$}(5.4,-0.7);
+\draw[-{Stealth},thick] (5.4,-1.6)--node[below,font=\small]{rotate left at $x$}(2.2,-1.6);
+\begin{scope}[xshift=7.6cm]
+\node[tn](x) at (0,0){$x$};\node[tn](y) at (1.1,-1){$y$};
+\node[st](A) at (-1.1,-0.9){$A$};\node[st](B) at (0.3,-1.9){$B$};\node[st](C) at (1.9,-1.9){$C$};
+\draw (x)--(y) (x)--(A.north) (y)--(B.north) (y)--(C.north);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+In both pictures the in-order sequence is $A, x, B, y, C$, so if one side is a valid search tree then so is the other. The subtree $B$ changes parents: its keys lie between $x$ and $y$, and it always hangs in the only place that is between them. A rotation to the right moves $A$ one level up and $C$ one level down, and $B$ stays at the same depth. Only two links inside the picture change, plus the link from above, so it takes constant time. The stored sizes of $x$ and $y$ must be recomputed, lower node first.
+
+\section{Keeping the tree balanced}
+
+There are many rules that say when to rotate. The oldest is the \emph{AVL} rule: at every node, the heights of the two subtrees differ by at most 1.
+
+\begin{claim}
+A tree with $n$ nodes that satisfies the AVL rule has height at most $1.45\log_2(n+1)$.
+\end{claim}
+\begin{proof}
+Let $N(h)$ be the smallest number of nodes in an AVL tree of height $h$. Then $N(0)=0$ and $N(1)=1$. For $h\ge2$, the root has one subtree of height $h-1$, and the other has height at least $h-2$. So $N(h) = N(h-1)+N(h-2)+1$. Adding 1 to both sides and writing $M(h)=N(h)+1$ gives $M(h)=M(h-1)+M(h-2)$, with $M(0)=1$ and $M(1)=2$.
+
+Let $\varphi=(1+\sqrt5)/2\approx1.618$, which satisfies $\varphi^2=\varphi+1$ and hence $\varphi^h=\varphi^{h-1}+\varphi^{h-2}$. We have $M(0)\ge\varphi^0$ and $M(1)\ge\varphi^1$, and both sequences then grow by the same rule, so $M(h)\ge\varphi^h$ for every $h$. A tree of height $h$ with $n$ nodes has $n+1\ge M(h)\ge\varphi^h$, so $h\le\log_\varphi(n+1)=\log_2(n+1)/\log_2\varphi$, and $1/\log_2\varphi\approx1.4404$.
+\end{proof}
+
+\subsection{Repairing one node}
+
+Suppose we insert or erase a key and walk back up. Heights below have changed by at most 1, and everything below the current node $t$ is already repaired. If the subtree heights at $t$ now differ by 2, say the left one is taller, let the right subtree have height $h$ and the left child $x$ have height $h+2$.
+
+\textbf{Case 1: the left subtree of $x$ is at least as tall as its right subtree.} Then the left one has height $h+1$ and the right one has height $h$ or $h+1$. Rotate right at $t$. Now $t$ has subtrees of heights ($h$ or $h+1$) and $h$, and $x$, on top, has $h+1$ on its left and at most one more than that on its right. Both are fine.
+
+\textbf{Case 2: the right subtree of $x$ is taller.} Call its root $z$. It has height $h+1$, and the left subtree of $x$ has height $h$. A single rotation would only carry the tall part to the other side, since the middle subtree keeps its depth. So first rotate left at $x$, which brings $z$ up, and then rotate right at $t$.
+
+\begin{center}
+\begin{tikzpicture}[tn/.style={circle,draw=ink,fill=white,minimum size=7mm,inner sep=0pt,font=\small},st/.style={isosceles triangle,shape border rotate=90,draw=ink!70,fill=soft,minimum width=8mm,minimum height=8mm,inner sep=1pt,font=\scriptsize,anchor=north},top/.style={tn,fill=warm}]
+\node[tn](t) at (0,0){$t$};\node[tn](x) at (-1,-0.9){$x$};\node[top](z) at (-0.2,-1.8){$z$};
+\node[st](A) at (-1.8,-1.7){$A$};\node[st](B) at (-0.8,-2.6){$B$};\node[st](C) at (0.4,-2.6){$C$};\node[st](D) at (1,-0.8){$D$};
+\draw (t)--(x)--(z) (x)--(A.north) (z)--(B.north) (z)--(C.north) (t)--(D.north);
+\draw[-{Stealth},thick] (1.7,-1.3)--(2.5,-1.3);
+\begin{scope}[xshift=5cm]
+\node[tn](t) at (0,0){$t$};\node[top](z) at (-1,-0.9){$z$};\node[tn](x) at (-1.7,-1.8){$x$};
+\node[st](A) at (-2.2,-2.6){$A$};\node[st](B) at (-1.2,-2.6){$B$};\node[st](C) at (-0.2,-1.7){$C$};\node[st](D) at (1,-0.8){$D$};
+\draw (t)--(z)--(x) (x)--(A.north) (x)--(B.north) (z)--(C.north) (t)--(D.north);
+\draw[-{Stealth},thick] (1.7,-1.3)--(2.5,-1.3);
+\end{scope}
+\begin{scope}[xshift=10cm]
+\node[top](z) at (0,0){$z$};\node[tn](x) at (-1.1,-0.9){$x$};\node[tn](t) at (1.1,-0.9){$t$};
+\node[st](A) at (-1.7,-1.8){$A$};\node[st](B) at (-0.5,-1.8){$B$};\node[st](C) at (0.5,-1.8){$C$};\node[st](D) at (1.7,-1.8){$D$};
+\draw (z)--(x) (z)--(t) (x)--(A.north) (x)--(B.north) (t)--(C.north) (t)--(D.north);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+$A$ and $D$ have height $h$, and $B$ and $C$ have height $h$ or $h-1$, at least one of them $h$. In the last picture every node satisfies the rule.
+
+The other two cases are mirror images. A repair changes the height of the subtree by at most 1 compared with the height before the operation, so the assumption still holds one level further up. Each level needs at most two rotations, so an operation costs $O(\log n)$. In the code we only have to replace \code{fix}.
+
+\cppfile{bst-order-statistics/avl.hpp}{The same tree with AVL balancing}
+
+Inserting $1, 2, \dots, 10^6$ in order gives a tree of height 20 here. The plain tree would have height $10^6$, and its recursion would crash long before finishing.
+
+\section{What C++ already gives you}
+
+\code{std::set} and \code{std::multiset} are balanced search trees. GCC uses red-black trees, a different balancing rule with the same $O(\log n)$ guarantee. When you need membership and neighbours and no counting, use them.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\normalfont Call & What you get\\\midrule
+s.lower\_bound(x) & iterator to the first element $\ge x$, or \code{s.end()}\\
+s.upper\_bound(x) & iterator to the first element $> x$, or \code{s.end()}\\
+prev(it), next(it) & the neighbours in sorted order; check \code{begin()} and \code{end()} first\\
+*s.begin(), *s.rbegin() & smallest and largest, if \code{s} is not empty\\
+s.erase(it) & removes one element, $O(1)$ amortised\\
+s.erase(x) & in a \code{multiset}, removes \emph{every} copy of $x$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+A common pattern is to keep some value for every pair of neighbours. When a number arrives, one neighbouring pair splits into two, and when it leaves, two pairs join into one. Here is a set that always knows the smallest difference between two of its elements. The closest two numbers are always neighbours in sorted order, so it is enough to keep the neighbour gaps in a \code{multiset}.
+
+\cppfile{bst-order-statistics/closest_pair_set.hpp}{Smallest gap in a changing set}
+
+\subsection{Order statistics in one line}
+
+A \code{std::set} stores no subtree sizes, so it cannot find a rank quickly: \code{distance(s.begin(), it)} walks through the elements one at a time and costs $O(n)$. GCC ships another tree that does store sizes, in a library called \code{pb\_ds}. It has everything a \code{set} has plus two functions:
+
+\begin{itemize}
+\item \code{order\_of\_key(x)} returns the number of elements smaller than $x$;
+\item \code{find\_by\_order(k)} returns an iterator to the element of index $k$, counting from 0, or \code{end()}.
+\end{itemize}
+
+It is a set, so equal keys are stored once. For a multiset, store pairs (value, ticket) with a different ticket for each insertion.
+
+\cppfile{bst-order-statistics/ordered_set.hpp}{The \code{pb\_ds} ordered set, and a multiset built on it}
+
+You will also see people pass \code{less\_equal} instead of \code{less} to allow equal keys. It counts correctly, but searching for a key then never finds it, so \code{erase(x)} removes nothing, and \code{lower\_bound} and \code{upper\_bound} swap roles. The pairs are slower and have no such traps.
+
+\section{When you do not need a search tree}
+
+Balanced trees follow pointers around in memory and have large constants. Two simpler structures answer the same rank and $k$-th questions when the keys are integers.
+
+\textbf{Fenwick tree over values.} If all keys that will ever appear are known in advance, compress them to $0,1,\dots,m-1$ (\chref{coordinate-compression}), where $m$ is the number of different ones. Keep an array \code{cnt} with the number of copies of each. A rank is a prefix sum of \code{cnt}, and the $k$-th smallest is a descent through the Fenwick tree (\chref{fenwick-tree}). This is usually the fastest choice.
+
+\textbf{Counting trie.} If keys are integers in $[0,2^b)$ and arrive online, split them by their bits. The root stands for all numbers, its two children for those with highest bit 0 and 1, and so on for $b$ levels. This is a binary search tree over the \emph{range of values}, so its shape never needs repair. Each node stores how many keys are below it, and the two walks are the same as before.
+
+\begin{example}[Worked example: a trie with 3 bits]
+Store 1, 3, 3, 6, in binary 001, 011, 011, 110. We want the rank of 6, which is 110. The highest bit of 6 is 1, so all keys starting with 0 are smaller: add 3. Go to the branch 1. The next bit is 1: keys starting with 10 are smaller, there are 0 of them. Go to 11. The last bit is 0: nothing to add. The rank is 3.
+\end{example}
+
+\cppfile{bst-order-statistics/count_trie.hpp}{Order statistics with a binary trie}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Structure & Use it when & Limits\\\midrule
+\code{std::set} & you need neighbours, smallest, largest & no ranks\\
+\code{pb\_ds} tree & you need ranks and do not want to write a tree & GCC only, slower, no extra data in nodes\\
+Fenwick tree & keys are known in advance or small & offline or small universe\\
+Counting trie & integer keys, online & up to $b$ new nodes per insertion\\
+Your own tree & nodes must carry sums, flags, or be cut and joined & more code; see \chref{treap}\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{The free function \code{lower\_bound} on a \code{set}.} Called as \code{lower\_bound(s.begin(), s.end(), x)}, it moves an iterator step by step and takes $O(n)$. Use the member \code{s.lower\_bound(x)}.
+\item \textbf{\code{ms.erase(x)} on a \code{multiset}} deletes all copies. For one copy, write \code{ms.erase(ms.find(x))} and check first that $x$ is there.
+\item \textbf{Stepping off the end.} \code{prev(s.begin())} and \code{*s.end()} are undefined behaviour, and may appear to work on your machine.
+\item \textbf{References into a growing vector.} In \code{insertInto}, assigning the result of the call directly to \code{a[t].left} is risky before C++17, because the call may move the vector after the left side was evaluated. The code uses a temporary, which is safe everywhere.
+\item \textbf{Wrong order of \code{pull} after a rotation.} The node that moved down has to be recomputed first.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{List Removals}{https://cses.fi/problemset/task/1749}{Easy}
+\prob{Kattis}{Galactic Collegiate Programming Contest}{https://open.kattis.com/problems/gcpc}{Easy}
+\prob{Codeforces}{Tree Construction}{https://codeforces.com/problemset/problem/675/D}{1800}
+\prob{Codeforces}{Multiset}{https://codeforces.com/problemset/problem/1354/D}{1900}
+\prob{SPOJ}{Order statistic set}{https://www.spoj.com/problems/ORDERSET/}{Medium}
+\prob{Library Checker}{Ordered Set}{https://judge.yosupo.jp/problem/ordered_set}{Medium}
+\prob{AtCoder}{Data Structure (statement in Japanese)}{https://atcoder.jp/contests/arc033/tasks/arc033_3}{Medium}
+\prob{CSES}{Salary Queries}{https://cses.fi/problemset/task/1144}{Medium}
+\prob{CSES}{Josephus Problem II}{https://cses.fi/problemset/task/2163}{Medium}
+\prob{Codeforces}{Infinite Inversions}{https://codeforces.com/problemset/problem/540/E}{2100}
+\end{problems}

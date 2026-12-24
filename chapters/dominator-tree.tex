@@ -1,0 +1,226 @@
+\chapter{Dominator Trees}\label{ch:dominator-tree}
+\chapterinfo{5}{\chref{graph-traversal}, \chref{lca}, \chref{dsu}}{$O(m\log n)$ in general, and for a DAG $O((n+m)\log n)$ with much shorter code}
+
+A directed graph has $n$ vertices, $m$ edges and a start vertex $r$, the \emph{root}. If one vertex breaks down, which others can no longer be reached from $r$?
+
+For a single vertex this is one DFS that refuses to enter it. Doing that for every vertex costs $O(n(n+m))$, too slow for $n=m=2\cdot10^5$. We will build a tree in which the answer for a vertex is simply its subtree.
+
+\section{Dominators form a tree}
+
+We say that $d$ \emph{dominates} $v$ if every path from $r$ to $v$ goes through $d$. So $r$ dominates every reachable vertex, and every reachable vertex dominates itself. Vertices that $r$ cannot reach are ignored in the whole chapter: delete them first.
+
+\begin{claim}
+If $a$ and $b$ both dominate $v$, then $a$ dominates $b$ or $b$ dominates $a$.
+\end{claim}
+\begin{proof}
+Take a path from $r$ to $v$ that repeats no vertex. Both $a$ and $b$ are on it; say $a$ comes first. Suppose $a$ does not dominate $b$. Then there is a path from $r$ to $b$ that avoids $a$. Continue it with the last part of the first path, from $b$ to $v$. That part does not contain $a$ either, since $a$ came earlier and is not repeated. So we have a path to $v$ that avoids $a$, which is impossible.
+\end{proof}
+
+So the dominators of $v$ can be lined up, each dominating the next, from $r$ down to $v$ itself. The last one before $v$ is the \emph{immediate dominator} of $v$, written $\mathrm{idom}(v)$. It is the dominator closest to $v$. Make $\mathrm{idom}(v)$ the parent of $v$ for all $v\ne r$, and we get the \emph{dominator tree}. The dominators of $v$ are exactly its ancestors in this tree, with $v$ included. If vertex $d$ breaks down, the vertices we lose are the subtree of $d$.
+
+\begin{example}[A graph and its dominator tree]
+The root is $0$.
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},e/.style={-{Stealth[length=2mm]}},x=1.25cm,y=1.05cm]
+\node[v] (0) at (0,0){0};\node[v] (1) at (1,0){1};\node[v] (2) at (2,0.8){2};\node[v] (6) at (2,-0.8){6};\node[v] (3) at (3,0){3};\node[v] (4) at (4,0.8){4};\node[v] (5) at (5,0.8){5};
+\draw[e] (0)--(1);\draw[e] (1)--(2);\draw[e] (1)--(6);\draw[e] (2)--(3);\draw[e] (6)--(3);\draw[e] (3)--(4);\draw[e] (4)--(5);
+\draw[e] (2) to[bend left=12] (4);\draw[e] (4) to[bend left=12] (2);
+\begin{scope}[shift={(8,0.9)}]
+\node[v] (0) at (0,0.4){0};\node[v] (1) at (0,-0.4){1};
+\foreach \i/\x in {2/-1.2,3/-0.4,4/0.4,6/1.2}{\node[v] (\i) at (\x,-1.3){\i};\draw[thick,accent] (1)--(\i);}
+\draw[thick,accent] (0)--(1);\node[v] (5) at (0.4,-2.1){5};\draw[thick,accent] (4)--(5);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+Vertex $4$ can be reached through $2$ directly, or through $6$ and $3$. The only things these two routes share are $0$ and $1$, so $\mathrm{idom}(4)=1$. Vertex $5$ can only be reached through $4$. If vertex $4$ breaks, we lose $4$ and $5$ and nothing else.
+\end{example}
+
+\section{The easy case: no cycles}
+
+Suppose the graph is a DAG, and let $v\neq r$ have incoming edges from $p_1,\dots,p_k$.
+
+\begin{claim}
+A vertex $d\ne v$ dominates $v$ exactly when it dominates all of $p_1,\dots,p_k$.
+\end{claim}
+\begin{proof}
+Every path to $v$ has some $p_i$ as its second-to-last vertex. If $d$ dominates all $p_i$, it is on that path. Now suppose $d$ does not dominate some $p_i$. Then a path to $p_i$ avoids $d$, and adding the edge to $v$ gives a path to $v$ that avoids $d$.
+\end{proof}
+
+The dominators of $p_i$ are its ancestors in the dominator tree. A vertex that dominates all of them is a common ancestor, and the closest one is the lowest common ancestor. So
+\[ \mathrm{idom}(v)=\mathrm{LCA}(p_1,\dots,p_k). \]
+
+In a DAG we can go through the vertices in topological order. When we get to $v$, all $p_i$ are already in the tree. We compute the LCA, hang $v$ below it, and fill in the binary lifting table of $v$.
+
+\begin{example}
+Edges: $0\to1$, $0\to2$, $1\to3$, $2\to3$, $3\to4$, $3\to5$, $4\to6$, $5\to6$, $6\to7$, $2\to7$. The order $0,1,\dots,7$ is topological.
+
+\begin{center}\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+$v$ & predecessors & $\mathrm{idom}(v)$ & reason\\\midrule
+1, 2 & 0 & 0 & only one predecessor\\
+3 & 1, 2 & 0 & children of 0, so their LCA is 0\\
+4, 5 & 3 & 3 & only one predecessor\\
+6 & 4, 5 & 3 & both are children of 3\\
+7 & 6, 2 & 0 & 6 lies below 3, 2 is a child of 0\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\cppfile{dominator-tree/dag.hpp}{Dominator tree of a DAG}
+
+With cycles, the claim is still true, but there is no order in which all predecessors come before $v$. The rest of the chapter is about that case.
+
+\section{Semidominators}
+
+Run a DFS from $r$ and number the vertices $0,1,2,\dots$ in the order in which they are discovered. From now on we call a vertex by its number, so $u<v$ means that $u$ was discovered first, and $r=0$. The edges along which the DFS discovered vertices form the \emph{DFS tree}. ``Ancestor'' and ``tree path'' refer to the DFS tree from here on. We need one property of these numbers.
+
+\begin{lemma}[Path lemma]\label{dominator-tree:path}
+Let $v\le w$. Every path from $v$ to $w$ in the graph contains a common ancestor of $v$ and $w$. (A vertex counts as its own ancestor.)
+\end{lemma}
+\begin{proof}
+First, if $x\to y$ is an edge with $x<y$, then $y$ is a descendant of $x$: when $x$ was discovered $y$ was still new, and the DFS does not leave $x$ before it has looked at $y$.
+
+Let $z$ be the smallest vertex on the path. We show that all vertices on the path after $z$ are descendants of $z$. Go along the path, and suppose $x$ is a descendant of $z$ and $x\to y$ is the next edge. If $y>x$, then $y$ is a descendant of $x$, so also of $z$. If $z\le y<x$, use that the descendants of $z$ have consecutive numbers starting with $z$. Both $z$ and $x$ are in that block, so $y$ is too. In particular $w$ is a descendant of $z$. Finally $z\le v\le w$, so $v$ is in the block as well.
+\end{proof}
+
+The tree path from $r$ to $w$ is one way to get to $w$. So all dominators of $w$ are ancestors of $w$. Which ancestors can be bypassed? The simplest bypass leaves the tree path at some ancestor, wanders through vertices away from it, and comes back at $w$ itself.
+
+\begin{definition}
+The \emph{semidominator} $\mathrm{sdom}(w)$ of a vertex $w\neq r$ is the smallest vertex $v$ that has a path $v=v_0,v_1,\dots,v_k=w$ in which all the vertices strictly between are bigger than $w$: $v_i>w$ for $0<i<k$.
+\end{definition}
+
+The parent of $w$ in the DFS tree qualifies, with $k=1$, so $\mathrm{sdom}(w)$ exists and is smaller than $w$.
+
+\begin{claim}\label{dominator-tree:order}
+$\mathrm{sdom}(w)$ is a proper ancestor of $w$, and $\mathrm{idom}(w)$ is an ancestor of $\mathrm{sdom}(w)$ or equal to it.
+\end{claim}
+\begin{proof}
+By the path lemma, the path from $\mathrm{sdom}(w)$ to $w$ contains a common ancestor of the two. Ancestors of $w$ are not bigger than $w$, and it is also an ancestor of $\mathrm{sdom}(w)<w$, so it cannot be $w$ or any vertex between. It must be $\mathrm{sdom}(w)$ itself.
+
+For the second part, go down the tree path from $r$ to $\mathrm{sdom}(w)$ and then take the bypass to $w$. This avoids every vertex that lies strictly between $\mathrm{sdom}(w)$ and $w$ on the tree path, because those are smaller than $w$. None of them can dominate $w$.
+\end{proof}
+
+\needspace{18\baselineskip}
+\begin{example}[Semidominators in the first graph]
+The names in the picture are already DFS numbers. DFS tree edges are thick, and the other edges are dashed. Next to each vertex is its semidominator $s$.
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},t/.style={-{Stealth[length=2.2mm]},very thick,ink},n/.style={-{Stealth[length=2.2mm]},dashed,accent,thick},s/.style={font=\scriptsize,text=leaf},x=1.6cm,y=1.1cm]
+\foreach \i in {0,...,5}\node[v] (\i) at (\i,0){\i};
+\node[v] (6) at (2,-1.5){6};
+\foreach \a/\b in {0/1,1/2,2/3,3/4,4/5,1/6}\draw[t] (\a)--(\b);
+\draw[n] (6)--(3);\draw[n] (2) to[bend left=58] (4);\draw[n] (4) to[bend left=38] (2);
+\node[s] at (1,-0.5){$s=0$};\node[s] at (1.75,0.45){$s=1$};\node[s] at (3,0.45){$s=1$};\node[s] at (4.1,-0.5){$s=2$};\node[s] at (5,-0.5){$s=4$};\node[s] at (2.6,-1.5){$s=1$};
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+\item $\mathrm{sdom}(4)=2$ because of the edge $2\to4$. No vertex smaller than $2$ gets to $4$ through vertices bigger than $4$ only.
+\item $\mathrm{sdom}(3)=1$: the path $1\to6\to3$ passes only $6$, which is bigger than $3$.
+\item $\mathrm{sdom}(2)=1$, straight from the parent.
+\end{itemize}
+For vertex $4$ the semidominator is $2$, but the immediate dominator is $1$. The path $1\to6\to3\to4$ avoids $2$. It is made of two pieces: a bypass that ends at $3$, then a tree edge. A semidominator only knows about a single bypass.
+\end{example}
+
+\subsection{From semidominators to dominators}
+
+The example shows what can go wrong. The vertex $\mathrm{sdom}(w)$ fails to dominate $w$ if a vertex $u$ further down the tree path can be reached by a bypass that starts even higher up.
+
+\begin{theorem}\label{dominator-tree:main}
+Let $w\ne r$ and $s=\mathrm{sdom}(w)$. Among the vertices on the tree path from $s$ to $w$, leaving out $s$ but including $w$, let $u$ be one with the smallest $\mathrm{sdom}(u)$. Then
+\[ \mathrm{idom}(w)=\begin{cases} s & \text{if } \mathrm{sdom}(u)=s,\\ \mathrm{idom}(u) & \text{if } \mathrm{sdom}(u)<s.\end{cases}\]
+\end{theorem}
+
+\begin{proof}
+Both cases use the same step. Let $d$ be an ancestor of $w$, and take any path from $r$ to $w$. Let $x$ be the last vertex on it with $x<d$, and let $y$ be the first vertex after $x$ that lies on the tree path from $d$ to $w$ (ends included).
+
+\emph{Step: every vertex strictly between $x$ and $y$ on the path is bigger than $y$, so $\mathrm{sdom}(y)\le x<d$.} Suppose some vertex $z$ between them has $z<y$. By the path lemma, the part from $z$ to $y$ contains a common ancestor $c$ of $z$ and $y$. Then $c\le z<y$, so $c$ comes before $y$ on the path. It comes after $x$, so $c\ge d$. An ancestor of $y$ with number at least $d$ lies on the tree path from $d$ to $y$. So $c$ should have been chosen instead of $y$, a contradiction.
+
+\textbf{Case 1:} $\mathrm{sdom}(u)=s$. We know that $\mathrm{idom}(w)$ is $s$ or above it, so it is enough to show that $s$ dominates $w$. Use the step with $d=s$. If no $x$ exists, then $s=r$ and we are done. Otherwise $\mathrm{sdom}(y)<s$. But every vertex on the tree path below $s$ has semidominator at least $\mathrm{sdom}(u)=s$. So $y=s$, and the path goes through $s$.
+
+\textbf{Case 2:} $\mathrm{sdom}(u)<s$. First, $\mathrm{idom}(w)$ dominates $u$: if a path to $u$ avoided it, we could continue down the tree from $u$ to $w$ and still avoid it, because $\mathrm{idom}(w)$ is $s$ or above and $u$ is below $s$. As $\mathrm{idom}(w)\neq u$, it dominates $\mathrm{idom}(u)$ or equals it.
+
+It remains to show that $d=\mathrm{idom}(u)$ dominates $w$. Use the step again. If no $x$ exists, $d=r$. Otherwise $\mathrm{sdom}(y)<d$, and we show that this forces $y=d$. Note that $d\le\mathrm{sdom}(u)<s$.
+\begin{itemize}
+\item If $y$ is below $s$ on the tree path, then $\mathrm{sdom}(y)\ge\mathrm{sdom}(u)\ge d$, which is false.
+\item If $y$ is below $d$ but not below $s$, then $y$ is a proper ancestor of $u$. Go down the tree from $r$ to $\mathrm{sdom}(y)$, which is above $d$. Take the bypass to $y$, whose vertices are all bigger than $y>d$. Then go down the tree from $y$ to $u$. This path to $u$ avoids $d=\mathrm{idom}(u)$, which is impossible.
+\end{itemize}
+Only $y=d$ is left, so the path goes through $d$.
+\end{proof}
+
+\subsection{Computing semidominators}
+
+The definition talks about paths. The next fact turns it into something we can compute from single edges.
+
+\begin{theorem}\label{dominator-tree:semi}
+$\mathrm{sdom}(w)$ is the smallest number among these candidates, taken over all edges $v\to w$:
+\begin{itemize}
+\item $v$ itself, if $v<w$;
+\item $\mathrm{sdom}(u)$ for every ancestor $u$ of $v$ (including $v$) with $u>w$, if $v>w$.
+\end{itemize}
+\end{theorem}
+\begin{proof}
+\emph{No candidate is too small.} The first kind is a path with a single edge. For the second kind, take the bypass from $\mathrm{sdom}(u)$ to $u$, whose inner vertices are bigger than $u>w$, then the tree path from $u$ to $v$, whose vertices are at least $u$, and then the edge to $w$. This is a path of the form that the definition of $\mathrm{sdom}(w)$ allows.
+
+\emph{The right value is among them.} Take a path $v_0,\dots,v_k=w$ that gives $v_0=\mathrm{sdom}(w)$. If $k=1$, it is a candidate of the first kind. Otherwise the last edge is $v_{k-1}\to w$ with $v_{k-1}>w$. Let $j\ge1$ be the smallest index for which $v_j$ is an ancestor of $v_{k-1}$. This exists because $v_{k-1}$ counts. If some $v_i$ with $0<i<j$ were smaller than $v_j$, the path lemma would give a common ancestor of $v_i$ and $v_j$ among $v_i,\dots,v_{j-1}$. It would be an ancestor of $v_{k-1}$ with an index below $j$, a contradiction. So the vertices between $v_0$ and $v_j$ are all bigger than $v_j$. Hence $\mathrm{sdom}(v_j)\le v_0$, and $u=v_j$ gives a candidate of the second kind that is small enough.
+\end{proof}
+
+\section{The Lengauer-Tarjan algorithm}
+
+Go through the vertices $w$ from the largest number to the smallest. The second kind of candidate only asks about vertices bigger than $w$, which are finished. The question we have to answer is:
+
+\begin{center}\itshape
+Given $v$, which vertex $u$ has the smallest semidominator among $v$ and its ancestors, as far as they are already processed?
+\end{center}
+
+Keep a forest in which every processed vertex is linked to its DFS parent. The vertex $v$ then sits in a tree of this forest whose root is not processed yet, and the question is about the path from $v$ up to just below that root. This is a DSU with path compression in which each vertex also stores the best $u$ on the part of the path that was compressed away. The function \code{eval} answers the question. For an unprocessed $v$, \code{eval(v)} is $v$, and since \code{semi[v]} starts out as $v$, the first kind of candidate needs no special treatment.
+
+Theorem~\ref{dominator-tree:main} asks a question of the same type: the best $u$ on the tree path from $w$ up to just below $s=\mathrm{sdom}(w)$. The right moment to ask it is when all vertices on that path have been linked but $s$ itself has not. So we put $w$ into a \emph{bucket} at $s$, and we empty the bucket of $s$ each time a child of $s$ has been linked. The child on the way to $w$ is the first child processed after $w$ entered the bucket, because children of $s$ with bigger numbers have only bigger descendants. So $w$ is taken out at exactly the right time.
+
+At that moment, if $\mathrm{sdom}(u)=s$ we know $\mathrm{idom}(w)=s$. Otherwise $\mathrm{idom}(w)=\mathrm{idom}(u)$, which may not be known yet. We write down $u$ for now and fix it at the end, in a pass from small to large numbers: $u<w$, so $\mathrm{idom}(u)$ is final by then.
+
+\begin{example}[The whole run on the first graph]
+Here is what happens for $w=6,5,\dots,1$.
+\begin{center}\small
+\begin{tabular}{@{}cclcl@{}}
+\toprule
+$w$ & edges into $w$ & candidates & $\mathrm{sdom}(w)$ & bucket emptied after linking $w$\\\midrule
+6 & 1 & 1 & 1 & bucket of 1: vertex 6 has $u=6$, so $\mathrm{idom}(6)=1$\\
+5 & 4 & 4 & 4 & bucket of 4: vertex 5 has $u=5$, so $\mathrm{idom}(5)=4$\\
+4 & 3, 2 & 3, 2 & 2 & bucket of 3 is empty\\
+3 & 2, 6 & 2, $\mathrm{sdom}(6)=1$ & 1 & bucket of 2: vertex 4 has $u=3$, write down 3\\
+2 & 1, 4 & 1, $\mathrm{sdom}(3)=1$ & 1 & bucket of 1: 3 and 2, both get $\mathrm{idom}=1$\\
+1 & 0 & 0 & 0 & bucket of 0: vertex 1 gets $\mathrm{idom}(1)=0$\\\bottomrule
+\end{tabular}
+\end{center}
+For $w=2$ the edge $4\to2$ comes from a bigger vertex. Its processed ancestors are $4$ and $3$, with semidominators $2$ and $1$, and the smaller one counts. In the final pass, vertex $4$ has the note $3$, so $\mathrm{idom}(4)=\mathrm{idom}(3)=1$.
+\end{example}
+
+\cppfile{dominator-tree/lengauer_tarjan.hpp}{Dominator tree of any directed graph}
+
+Each edge causes one \code{eval}, and so does each vertex when it leaves its bucket. Path compression alone gives $O(\log n)$ amortised per call, so the total is $O(m\log n)$. With $n=2\cdot10^5$ and three times as many edges, this takes well under a tenth of a second. A more complicated balanced linking brings the logarithm down to an inverse Ackermann factor, but nobody needs that in a contest.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Mixing up numbers and names.} Inside the algorithm everything is a DFS number. The arrays \code{num} and \code{vertex} translate, and only the last line translates back.
+\item \textbf{Unreachable vertices.} An edge from an unreachable vertex into a reachable one must be ignored. The code only collects edges that start at discovered vertices.
+\item \textbf{Deep recursion.} Both \code{dfs} and \code{eval} can recurse $n$ levels deep. If your judge has a small stack, write them with loops.
+\item \textbf{Using semidominators as dominators.} It is right on many small graphs and wrong on the one above.
+\end{itemize}
+\end{pitfall}
+
+\section{Variations}
+
+\textbf{Edges instead of vertices.} To ask which vertices are lost when an \emph{edge} is removed, put a new vertex in the middle of every edge and build the dominator tree of the bigger graph.
+
+\textbf{Several sources.} Add a new root with an edge to each source.
+
+\textbf{All ways to a target.} To find the vertices that every path \emph{from} $v$ to a fixed target $t$ must use, reverse all edges and take $t$ as the root.
+
+\begin{problems}
+\prob{Library Checker}{Dominator Tree}{https://judge.yosupo.jp/problem/dominatortree}{Medium}
+\prob{CSES}{Critical Cities}{https://cses.fi/problemset/task/1703}{Medium}
+\prob{Codeforces}{President and Roads}{https://codeforces.com/problemset/problem/567/E}{2200}
+\prob{SPOJ}{Bytelandian Information Agency}{https://www.spoj.com/problems/BIA/}{Medium}
+\prob{SPOJ}{Entrapment}{https://www.spoj.com/problems/EN/}{Medium}
+\prob{Codeforces}{Team Rocket Rises Again}{https://codeforces.com/problemset/problem/757/F}{2800}
+\end{problems}

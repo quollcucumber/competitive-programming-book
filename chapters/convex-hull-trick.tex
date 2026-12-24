@@ -1,0 +1,225 @@
+\chapter{The Convex Hull Trick}\label{ch:convex-hull-trick}
+\chapterinfo{4}{\chref{dp-introduction}, \chref{monotonic-stack-queue}, \chref{binary-search}}{$O(n)$ when slopes and queries are both sorted, $O(n\log n)$ otherwise}
+
+Many DPs have the form ``$dp_i$ is the minimum over all earlier $j$ of something''. With $n$ states that is about $n^2/2$ transitions, and for $n = 200\,000$ this is far too many. For some of these DPs, each earlier state $j$ behaves like a straight line, and $dp_i$ asks which line is lowest at one position. The lowest parts of a set of lines form a simple shape, and keeping only that shape lets us skip almost all of the transitions.
+
+\section{A problem to work with}
+
+A factory runs for $n$ days. On day $k$, where $1 \le k \le n$, it makes $w_k \ge 0$ units. At the end of any day it may send a shipment, which takes away \emph{everything} in the store. Every shipment costs $C$. Every unit that stays in the store overnight costs $1$ for that night. Everything has to be shipped by the end of day $n$. What is the smallest total cost?
+
+Let $dp_i$ be the smallest cost of handling days $1$ to $i$, given that a shipment leaves at the end of day $i$. Set $dp_0 = 0$. If the shipment before that one left at the end of day $j$ (with $j = 0$ meaning there was none), then the shipment on day $i$ carries the units from days $j+1, \dots, i$. A unit made on day $k$ waited $i - k$ nights. So
+\begin{equation}\label{convex-hull-trick:raw}
+ dp_i = \min_{0 \le j < i} \Bigl( dp_j + C + \sum_{k=j+1}^{i} w_k\,(i-k) \Bigr).
+\end{equation}
+
+\subsection{Pulling $i$ and $j$ apart}
+
+The sum mixes $i$ and $j$. Two prefix sums get rid of it. Define
+\[ P_i = w_1 + \dots + w_i, \qquad Q_i = 1\cdot w_1 + 2\cdot w_2 + \dots + i\cdot w_i, \qquad P_0 = Q_0 = 0. \]
+Then
+\[ \sum_{k=j+1}^{i} w_k\,(i-k) = i\sum_{k=j+1}^{i} w_k - \sum_{k=j+1}^{i} k\,w_k = i\,(P_i - P_j) - (Q_i - Q_j). \]
+Put this into (\ref{convex-hull-trick:raw}), and move every term that does not contain $j$ out of the minimum:
+\begin{equation}\label{convex-hull-trick:line}
+ dp_i = i\,P_i - Q_i + C + \min_{0 \le j < i} \bigl( \underbrace{-P_j}_{\text{slope } m_j}\cdot\, i \;+\; \underbrace{dp_j + Q_j}_{\text{intercept } b_j} \bigr).
+\end{equation}
+When we compute $dp_i$, the numbers $m_j$ and $b_j$ are already known for every $j < i$. The part inside the minimum is $m_j x + b_j$ evaluated at $x = i$. That is a straight line.
+
+\begin{idea}[The line form]
+Expand the transition and sort its terms into four groups:
+\begin{itemize}
+\item terms with only $i$, and constants: these leave the minimum;
+\item terms with only $j$: together they are the intercept $b_j$;
+\item a term that is (something with only $j$) $\times$ (something with only $i$): the first factor is the slope $m_j$ and the second is the position $x_i$.
+\end{itemize}
+If nothing is left over, then $dp_i = (\text{terms with only } i) + \min_j (m_j x_i + b_j)$, and this chapter applies.
+\end{idea}
+
+A square is the usual source of a product. For example, $(s_i - s_j)^2 = s_i^2 - 2s_js_i + s_j^2$ gives slope $-2s_j$, position $s_i$ and an extra $s_j^2$ in the intercept. If there are two different products, such as $s_i t_j + u_i v_j$, dividing by $u_i$ (when it is positive) gives $u_i\,(t_j \cdot s_i/u_i + v_j)$, with a fractional position $x = s_i/u_i$. A leftover term such as $\sqrt{i-j}$ or $(s_i-s_j)^3$ cannot be split this way. \chref{divide-conquer-dp} and \chref{monotone-queue-smawk} deal with those.
+
+\section{Which lines matter}
+
+So the new task is this. We have a set of lines $y = m_jx + b_j$. We add lines over time, and we ask for the smallest $y$ at a given $x$.
+
+Draw all the lines and, at each $x$, mark the lowest one. The marked curve is called the \emph{lower envelope}. Far to the left the steepest line (largest slope) is lowest. As $x$ grows, the envelope switches to smaller and smaller slopes. It can never switch back: if a line with a smaller slope is already lower at some $x$, it stays lower than the steeper one everywhere to the right of that $x$. So each line is lowest on one interval, which may be empty, and from left to right these intervals belong to lines of decreasing slope.
+
+\begin{center}
+\begin{tikzpicture}[xscale=1.45,yscale=0.115,font=\small]
+\draw[-{Stealth},ink!60] (-0.2,0)--(6.7,0) node[right]{$x$};
+\draw[-{Stealth},ink!60] (0,-24)--(0,29) node[above]{$y$};
+\begin{scope}\clip (0,-24) rectangle (6.3,27);
+\draw[thick,ink!55] (0,0)--(6.3,0);
+\draw[thick,ink!55] (0,9)--(6.3,-16.2);
+\draw[thick,dashed,ink!55] (0,15)--(6.3,-16.5);
+\draw[thick,ink!55] (0,26)--(6.3,-24.4);
+\draw[line width=2.4pt,accent,opacity=0.75] (0,0)--(2.25,0)--(4.25,-8)--(6.25,-24);
+\end{scope}
+\node[anchor=west] at (6.35,3.5){$A$: $0$};
+\node[anchor=east] at (-0.08,8){$B$: $-4x+9$};
+\node[anchor=east] at (-0.08,15.5){$D$: $-5x+15$};
+\node[anchor=east] at (-0.08,26){$E$: $-8x+26$};
+\fill[accent] (2.25,0) circle[x radius=0.05,y radius=0.63];
+\fill[accent] (4.25,-8) circle[x radius=0.05,y radius=0.63];
+\node[anchor=south,fill=white,inner sep=1.5pt] at (3.5,9.5){cross at $x=2.25$};\draw[ink!50] (3.2,8.2)--(2.3,1);
+\node[anchor=north,fill=white,inner sep=1.5pt] at (2.7,-14){cross at $x=4.25$};\draw[ink!50] (3.3,-14)--(4.17,-8.8);
+\foreach \x in {1,...,6}{\draw[ink!60] (\x,-0.7)--(\x,0.7);}
+\foreach \x in {1,3,5,6}{\node[font=\scriptsize,anchor=north] at (\x,-0.5){\x};}
+\end{tikzpicture}
+\end{center}
+
+The thick curve is the envelope of four lines. Line $D$ is never on it, so no query will ever need it. The region below the envelope is convex, which is where the word ``hull'' in the name comes from.
+
+\subsection{Testing whether the middle line is useless}
+
+Take three lines $1, 2, 3$ with slopes $m_1 > m_2 > m_3$. Line $3$ becomes lower than line $1$ after the point where they cross:
+\[ m_1x + b_1 = m_3x + b_3 \iff x_{13} = \frac{b_3 - b_1}{m_1 - m_3}. \]
+In the same way lines $1$ and $2$ cross at $x_{12} = (b_2-b_1)/(m_1-m_2)$.
+
+\begin{claim}\label{convex-hull-trick:middle}
+If $x_{13} \le x_{12}$, then at every $x$ one of the lines $1$ and $3$ is at least as low as line $2$.
+\end{claim}
+\begin{proof}
+If $x \le x_{12}$, line $1$ is at least as low as line $2$, because line $1$ has the larger slope and they are equal at $x_{12}$. If $x \ge x_{12}$, then $x \ge x_{13}$ too, so line $3$ is at least as low as line $1$ there. We need to compare $3$ with $2$. At $x_{12}$ lines $1$ and $2$ are equal, so line $3$ is at least as low as line $2$ at $x_{12}$. Line $3$ has the smaller slope, so it stays at least as low for all larger $x$.
+\end{proof}
+
+If instead $x_{12} < x_{13}$, then between these two points line $2$ is strictly below both, so it must be kept. The test is therefore exact for three lines. To avoid fractions, multiply both sides by the positive number $(m_1-m_2)(m_1-m_3)$:
+\[ (b_3-b_1)(m_1-m_2) \le (b_2-b_1)(m_1-m_3). \]
+
+For the picture: $B, D$ cross at $x = 6$ and $B, E$ cross at $x = 17/4 = 4.25 \le 6$, so $D$ is useless.
+
+\section{Slopes sorted: a stack of lines}
+
+In our problem $w_k \ge 0$, so $P_j$ never decreases, and the slopes $-P_j$ arrive in non-increasing order. That makes updates easy. The new line has the smallest slope so far, so it belongs at the right end of the envelope. It may hide some lines just before it:
+\begin{enumerate}
+\item If the last line has the same slope, keep only the lower of the two.
+\item While there are at least two lines and the last one is useless between the second-last and the new one, remove the last one.
+\item Append the new line.
+\end{enumerate}
+
+Why can we stop at the first line that is not useless? The kept lines $\ell_1, \ell_2, \dots, \ell_t$ have crossing points $x_{12} < x_{23} < \dots$ between neighbours. If $\ell_t$ is not useless, the new line crosses $\ell_{t}$ to the right of $x_{t-1,t}$. Then the crossing points are still increasing, every kept line is the lowest between its two crossing points, and nothing else can be removed.
+
+Each line is appended once and removed at most once, so $n$ additions cost $O(n)$ in total.
+
+\section{Queries sorted: a pointer that never goes back}
+
+The positions $x = i$ in our problem also only increase. The best line then moves along the envelope only towards smaller slopes. So look at the first two lines: if the second is at least as low as the first at the current $x$, the first can never win again, since it has the larger slope and all later positions are to the right. Throw it away. Repeat, and the answer is at the front.
+
+Lines leave at the front because of queries and at the back because of additions, so a deque holds them. This is the same shape as the sliding window minimum in \chref{monotonic-stack-queue}.
+
+\cppfile{convex-hull-trick/monotone_hull.hpp}{Sorted slopes, sorted queries}
+
+With that, the DP is a direct copy of (\ref{convex-hull-trick:line}).
+
+\cppfile{convex-hull-trick/shipments.hpp}{The shipping problem in $O(n)$}
+
+\begin{example}
+Take $n = 5$, $C = 5$ and $w = [4, 1, 3, 2, 1]$. The column ``deque'' shows the lines left after the query has thrown away losers at the front. The fixed part is $iP_i - Q_i + C$. The lines are named as in the picture; $A$ comes from $j = 0$.
+
+\begin{center}\small
+\begin{tabular}{@{}ccccccl@{}}
+\toprule
+$i$ & $P_i$ & $Q_i$ & deque at the query & fixed + best & $dp_i$ & new line $-P_ix + (dp_i+Q_i)$\\\midrule
+1 & 4 & 4 & $A$ & $5 + 0$ & 5 & $B$: $-4x+9$\\
+2 & 5 & 6 & $A, B$ & $9 + 0$ & 9 & $D$: $-5x+15$\\
+3 & 8 & 15 & $B, D$ & $14 - 3$ & 11 & $E$: $-8x+26$, and $D$ is removed\\
+4 & 10 & 23 & $B, E$ & $22 - 7$ & 15 & $F$: $-10x+38$\\
+5 & 11 & 28 & $E, F$ & $32 - 14$ & 18 & not needed\\\bottomrule
+\end{tabular}
+\end{center}
+
+At $i = 3$ line $A$ has value $0$ and line $B$ has value $-4\cdot3+9 = -3$, so $A$ goes. At $i = 5$ line $B$ gives $-11$ and line $E$ gives $-14$, so $B$ goes.
+
+The answer is $18$. Line $E$ belongs to $j = 3$ and line $B$, used at $i=3$, belongs to $j = 1$. So the shipments leave on days $1$, $3$ and $5$. Check: three shipments cost $15$, the unit from day $2$ waits one night, and the two units from day $4$ wait one night, for $15 + 1 + 2 = 18$.
+\end{example}
+
+\section{Queries in any order: binary search}
+
+If slopes are sorted but the positions jump around, we may not throw lines away at the front. Keep the whole envelope and search it. Along the envelope at a fixed $x$, the values first go down and then go up, so we look for the first index where line \code{mid} is strictly lower than line \code{mid+1}. That comparison is monotone: \code{mid+1} is at least as low exactly when $x$ is at or to the right of their crossing point, and the crossing points increase with \code{mid}.
+
+\cppfile{convex-hull-trick/hull_search.hpp}{Sorted slopes, any queries}
+
+Each query costs $O(\log n)$. If the slopes come in non-\emph{decreasing} order instead, replace every line $(m, b)$ by $(-m, b)$ and every query $x$ by $-x$: the value $(-m)(-x)+b$ is the same. For maximum instead of minimum, insert $(-m, -b)$ and negate the answer.
+
+\section{Lines in any order: a sorted set}
+
+Now suppose a new line can have any slope, so it lands somewhere in the middle of the envelope. A \code{set} ordered by slope finds the place. Three things can happen:
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62,font=\small]
+\begin{scope}
+\draw[ink!60,thick] (0,0)--(2,2)--(4,2.6)--(6,1.4);
+\draw[accent,thick,dashed] (0.3,2.7)--(5.8,3.1);
+\node at (3,-0.6){hidden: drop the new line};
+\end{scope}
+\begin{scope}[xshift=8cm]
+\draw[ink!60,thick] (0,0)--(2,2)--(4,2.6)--(6,1.4);
+\draw[accent,thick,dashed] (0.3,2.0)--(5.8,2.15);
+\node at (3,-0.6){visible: neighbours shrink};
+\end{scope}
+\begin{scope}[xshift=16cm]
+\draw[ink!60,thick] (0,0)--(2,2)--(4,2.6)--(6,1.4);
+\draw[accent,thick,dashed] (0.1,1.0)--(5.9,0.85);
+\node at (3,-0.6){visible: middle lines vanish};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The hard part of a query is finding the right line, because the set is ordered by slope and we have a position. The fix is to store with each line the value \code{last}: the largest integer $x$ at which it is the answer. The last line in the set gets \code{last} $= \infty$. Slopes decrease along the set and \code{last} increases, so the \emph{same} order works for both, and a query is ``the first line with \code{last} $\ge x$''.
+
+Suppose all positions are integers. For two lines $l, r$ with $m_l > m_r$, line $l$ is not above line $r$ exactly when
+\[ m_lx + b_l \le m_rx + b_r \iff x \le \frac{b_r - b_l}{m_l - m_r}, \]
+so the largest such integer is $\lfloor (b_r-b_l)/(m_l-m_r) \rfloor$. The code calls it \code{lastWin(l, r)}. In C++ the operator \code{/} rounds towards zero, so negative numerators need care.
+
+Let $y$ be the new line, with left neighbour $p$ (larger slope) and right neighbour $r$ (smaller slope).
+\begin{itemize}
+\item Line $y$ beats $p$ for $x > \code{lastWin}(p, y)$ and beats or ties $r$ for $x \le \code{lastWin}(y, r)$. If there is no integer in between, $y$ is hidden, and we remove it again. This is Claim~\ref{convex-hull-trick:middle} for integer positions.
+\item Otherwise look right. The neighbour $r$ would now be the answer only from $\code{lastWin}(y, r)+1$ to its own \code{last}. If that range is empty, erase $r$ and look at the next one.
+\item Then look left. The neighbour $p$ now ends at $\code{lastWin}(p, y)$. If the line before $p$ already lasts that long, $p$ has nothing left, so erase it and continue.
+\end{itemize}
+
+\cppfile{convex-hull-trick/dynamic_hull.hpp}{Lines and queries in any order}
+
+The keyword \code{mutable} lets us change \code{last} while the line is inside the set. This is safe because the changes never break the order. The line \code{using is\_transparent = void} allows \code{lower\_bound} to be called with a plain number, which then uses the second comparison.
+
+Each added line is erased at most once. So $n$ additions and $q$ queries cost $O((n+q)\log n)$, even though a single addition may erase many lines.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Overflow in the middle test.} With slopes and intercepts up to $10^{12}$, the cross products reach $10^{24}$. Use \code{\_\_int128}, or compare rounded crossing points. The dynamic version only divides, so it needs just $b_r - b_l$ and $m x + b$ to fit.
+\item \textbf{Equal slopes.} Two parallel lines never cross, and the crossing formula divides by zero. Remove the higher one first.
+\item \textbf{Checking the order.} The deque is silently wrong if slopes or queries are not sorted. If $w_k$ could be negative, $-P_j$ would no longer be monotone, and you would need the set.
+\item \textbf{Adding too early.} Line $j$ may be used only for $i > j$. Query first, then add line $i$. If the problem says a block has length at least $L$, add line $i - L$ just before query $i$.
+\item \textbf{Fake infinities.} When some states are impossible, do not insert a line with intercept $10^{18}$. Skip the line, and handle ``no lines yet'' in the query.
+\end{itemize}
+\end{pitfall}
+
+\section{Several layers, and which tool to choose}
+
+Suppose exactly $k$ shipments are required. Let $dp_{t,i}$ be the best cost with $t$ shipments, the last one on day $i$. Then $dp_{t,i}$ depends only on $dp_{t-1,j}$, and each layer $t$ is one run of the same algorithm with a fresh hull. The total is $O(kn)$. \chref{aliens-trick} shows how to remove the factor $k$ in many cases.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+Situation & Tool & Cost per operation\\\midrule
+Slopes sorted, queries sorted & deque & $O(1)$ amortised\\
+Slopes sorted, any queries & stack and binary search & $O(\log n)$\\
+Anything, integer or real positions & set of lines & $O(\log n)$ amortised\\
+Lines valid only on part of the $x$-axis, or undo needed & \chref{li-chao-tree} & $O(\log)$ of the range, squared for segments\\\bottomrule
+\end{tabularx}
+\end{center}
+
+The code for the set assumes integer positions. For real positions, store crossing points as \code{double} and skip the rounding. The rest stays the same.
+
+\begin{problems}
+\prob{AtCoder}{Frog 3}{https://atcoder.jp/contests/dp/tasks/dp_z}{Medium}
+\prob{CSES}{Monster Game I}{https://cses.fi/problemset/task/2084}{Medium}
+\prob{Codeforces}{Kalila and Dimna in the Logging Industry}{https://codeforces.com/problemset/problem/319/C}{2100}
+\prob{Kattis}{Covered Walkway}{https://open.kattis.com/problems/coveredwalkway}{Medium}
+\prob{Library Checker}{Line Add Get Min}{https://judge.yosupo.jp/problem/line_add_get_min}{Medium}
+\prob{CSES}{Monster Game II}{https://cses.fi/problemset/task/2085}{Medium}
+\prob{Codeforces}{The Fair Nut and Rectangles}{https://codeforces.com/problemset/problem/1083/E}{2400}
+\prob{Codeforces}{Levels and Regions}{https://codeforces.com/problemset/problem/643/C}{2400}
+\prob{oj.uz}{Building Bridges}{https://oj.uz/problem/view/CEOI17_building}{Hard}
+\prob{oj.uz}{Split the sequence}{https://oj.uz/problem/view/APIO14_sequence}{Hard}
+\prob{Kattis}{Avoiding Airports}{https://open.kattis.com/problems/avoidingairports}{Hard}
+\prob{Codeforces}{Escape Through Leaf}{https://codeforces.com/problemset/problem/932/F}{2700}
+\end{problems}

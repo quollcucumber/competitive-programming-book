@@ -1,0 +1,282 @@
+\chapter{Treewidth and Decomposition Techniques}\label{ch:tree-decomposition}
+\chapterinfo{5}{\chref{tree-dp}, \chref{bitmask-dp}, \chref{broken-profile-dp}}{typically $O(n \cdot w \cdot 2^w)$ for a graph with $n$ vertices and width $w$}
+
+An \emph{independent set} in a graph is a set of vertices with no edge between any two of them. Finding a heaviest one is NP-hard in general, so nobody expects a fast algorithm. On a tree it is a first exercise in tree DP. What is it about trees that makes the problem collapse, and how far from a tree may a graph be before the trick stops working?
+
+Look at what a tree DP relies on. Fix a vertex $v$ and its parent. The part of the tree below $v$ touches the rest only through $v$. So all that matters about a solution below is its value and the state of $v$. A cycle does not have such vertices, but it has \emph{pairs}: cut a cycle at two vertices, and the two arcs know nothing of each other. A ladder also falls apart when two vertices are removed. If a graph can be cut up again and again by removing few vertices, a DP works that remembers the state of those few. The number of vertices we have to remember is called the \emph{treewidth}.
+
+\section{Tree decompositions}
+
+\begin{definition}
+A \emph{tree decomposition} of an undirected graph $G$ is a tree $T$ in which every node $i$ carries a set $B_i$ of vertices of $G$, called a \emph{bag}, such that
+\begin{enumerate}
+\item every vertex of $G$ is in some bag;
+\item for every edge $uv$ of $G$, some bag contains both $u$ and $v$;
+\item for every vertex $v$, the nodes whose bags contain $v$ form a connected part of $T$.
+\end{enumerate}
+Its \emph{width} is the size of the largest bag minus 1. The \emph{treewidth} of $G$ is the smallest width of any tree decomposition of $G$.
+\end{definition}
+
+To avoid confusion, $T$ has \emph{nodes} and $G$ has \emph{vertices}. The ``minus 1'' is there so that trees have treewidth 1: use one bag for each edge, and glue the bags together along shared vertices.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,inner sep=0pt,minimum size=0.55cm,font=\small},bag/.style={draw=ink,fill=soft,rounded corners=4pt,inner sep=5pt,font=\small}]
+\node[v](1)at(0,0){1};\node[v](2)at(2,0){2};\node[v](3)at(1,-1.6){3};
+\node[v](0)at(1,1.5){0};\node[v](4)at(3,-1.6){4};\node[v](5)at(-1,-1.6){5};
+\draw[thick](0)--(1)--(2)--(0)(1)--(3)--(2)--(4)--(3)(1)--(5)--(3);
+\begin{scope}[shift={(7.6,-0.4)}]
+\node[bag,fill=warm](m)at(0,0){1\ \ 2\ \ 3};
+\node[bag](a)at(0,1.7){0\ \ 1\ \ 2};\node[bag](b)at(-2.2,-1.5){1\ \ 3\ \ 5};\node[bag](c)at(2.2,-1.5){2\ \ 3\ \ 4};
+\draw[thick](m)--(a)(m)--(b)(m)--(c);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+This graph with 6 vertices and 9 edges will be our example throughout. On the right is a tree decomposition of width 2. Check condition 3 for vertex 1: it is in the top, the middle and the left bag, and these are connected.
+
+\subsection{Why this definition helps}
+
+\begin{lemma}\label{tree-decomposition:separator}
+Take an edge of $T$ between nodes $i$ and $j$. Removing it splits $T$ into two parts. Let $V_i$ be the vertices in bags on $i$'s side, and $V_j$ those on $j$'s side. Then $V_i \cap V_j = B_i \cap B_j$, and no edge of $G$ joins a vertex that is only in $V_i$ with a vertex that is only in $V_j$.
+\end{lemma}
+\begin{proof}
+A vertex in both $V_i$ and $V_j$ is in bags on both sides. By condition 3 the nodes containing it are connected, so they include $i$ and $j$. For the second part, an edge has both ends in some bag. That bag is on one side, so both ends belong to that side.
+\end{proof}
+
+So $B_i \cap B_j$ is a separator, and the DP can treat the two sides independently once the state on the separator is fixed. That is the promised generalisation of ``the subtree touches the rest only through $v$''.
+
+\begin{lemma}\label{tree-decomposition:clique}
+If a set $K$ of vertices is a clique (every two are adjacent), some bag contains all of $K$.
+\end{lemma}
+\begin{proof}
+Root $T$ anywhere. For $v \in K$, let $T_v$ be the set of nodes containing $v$, and let $t_v$ be its highest node. Choose $v \in K$ with $t_v$ as deep as possible. Take any other $u \in K$. Since $uv$ is an edge, $T_u$ contains a node $x$ of $T_v$, and $x$ is in the subtree of $t_v$. The highest node $t_u$ is an ancestor of $x$ and not deeper than $t_v$. So the path from $x$ up to $t_u$, which lies in $T_u$, passes through $t_v$. Hence every $u \in K$ is in the bag of $t_v$.
+\end{proof}
+
+The complete graph on $k$ vertices therefore has treewidth $k - 1$. Here are the values for graphs you may meet.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+Graph & Treewidth\\\midrule
+tree with at least one edge & 1\\
+cycle; graph in which every edge is in at most one cycle (cactus) & at most 2\\
+polygon with some non-crossing diagonals (outerplanar graph) & at most 2\\
+tree with $k$ extra edges & at most $k + 1$\\
+grid with $a$ rows and $b$ columns & $\min(a, b)$, if $\max(a,b) \ge 2$\\
+complete graph on $k$ vertices & $k - 1$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+For the tree with $k$ extra edges, take the decomposition of the tree and add one end of every extra edge to all bags. For the grid, sweeping over the cells with a profile as in \chref{broken-profile-dp} gives a decomposition in which each bag has at most $\min(a,b) + 1$ cells. That nothing smaller is possible is true but takes a longer argument, which we skip.
+
+\section{Building a decomposition by removing vertices}
+
+Remove the vertices of $G$ one at a time. When $v$ is removed, first connect all its remaining neighbours to each other, then delete $v$. The bag of this step is $v$ together with its neighbours at that moment.
+
+\begin{example}
+Take the example graph and always remove a vertex of smallest degree, the smallest number first in a tie.
+\begin{center}\small
+\begin{tabular}{@{}ccccl@{}}
+\toprule
+Step & Removed & Neighbours then & Bag & Parent bag is made by\\\midrule
+1 & 0 & 1, 2 & \{0, 1, 2\} & removing 1\\
+2 & 4 & 2, 3 & \{2, 3, 4\} & removing 2\\
+3 & 2 & 1, 3 & \{1, 2, 3\} & removing 1\\
+4 & 1 & 3, 5 & \{1, 3, 5\} & removing 3\\
+5 & 3 & 5 & \{3, 5\} & removing 5\\
+6 & 5 & none & \{5\} & none\\\bottomrule
+\end{tabular}
+\end{center}
+The pairs of neighbours were adjacent already, so no edge had to be added. The width is 2. The last two bags are small extra ones that do no harm.
+\end{example}
+
+To make a tree, connect the bag of $v$ to the bag of the vertex among $v$'s neighbours that is \emph{removed first} after $v$. If $v$ had no neighbours left, its bag is the root of a tree. A graph with several components gives several trees. They can be joined with any edges, or treated separately.
+
+\begin{claim}
+The result is a tree decomposition.
+\end{claim}
+\begin{proof}
+Every vertex is in its own bag. For an edge $uv$, the end that is removed first has the other as a neighbour at that time, so they share a bag.
+
+For condition 3, consider a vertex $x$ and a bag that contains $x$ but was made by removing another vertex $v$. Let $u$ be the vertex whose bag is the parent. If $u = x$, the parent is $x$'s own bag. Otherwise $u$ and $x$ were both neighbours of $v$, so they became adjacent, and $x$ is removed later than $u$. So when $u$ is removed, $x$ is its neighbour, and $x$ is in the parent bag. By going up from any bag that contains $x$ we stay in bags that contain $x$ until we reach $x$'s own bag. So these bags are connected.
+\end{proof}
+
+Conversely, some removal order reaches the best possible width. Take a tree decomposition of width $w$ and look at a leaf bag. If it is contained in the bag next to it, throw it away. If not, it contains a vertex $v$ that is in no other bag, by condition 3. All neighbours of $v$ are then in this bag, so there are at most $w$ of them. Remove $v$. The new edges between its neighbours lie inside the bag too, so what is left is still a valid decomposition of width at most $w$. Repeat.
+
+This gives two facts that we need below. The treewidth is the smallest possible ``largest degree at removal'' over all orders. And a graph of treewidth $w$ always has a vertex of degree at most $w$.
+
+Finding the best order is NP-hard. Always removing a vertex of smallest degree is a good heuristic, but it is not always optimal.
+
+\cppfile{tree-decomposition/elimination.hpp}{Decomposition by removing vertices of smallest degree}
+
+With sets, one removal costs $O(w^2 \log n)$, where $w$ is the width reached.
+
+\subsection{Treewidth at most 2 is easy}
+
+For width 2 the greedy order is exact.
+
+\begin{theorem}
+A graph has treewidth at most 2 exactly when repeatedly removing \emph{any} vertex of degree at most 2, and joining its two neighbours if it has two, ends with the empty graph.
+\end{theorem}
+\begin{proof}
+If the process ends, it is a removal order with degrees at most 2, so the treewidth is at most 2.
+
+Now let the treewidth be at most 2. By the fact above, some vertex of degree at most 2 exists. We have to show that removing it, whichever one it is, leaves treewidth at most 2. Then we can continue until nothing is left. Deleting a vertex of degree 0 or 1 only removes it from the bags. Let $v$ have neighbours $x$ and $y$. In a decomposition of width at most 2, write $x$ in place of $v$ in every bag. No bag gets larger. The bags with $x$ are now those that had $x$ or $v$. Each of the two groups is connected, and they share a bag because $xv$ was an edge. So condition 3 holds for $x$. The bag that contained $v$ and $y$ now contains $x$ and $y$, so the new edge $xy$ is covered.
+\end{proof}
+
+The proof shows something more general. Merging the two ends of an edge never increases the treewidth, and neither does deleting vertices or edges. A graph obtained by such steps is called a \emph{minor}. The complete graph $K_4$ has treewidth 3, so a graph with a $K_4$ minor has treewidth at least 3. The converse also holds, although we do not prove it: every graph without a $K_4$ minor has treewidth at most 2.
+
+\section{Nice decompositions}
+
+A DP over general bags has to deal with several vertices entering and leaving at the same time. It is easier if each step does one thing. In a \emph{nice} tree decomposition, rooted at some node, there are only four kinds of nodes.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
+\toprule
+Node & Children & Bag\\\midrule
+Leaf & none & empty\\
+Introduce $v$ & one & the child's bag plus $v$\\
+Forget $v$ & one & the child's bag without $v$\\
+Join & two & both children have the same bag as this node\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[b/.style={draw=ink,fill=soft,rounded corners=3pt,inner sep=3.5pt,font=\small,minimum height=0.55cm},j/.style={b,fill=warm},>={Stealth[length=2mm]},lab/.style={font=\scriptsize}]
+\node[j](J)at(0,0){1 2 3};
+\node[b](a1)at(-3.4,-1.1){1 2 3};\node[b](a2)at(-6.1,-1.1){1 2};\node[b](a3)at(-8.5,-1.1){0 1 2};
+\node[b](c1)at(-3.4,1.1){1 2 3};\node[b](c2)at(-6.1,1.1){2 3};\node[b](c3)at(-8.5,1.1){2 3 4};
+\node[b](r1)at(2.4,0){2 3};\node(r2)at(4.6,0){$\cdots$};
+\draw[->](a3)--node[lab,below]{forget 0}(a2);\draw[->](a2)--node[lab,below]{introduce 3}(a1);\draw[->](a1)--(J);
+\draw[->](c3)--node[lab,above]{forget 4}(c2);\draw[->](c2)--node[lab,above]{introduce 1}(c1);\draw[->](c1)--(J);
+\draw[->](J)--node[lab,above]{forget 1}(r1);\draw[->](r1)--node[lab,above]{forget 2}(r2);
+\node[font=\scriptsize,below=1pt of J]{join};
+\end{tikzpicture}
+\end{center}
+
+Any decomposition can be made nice. Between a node and its parent, first forget what is no longer needed, then introduce what is new. A node with several children gets a chain of joins. Forgetting first keeps the bags within the old width. Every vertex is forgotten exactly once, at the top of its connected part. If there are $O(n)$ bags, there are $O(nw)$ nice nodes.
+
+A rooted tree processed from the leaves up is the same as a program for a stack: a leaf pushes a bag, introduce and forget change the top bag, and a join merges the two top bags. The code produces that list of instructions.
+
+\cppfile{tree-decomposition/nice.hpp}{Making a decomposition nice}
+
+\section{Dynamic programming for independent sets}
+
+Give each vertex $v$ a weight $c_v$. For a node $i$ of the nice decomposition with bag $B$, let $G_i$ be the part of the graph formed by all vertices in bags at or below $i$. For each $S \subseteq B$ define
+\[ f_i(S) = \text{largest weight of an independent set of } G_i \text{ whose vertices in } B \text{ are exactly } S, \]
+or $-\infty$ if there is none. The four kinds of nodes give four rules.
+
+\begin{itemize}
+\item \textbf{Leaf:} $f(\emptyset) = 0$.
+\item \textbf{Introduce $v$:} if $v \notin S$, then $f(S)$ is the child's value for $S$. If $v \in S$, it is the child's value for $S - v$ plus $c_v$, provided that $v$ has no neighbour in $S$. By Lemma~\ref{tree-decomposition:separator}, $v$ has no edges to vertices forgotten below, so checking the bag is enough.
+\item \textbf{Forget $v$:} $f(S)$ is the larger of the child's values for $S$ and $S + v$.
+\item \textbf{Join:} $f(S)$ is the sum of both children's values for $S$ minus the total weight of $S$, which would otherwise count twice. The forgotten parts on the two sides are not connected by edges.
+\end{itemize}
+
+At the root the bag is empty, and $f(\emptyset)$ is the answer. Every edge is checked, since its two ends share a bag, and there the one introduced later sees the other.
+
+\begin{example}
+Use the weights $c_0, \dots, c_5 = 4, 3, 5, 2, 6, 7$ on the example graph. Compute the tables for the three outer bags and then forget the vertices $0$, $4$ and $5$, which leaves the following. Two adjacent vertices are never both chosen, so sets of size 2 are impossible here.
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Bag & none chosen & first chosen & second chosen\\\midrule
+$\{1, 2\}$, after forgetting $0$ & 4 & 3 & 5\\
+$\{2, 3\}$, after forgetting $4$ & 6 & 5 & 2\\
+$\{1, 3\}$, after forgetting $5$ & 7 & 3 & 2\\\bottomrule
+\end{tabular}
+\end{center}
+Introduce the missing vertex in each table and join all three at the bag $\{1, 2, 3\}$:
+\begin{align*}
+f(\emptyset) &= 4 + 6 + 7 = 17, &
+f(\{1\}) &= 3 + (6 + 3) + 3 - 2 \cdot 3 = 9,\\
+f(\{2\}) &= 5 + 5 + (7 + 5) - 2 \cdot 5 = 12, &
+f(\{3\}) &= (4 + 2) + 2 + 2 - 2 \cdot 2 = 6.
+\end{align*}
+The best is $17$ with the independent set $\{0, 4, 5\}$. Compare $f(\{2\}) = 12$: choosing vertex $2$ rules out $0$ and $4$ and leaves $5$, for $5 + 7$.
+\end{example}
+
+\cppfile{tree-decomposition/independent_set.hpp}{Maximum weight independent set}
+
+A bag of size at most $w + 1$ has $2^{w+1}$ subsets, and there are $O(nw)$ nodes. Our join also adds up weights, which costs another factor of $w$, but there are only $O(n)$ joins. So the total is $O(n w 2^w)$. In our test, a grid with 10 rows and 200 columns finishes in about two seconds. The smallest-degree heuristic finds width 18 there, although 10 is possible. For a grid you should therefore give the column-by-column order yourself. For a graph with $100\,000$ vertices and width 2 the whole computation takes about half a second.
+
+\subsection{Other problems, same skeleton}
+
+Only the meaning of a state changes.
+\begin{itemize}
+\item \textbf{Colouring with $q$ colours:} a state assigns a colour to each vertex of the bag, giving $q^{w+1}$ states.
+\item \textbf{Dominating set} (every vertex is chosen or has a chosen neighbour): three states per vertex, namely chosen, already dominated, and not dominated yet. The last kind must not be forgotten.
+\item \textbf{Paths, cycles, spanning trees:} for each vertex of the bag store how many chosen edges it has, and also which vertices of the bag are connected by chosen edges. This is the connectivity state from \chref{broken-profile-dp}.
+\end{itemize}
+Joins are often the expensive part, because two states combine. For the dominating set, a vertex dominated on one side may be undominated on the other.
+
+\section{Width 2 without bags}
+
+For treewidth 2 there is a shorter way that needs neither bags nor subsets. Take the removal of a vertex of degree at most 2 as the DP step itself, and store partial results on the edges.
+
+Say every vertex $v$ gets a value $z_v \in \{0, 1\}$. There is a gain $g_v(z_v)$ for each vertex and a gain $t_{uv}(z_u, z_v)$ for each edge, and we want the largest total. Independent set is the case $g_v(1) = c_v$, $g_v(0) = 0$, with $t_{uv}(1, 1) = -\infty$ and all other entries $0$.
+
+Remove a vertex $v$ with neighbours $x$ and $y$. Its value affects only $g_v$, $t_{vx}$ and $t_{vy}$. For each value $b$ for $x$ and value $c$ for $y$, we can pick the best value $a$ for $v$ right now:
+\[ t'(b, c) = \max_{a \in \{0, 1\}} \bigl( g_v(a) + t_{vx}(a, b) + t_{vy}(a, c) \bigr). \]
+This is a table on the pair $x, y$, so it acts like an edge between them. If $x$ and $y$ already have an edge, add the two tables. A vertex with one neighbour turns into an addition to $g_x$, and a vertex with none adds its best value to the answer.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,inner sep=0pt,minimum size=0.5cm,font=\small},>={Stealth[length=2.4mm]}]
+\node[v](x)at(0,0){$x$};\node[v,fill=warm](v)at(1.3,0){$v$};\node[v](y)at(2.6,0){$y$};\draw[thick](x)--(v)--(y);
+\draw[->,thick,accent](3.2,0)--(4.1,0);
+\node[v](x2)at(4.7,0){$x$};\node[v](y2)at(6.3,0){$y$};\draw[very thick,ink](x2)--node[above,font=\small]{$t'$}(y2);
+\node[font=\small]at(3.2,-0.9){series: a vertex of degree 2 goes};
+\begin{scope}[shift={(8.4,0)}]
+\node[v](x)at(0,0){$x$};\node[v](y)at(1.8,0){$y$};\draw[thick](x)to[bend left=35]node[above,font=\small]{$s$}(y);\draw[thick](x)to[bend right=35]node[below,font=\small]{$t'$}(y);
+\draw[->,thick,accent](2.4,0)--(3.3,0);
+\node[v](x2)at(3.9,0){$x$};\node[v](y2)at(5.5,0){$y$};\draw[very thick,ink](x2)--node[above,font=\small]{$s+t'$}(y2);
+\node[font=\small]at(2.8,-0.9){parallel: tables add};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{example}
+Remove vertex 0 with weight 4 from the example graph, with independent set tables. If neither neighbour is chosen, vertex 0 is chosen: $t'(0,0) = 4$. If one is chosen, vertex 0 cannot be: $t'(1,0) = t'(0,1) = 0$. The edge between 1 and 2 already has a table that forbids both, and the sum still forbids it. Adding the weights of 1 and 2 gives $4, 3, 5$, which is the first row of the table above.
+\end{example}
+
+\cppfile{tree-decomposition/edge_tables.hpp}{Two-valued optimisation on graphs of treewidth 2}
+
+Every removal is constant work apart from the map, so the cost is $O((n + m) \log n)$ for $n$ vertices and $m$ edges. With $q$ possible values instead of 2, a removal costs $O(q^3)$. The same scheme also handles shortest distances (an edge table is one number, series adds, parallel takes the minimum) and electrical resistance.
+
+\subsection{Series-parallel graphs}
+
+These two steps, read backwards, define a famous class. A graph with two marked vertices $s$ and $t$ is \emph{series-parallel} if it can be reduced to a single edge between $s$ and $t$ by two operations: replacing two edges in a row through a vertex of degree 2 other than $s$ and $t$ by one edge, and merging parallel edges into one.
+
+All series-parallel graphs have treewidth at most 2, since each operation is a removal of the kind above or does nothing to the simple graph. The class is slightly smaller than treewidth 2: a star with three leaves is a tree, but it cannot be reduced for any choice of $s$ and $t$, because a vertex of degree 1 is in the way. It is known that a graph has treewidth at most 2 exactly when each of its biconnected components (\chref{bridges-articulation}) is a series-parallel graph for suitable $s$ and $t$. If a statement builds a network by connecting parts one after another or side by side, it is describing this class, and the history of the construction is a tree on which you can run a DP.
+
+\section{Recognising it in a contest}
+
+Nobody writes ``the treewidth is at most 2'' in a statement. Look for these signs:
+\begin{itemize}
+\item every edge or vertex lies on at most one cycle;
+\item the graph is a polygon with diagonals that do not cross;
+\item the graph is built step by step, and each new vertex is attached to an existing edge or triangle;
+\item there are only a few more edges than vertices;
+\item one side of a grid is very short.
+\end{itemize}
+
+There is one more use. In a tree decomposition some bag plays the role of a centroid: removing its at most $w + 1$ vertices leaves parts with at most half of the vertices each. So divide and conquer as in \chref{centroid-decomposition} works on such graphs, with a small separator in place of a single vertex.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Forgetting to add the edges.} When a vertex is removed, its neighbours must be joined. Otherwise the bags do not satisfy condition 3.
+\item \textbf{Counting twice at joins.} Everything that belongs to the bag itself appears in both children. Subtract it, or add weights only when a vertex is forgotten.
+\item \textbf{Different bit orders.} Two bags can be equal as sets but stored in different orders. Keep the bags sorted before joining tables.
+\item \textbf{A wide bag.} One bag with 30 vertices is enough to run out of memory. Print the width before allocating tables.
+\item \textbf{Trusting the heuristic.} If it reports width 6, the true treewidth may be smaller. For width at most 2 the result is exact.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Independent Set}{https://atcoder.jp/contests/dp/tasks/dp_p}{Easy}
+\prob{Library Checker}{Tree Decomposition (Width 2)}{https://judge.yosupo.jp/problem/tree_decomposition_width_2}{Medium}
+\prob{AtCoder}{Count Grid 3-coloring}{https://atcoder.jp/contests/abc379/tasks/abc379_g}{Medium}
+\prob{oj.uz}{Railway Trip}{https://oj.uz/problem/view/JOI17_railway_trip}{Hard}
+\prob{Kattis}{City Tour}{https://open.kattis.com/problems/citytour}{Hard}
+\prob{Codeforces}{New Year Cactus}{https://codeforces.com/problemset/problem/379/G}{3100}
+\end{problems}

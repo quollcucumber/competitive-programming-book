@@ -1,0 +1,236 @@
+\chapter{Introduction to Dynamic Programming}\label{ch:dp-introduction}
+\chapterinfo{1}{\chref{complexity}, basic recursion}{number of states times number of choices per state}
+
+Many problems ask for the best way, or the number of ways, to make a sequence of decisions. Trying every sequence takes exponential time. Often, though, two different sequences of decisions leave you in the same situation, and from there on the past makes no difference. Dynamic programming, usually shortened to DP, solves each situation once, writes the answer down, and reads it back whenever the same situation returns.
+
+We will build it up from one small problem. A country has coins with values $c_1, c_2, \dots, c_k$, all positive integers, where $k$ is the number of different coins. You have as many of each coin as you like. What is the smallest number of coins whose values add up to exactly $S$?
+
+\section{Start with a recursion}
+
+First, the tempting approach: always take the largest coin that fits. With coins $1, 4, 5$ and $S = 8$ this takes $5+1+1+1$, which is four coins. But $4 + 4$ needs only two. Taking the biggest coin now can leave an awkward amount for later, so we need to consider every coin.
+
+Look at an optimal pile of coins for a sum $s$, and point at any one coin in it, say the last one put down. Suppose its value is $c$. The other coins add up to $s - c$. They must also be a \emph{smallest} pile for $s - c$: if there were a smaller one, we could swap it in, keep the last coin, and improve the pile for $s$.
+
+We do not know what the last coin is, so we try all of them. Let $f(s)$ be the fewest coins with sum exactly $s$, with $f(s) = \infty$ if the sum cannot be made. Then
+\[ f(0) = 0, \qquad f(s) = 1 + \min_{c_i \le s} f(s - c_i) \quad\text{for } s \ge 1. \]
+Here $\min_{c_i \le s}$ means the minimum over all coins $c_i$ that are not larger than $s$. If no coin fits, the minimum is $\infty$, and $1 + \infty$ is still $\infty$.
+
+This formula can be typed in as a recursive function straight away. It is correct and hopelessly slow. The picture shows the calls made for $f(5)$ with coins $1, 4, 5$.
+
+\begin{center}
+\begin{tikzpicture}[every node/.style={circle,draw=ink!60,inner sep=1pt,minimum size=0.62cm,font=\small,fill=white},rep/.style={fill=warm},
+ lab/.style={draw=none,fill=none,rectangle,font=\scriptsize,text=accent,inner sep=1pt,minimum size=0pt},yscale=0.95]
+\node (a5) at (0,0) {5};
+\node (a4) at (-3,-1.1) {4};\node[rep] (a1) at (0,-1.1) {1};\node[rep] (a0) at (2.2,-1.1) {0};
+\node (b3) at (-4.2,-2.2) {3};\node[rep] (b0) at (-1.8,-2.2) {0};\node[rep] (c0) at (0,-2.2) {0};
+\node (b2) at (-4.2,-3.3) {2};\node (b1) at (-4.2,-4.4) {1};\node (d0) at (-4.2,-5.5) {0};
+\draw (a5)--(a4) node[lab,midway,above left=1pt and 3pt]{coin 1};
+\draw (a5)--(a1) node[lab,pos=0.62,right=2pt]{coin 4};
+\draw (a5)--(a0) node[lab,midway,above right=1pt and 3pt]{coin 5};
+\draw (a4)--(b3) node[lab,midway,above left=1pt and 3pt]{coin 1};
+\draw (a4)--(b0) node[lab,midway,above right]{coin 4};
+\draw (a1)--(c0) node[lab,midway,right=2pt]{coin 1};
+\draw (b3)--(b2) node[lab,midway,right=2pt]{coin 1};
+\draw (b2)--(b1) node[lab,midway,right=2pt]{coin 1};
+\draw (b1)--(d0) node[lab,midway,right=2pt]{coin 1};
+\node[lab,anchor=west,align=left,font=\small,text=black] at (1.2,-4) {Each circle is one call $f(s)$,\\labelled with $s$. If coin 1 is tried\\first, the shaded calls repeat\\a question already answered.};
+\end{tikzpicture}
+\end{center}
+
+Ten calls do not look bad, but the tree grows quickly. For $f(50)$ the same three coins give more than 800 million calls. Yet there are only 51 different questions being asked, namely $f(0), f(1), \dots, f(50)$.
+
+\section{Memoisation: ask each question once}
+
+\begin{idea}
+$f(s)$ depends on $s$ and on nothing else. It does not matter which coins were used on the way there. So after computing $f(s)$ once, store it in an array, and let every later call return the stored value.
+\end{idea}
+
+This is called \emph{memoisation} (the array is a memo to yourself). It is a three-line change to the recursion.
+
+\cppfile{dp-introduction/coins_memo.hpp}{Fewest coins, recursion with a memo}
+
+Now count the work. The body of \code{f} after the memo check runs at most once for each $s$ from $1$ to $S$, and each run loops over $k$ coins. The total is $O(Sk)$. With $S = 50$ and $k = 3$ that is about 150 steps instead of 800 million.
+
+Two details matter. The memo needs a marker for ``not computed yet'', and the marker must be different from every possible answer, including ``impossible''. Here \code{UNKNOWN} is $-1$ and \code{NO\_WAY} is $10^9$. If you forget to store the impossible results, the code recomputes them again and again and can become exponential once more.
+
+\section{The table: fill in the answers in order}
+
+The recursion for $f(s)$ only looks at smaller sums. So we can drop the recursion and compute $f(0), f(1), f(2), \dots$ in that order. By the time we need $f(s - c)$, it is already in the array.
+
+\begin{example}
+Coins $1, 4, 5$ and $S = 8$. For each $s$ we look back $1$, $4$ and $5$ cells and take the best value plus one.
+
+\begin{center}\small
+\begin{tabular}{@{}cllc@{}}
+\toprule
+$s$ & candidates & $f(s)$ & last coin\\\midrule
+0 & none, this is the base case & 0 & \\
+1 & $f(0)+1=1$ & 1 & 1\\
+2 & $f(1)+1=2$ & 2 & 1\\
+3 & $f(2)+1=3$ & 3 & 1\\
+4 & $f(3)+1=4$, \ $f(0)+1=1$ & 1 & 4\\
+5 & $f(4)+1=2$, \ $f(1)+1=2$, \ $f(0)+1=1$ & 1 & 5\\
+6 & $f(5)+1=2$, \ $f(2)+1=3$, \ $f(1)+1=2$ & 2 & 1\\
+7 & $f(6)+1=3$, \ $f(3)+1=4$, \ $f(2)+1=3$ & 3 & 1\\
+8 & $f(7)+1=4$, \ $f(4)+1=2$, \ $f(3)+1=4$ & 2 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+
+To recover the coins, start at $s = 8$. The last coin was 4, so go to $s = 4$. The last coin there was also 4, so go to $0$ and stop. The pile is $4 + 4$.
+\end{example}
+
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum size=0.8cm,font=\small,fill=white}]
+\foreach \v [count=\i from 0] in {0,1,2,3,1,1,2,3,2}{
+ \node[cell] (c\i) at (\i*0.8,0) {\v};\node[font=\scriptsize,text=gray] at (\i*0.8,-0.62) {\i};}
+\node[cell,fill=mint] at (6.4,0) {2};\node[cell,fill=mint] at (3.2,0) {1};\node[cell,fill=mint] at (0,0) {0};
+\draw[-{Stealth},thick,leaf] (6.4,0.4) to[bend right=38] node[above,font=\scriptsize]{last coin 4} (3.2,0.4);
+\draw[-{Stealth},thick,leaf] (3.2,0.4) to[bend right=38] node[above,font=\scriptsize]{last coin 4} (0,0.4);
+\node[font=\small,anchor=east] at (-0.6,0) {$f(s)$};\node[font=\scriptsize,text=gray,anchor=east] at (-0.6,-0.62) {$s$};
+\end{tikzpicture}
+\end{center}
+
+\cppfile{dp-introduction/coins_table.hpp}{Fewest coins, table with reconstruction}
+
+The extra array \code{last} is the standard way to get the actual solution and not just its size: whenever a choice improves the value, remember the choice, and at the end follow the remembered choices back from the final state. An alternative that needs no extra array is to go back through the values and look for any choice that explains them. We will do that for the grid below.
+
+\subsection{Memo or table?}
+
+They compute the same numbers in the same $O(Sk)$ time.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Recursion with a memo & Table filled by loops\\\midrule
+You need no filling order; the calls find it & You must find an order in which every value is ready in time\\
+Visits only the states that are really needed & Visits all states\\
+Function calls make it slower, and the depth can reach $S$ & Tight loops, and memory can often be cut down\\\bottomrule
+\end{tabularx}
+\end{center}
+
+If the order is not obvious, write the memo first. You can translate it into loops later if it is too slow.
+
+\section{The recipe, and the words for it}
+
+A \emph{state} is a description of a situation that contains everything needed to continue. In the coin problem the state was the single number $s$. A \emph{transition} is one way of getting from a state to smaller ones, here the choice of the last coin. A state whose answer is known without any transition, like $s = 0$, is a \emph{base case}.
+
+When you design a DP, write down these five things, in words, before any code:
+\begin{enumerate}
+\item \textbf{State.} What do the indices mean, exactly? ``$f(s)$ is the fewest coins with sum exactly $s$'' is a definition. ``$f$ is the coin dp'' is not.
+\item \textbf{Transition.} What was the last decision, and which state remains after removing it?
+\item \textbf{Base cases.}
+\item \textbf{Order.} When $f(\text{state})$ is computed, are all the states it uses finished?
+\item \textbf{Answer.} Which state, or which combination of states, answers the question?
+\end{enumerate}
+The running time is then the number of states times the time per transition list.
+
+\subsection{Why a DP is correct}
+
+Correctness is a proof by induction in the filling order. Assume all earlier states hold the right values. For a minimisation problem two facts are needed. First, every candidate in the transition is achievable, so the computed value is not too small. Second, an optimal solution appears among the candidates, so the computed value is not too big. For the coins, the first holds because adding a coin $c$ to a pile with sum $s - c$ really gives a pile with sum $s$. The second is the swapping argument from the start of the chapter.
+
+The swapping argument can fail, and then so does the DP. Suppose the problem also said ``you may use at most two coins of each kind''. The rest of an optimal pile for $s$ is now a pile for $s - c$ \emph{in which $c$ was used at most once}. Whether we may add $c$ depends on something the state $s$ does not contain. The usual repair is to add the missing information to the state, and \chref{knapsack} shows how to do that cheaply for coins and items.
+
+\subsection{The order as a graph}
+
+Draw a dot for each state and an arrow from each state to every state that uses it. The order exists exactly when this graph has no directed cycle, and any topological order of it works (\chref{topological-sort}). If your states do form a cycle, plain DP is the wrong tool. Shortest path algorithms (\chref{dijkstra}) or equation solving (\chref{probability-expectation-dp}) handle some of those cases.
+
+\section{Counting instead of optimising}
+
+Now we ask: in how many ways can we make the sum $S$? Minima become sums, but there is a new danger. Candidates in a minimum may overlap without harm, because considering the same pile twice does not change the smallest one. In a count, every object must be counted exactly once.
+
+\textbf{Sequences.} Count $1+2$ and $2+1$ as different. Every sequence with sum $s \ge 1$ has exactly one last coin, so splitting by the last coin puts each sequence into exactly one group. If $w(s)$ is the number of sequences with sum $s$, then
+\[ w(0) = 1, \qquad w(s) = \sum_{c_i \le s} w(s - c_i). \]
+The value $w(0) = 1$ counts the empty sequence. Setting it to $0$ would make every count $0$.
+
+\textbf{Piles.} Now count $1+2$ and $2+1$ as the same. A pile has no last coin, so the split above no longer makes sense. We restore a unique description by fixing an order on the coins: list each pile with all copies of $c_1$ first, then $c_2$, and so on. Let $w_i(s)$ be the number of piles with sum $s$ that use only the first $i$ coins. Such a pile either contains no $c_i$, or contains at least one, and we can remove one:
+\[ w_i(s) = w_{i-1}(s) + w_i(s - c_i), \]
+where the second term is present only if $c_i \le s$. A single array is enough. When coin $i$ is processed with $s$ going upwards, the cell \code{ways[s]} still holds $w_{i-1}(s)$, and \code{ways[s - c]} already holds $w_i(s - c_i)$.
+
+\cppfile{dp-introduction/coin_ways.hpp}{Counting ordered and unordered ways}
+
+The two functions differ only in which loop is outside. For coins $1, 2, 3$ and $S = 4$:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+$s$ & 0 & 1 & 2 & 3 & 4\\\midrule
+ordered, $w(s)$ & 1 & 1 & 2 & 4 & 7\\\midrule
+unordered, only coin 1 & 1 & 1 & 1 & 1 & 1\\
+unordered, coins 1 and 2 & 1 & 1 & 2 & 2 & 3\\
+unordered, coins 1, 2 and 3 & 1 & 1 & 2 & 3 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+
+The four piles are $1{+}1{+}1{+}1$, $1{+}1{+}2$, $2{+}2$ and $1{+}3$. As sequences they give $1 + 3 + 1 + 2 = 7$. Counts grow exponentially, which is why problems ask for them modulo some number. Take the remainder after every addition. More on avoiding double counting is in \chref{counting-dp}.
+
+\section{Two indices, and saving memory}
+
+States often need more than one number. Take a grid with $R$ rows and $C$ columns, where the cell in row $i$ and column $j$ holds a number $a[i][j]$. We start in the top left cell and move only right or down until we reach the bottom right cell. What is the largest possible total of the cells visited?
+
+There are exponentially many paths, but the state is just the cell we are in. Let $b[i][j]$ be the largest total of a path that starts at the top left and ends at cell $(i, j)$. The last move came from above or from the left, so
+\[ b[i][j] = a[i][j] + \max\bigl(b[i-1][j],\; b[i][j-1]\bigr), \]
+leaving out a neighbour that is outside the grid. Going through the rows from top to bottom, and through each row from left to right, has both neighbours ready in time. The cost is $O(RC)$.
+
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum size=0.85cm,font=\small,fill=white},on/.style={cell,fill=mint}]
+\begin{scope}
+\foreach \r [count=\i from 0] in {{3,1,2,5},{2,4,1,1},{6,1,2,3}}{\foreach \v [count=\j from 0] in \r {\node[cell] at (\j*0.85,-\i*0.85) {\v};}}
+\node[font=\small] at (1.28,0.8) {values $a$};
+\end{scope}
+\begin{scope}[xshift=6cm]
+\foreach \r [count=\i from 0] in {{3,4,6,11},{5,9,10,12},{11,12,14,17}}{\foreach \v [count=\j from 0] in \r {\node[cell] at (\j*0.85,-\i*0.85) {\v};}}
+\foreach \j/\i/\v in {0/0/3,0/1/5,0/2/11,1/2/12,2/2/14,3/2/17}{\node[on] at (\j*0.85,-\i*0.85) {\v};}
+\node[font=\small] at (1.28,0.8) {best totals $b$};
+\end{scope}
+\node[font=\small,anchor=west,align=left] at (9.6,-0.85) {17 is $3 + \max(12, 14)$,\\so the path entered the\\last cell from the left.};
+\end{tikzpicture}
+\end{center}
+
+To find the path without storing any choices, walk back from the bottom right corner. At each cell compare $b[i][j] - a[i][j]$ with the neighbours: if it equals the value above, the path can have come from there, and otherwise it came from the left. Above, $17 - 3 = 14$ is the left neighbour. Continuing gives the shaded path with total $3+2+6+1+2+3 = 17$.
+
+\subsection{Rolling arrays}
+
+Row $i$ of $b$ uses only row $i-1$ and row $i$ itself. If we need just the final number, older rows can be thrown away, which reduces memory from $RC$ numbers to $2C$. We can go one step further and keep a single row. When we are about to compute column $j$, the array looks like this:
+
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum width=1.9cm,minimum height=0.7cm,font=\small}]
+\foreach \j in {0,1,2}{\node[cell,fill=mint] at (\j*1.9,0) {row $i$};}
+\foreach \j in {3,4,5}{\node[cell,fill=soft] at (\j*1.9,0) {row $i-1$};}
+\node[font=\scriptsize] at (3.8,-0.6) {column $j-1$};\node[font=\scriptsize] at (5.7,-0.6) {column $j$};
+\end{tikzpicture}
+\end{center}
+
+Cell $j$ still holds $b[i-1][j]$, the value from above, and cell $j-1$ already holds $b[i][j-1]$, the value from the left. These are precisely the two values we need. The first function below works this way.
+
+\cppfile{dp-introduction/grid_path.hpp}{Best path in a grid: one row only, and with the path}
+
+The cost of the saving is reconstruction. Once a row is overwritten we cannot walk back through it. If you need the path and have too little memory for the table, \chref{sequence-dp} shows a method by Hirschberg that gets both.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A state that forgets something.} If two histories with the same state can have different futures, the state is incomplete. This is the most common reason for a wrong DP. Test the definition by asking what you would need to know to continue.
+\item \textbf{Infinity that overflows.} Adding 1 to \code{INT\_MAX} is undefined behaviour in C++. Use something like $10^9$ for \code{int} and $10^{18}$ for \code{long long}, and make sure that infinity plus the largest cost still fits.
+\item \textbf{Mixing up ``exactly'' and ``at most''.} If $f(s)$ means sum exactly $s$, only $f(0)$ is a base case. If it means sum at most $s$, all states can start at the empty solution. Pick one and write it down.
+\item \textbf{Starting a maximum at 0.} With negative values the best answer can be negative. Start from the first candidate or from minus infinity.
+\item \textbf{Order.} When you squeeze two dimensions into one array, check for each cell you read whether it holds the old or the new value.
+\end{itemize}
+\end{pitfall}
+
+\section{Pushing instead of pulling}
+
+So far each state pulled its value from earlier ones. You can also go forwards: once $f(s)$ is final, push it to every state it leads to, replacing $f(s + c)$ by $\min(f(s + c), f(s) + 1)$ for each coin $c$. The arrows in the state graph are the same, and so is the result. The condition on the order becomes: when we push from a state, nothing may push into it later. Forward steps are handy when it is easy to list what can happen next but awkward to list what could have happened before.
+
+\begin{problems}
+\prob{AtCoder}{Frog 1}{https://atcoder.jp/contests/dp/tasks/dp_a}{Easy}
+\prob{CSES}{Removing Digits}{https://cses.fi/problemset/task/1637}{Easy}
+\prob{Codeforces}{Vacations}{https://codeforces.com/problemset/problem/698/A}{1400}
+\prob{Codeforces}{Basketball Exercise}{https://codeforces.com/problemset/problem/1195/C}{1400}
+\prob{CSES}{Array Description}{https://cses.fi/problemset/task/1746}{Easy}
+\prob{Kattis}{Nikola}{https://open.kattis.com/problems/nikola}{Easy}
+\prob{Codeforces}{Boredom}{https://codeforces.com/problemset/problem/455/A}{1500}
+\prob{USACO}{Hoof, Paper, Scissors}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=694}{Medium}
+\prob{Codeforces}{Flowers}{https://codeforces.com/problemset/problem/474/D}{1700}
+\prob{CSES}{Counting Towers}{https://cses.fi/problemset/task/2413}{Medium}
+\prob{Codeforces}{The least round way}{https://codeforces.com/problemset/problem/2/B}{2000}
+\prob{Kattis}{Buying Coke}{https://open.kattis.com/problems/coke}{Hard}
+\end{problems}

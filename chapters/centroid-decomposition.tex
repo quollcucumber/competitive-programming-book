@@ -1,0 +1,200 @@
+\chapter{Centroid Decomposition}\label{ch:centroid-decomposition}
+\chapterinfo{4}{\chref{tree-basics}, \chref{two-pointers}, \chref{fenwick-tree}}{$O(n\log n)$ to decompose, one more $\log n$ for sorting or a Fenwick tree}
+
+We are given a tree with $n$ vertices whose edges have lengths, and a number $L$. How many pairs of different vertices are at distance at most $L$ from each other?
+
+There are $n(n-1)/2$ pairs. For $n = 200\,000$ that is about $2\cdot 10^{10}$, so we cannot look at each pair, let alone compute its distance. We need a way to count many pairs at once.
+
+\section{Counting through one vertex}
+
+Pick a vertex $c$ and consider only the pairs whose path passes through $c$. For a vertex $v$, let $d(v)$ be its distance to $c$. If the path from $u$ to $v$ passes through $c$, its length is exactly $d(u) + d(v)$. The condition is now a condition on two \emph{independent} numbers. One traversal from $c$ gives all values $d$. After sorting them, two pointers count the pairs with $d(u)+d(v)\le L$ in linear time.
+
+What about the pairs whose path avoids $c$? Remove $c$ from the tree. The tree falls into pieces, one for each neighbour of $c$, and a path that avoids $c$ stays inside one piece. So we solve the same problem in each piece separately. This is divide and conquer (\chref{divide-and-conquer}) on a tree.
+
+The total cost depends on how fast the pieces shrink. If the tree is a path and we always remove its end vertex, the only piece has one vertex less than before. That takes $n$ rounds and $n + (n-1) + \dots = O(n^2)$ time. We should remove a vertex that leaves only small pieces.
+
+\begin{definition}
+A \emph{centroid} of a tree with $m$ vertices is a vertex whose removal leaves only pieces with at most $m/2$ vertices each.
+\end{definition}
+
+\begin{claim}
+Every tree has a centroid.
+\end{claim}
+\begin{proof}
+Root the tree anywhere. Among all vertices whose subtree has at least $m/2$ vertices, take one that is as deep as possible and call it $c$. (The root qualifies, so there is one.) Removing $c$ leaves the subtrees of its children and the part above $c$. The children are deeper than $c$, so each of their subtrees has fewer than $m/2$ vertices. The part above has $m - \mathrm{size}(c) \le m - m/2 = m/2$ vertices, where $\mathrm{size}(c)$ is the number of vertices in the subtree of $c$.
+\end{proof}
+
+The proof is also the algorithm: compute subtree sizes from the leaves upwards and stop at the first vertex whose size reaches $m/2$. Going in reverse breadth-first order, the deepest vertices come first, so that vertex is a deepest one.
+
+\begin{idea}
+Find a centroid $c$. Handle everything that passes through $c$. Remove $c$ and do the same in every piece.
+\end{idea}
+
+Each round halves the number of vertices. A vertex can therefore be in at most $\lfloor\log_2 n\rfloor + 1$ of the trees we process: the first has $n$ vertices, the next at most $n/2$, then $n/4$, and the last has at least one. If the work in a tree of $m$ vertices is $O(m)$, charge it to its vertices. Every vertex is charged $O(\log n)$ times and the total is $O(n\log n)$.
+
+\section{The decomposition on an example}
+
+\begin{example}[Ten vertices]
+All edges have length 1. The number of vertices is $n = 10$, so a centroid must leave pieces of at most 5.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.58cm,inner sep=0pt,font=\small},c/.style={v,fill=accent,text=white,draw=accent},
+ g/.style={v,draw=black!25,text=black!35,fill=black!5},e/.style={ink!70},r/.style={black!20,densely dashed}]
+\newcommand{\layout}{\coordinate (p0) at (0,0);\coordinate (p1) at (0.95,0);\coordinate (p2) at (1.9,0);\coordinate (p3) at (2.85,0);\coordinate (p4) at (2.85,0.95);\coordinate (p5) at (3.8,0);\coordinate (p6) at (4.75,0);\coordinate (p7) at (1.9,-0.95);\coordinate (p8) at (0.95,-0.95);\coordinate (p9) at (2.85,-0.95);}
+\begin{scope}\layout
+\draw[e] (p0)--(p1)--(p2)--(p3)--(p5)--(p6) (p3)--(p4) (p2)--(p7)--(p8) (p7)--(p9);
+\foreach \i in {0,1,3,4,5,6,7,8,9}\node[v] at (p\i){\i};\node[c] at (p2){2};
+\node[font=\small] at (2.2,-1.75){round 1: remove 2};
+\end{scope}
+\begin{scope}[xshift=7.2cm]\layout
+\draw[r] (p1)--(p2)--(p3) (p2)--(p7);
+\draw[e] (p0)--(p1) (p3)--(p5)--(p6) (p3)--(p4) (p7)--(p8) (p7)--(p9);
+\foreach \i in {1,3,4,6,8,9}\node[v] at (p\i){\i};\node[g] at (p2){2};\foreach \i in {0,5,7}\node[c] at (p\i){\i};
+\node[font=\small] at (2.2,-1.75){round 2: remove 0, 5 and 7};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Removing 2 leaves the pieces $\{0,1\}$, $\{3,4,5,6\}$ and $\{7,8,9\}$. In $\{3,4,5,6\}$ both 3 and 5 are centroids, and the code happens to take 5. That leaves $\{3,4\}$ and $\{6\}$. In round 3 the code removes $1,4,6,8,9$, and in round 4 it removes 3.
+
+Now count pairs at distance at most $L = 3$. In round 1 the sorted distances to vertex 2, including the 0 of vertex 2 itself, are
+\[ 0,\;1,1,1,\;2,2,2,2,2,\;3. \]
+There are 45 pairs of these ten numbers. The sum is above 3 for $(1,3)$, which occurs 3 times, for $(2,2)$, which occurs $\binom52 = 10$ times, and for $(2,3)$, which occurs 5 times. So 27 pairs have sum at most 3.
+
+That is too many. The pair $3,4$, for example, was counted because $1+2=3$, although the path between them does not pass through 2. We deal with this next.
+\end{example}
+
+\section{Pairs inside one piece}
+
+If $u$ and $v$ lie in the same piece, the path between them does not pass through $c$, and $d(u)+d(v)$ is not their distance. Such a pair belongs to a later round. So we count all pairs, then run the same counting on each piece alone, \emph{using the distances to $c$}, and subtract:
+\[ (\text{pairs through } c) = \mathrm{count}(\text{all}) - \sum_{\text{pieces } P}\mathrm{count}(P). \]
+In the example, piece $\{0,1\}$ has distances $2,1$, which is one pair with sum at most 3. Piece $\{3,4,5,6\}$ has $1,2,2,3$, giving 2 pairs. Piece $\{7,8,9\}$ has $1,2,2$, giving 2 pairs. The number of pairs through vertex 2 is $27 - 1 - 2 - 2 = 22$. The later rounds add 5 at vertex 5, 3 at vertex 7, 1 at vertex 0 and 1 at vertex 4. The answer is $22+5+3+1+1 = 32$ of the 45 pairs.
+
+\begin{claim}
+Every pair of different vertices is counted exactly once in total.
+\end{claim}
+\begin{proof}
+Consider the first vertex $c$ of the path between $u$ and $v$ that gets removed. Until that moment the whole path is present, so $u$ and $v$ are in the same tree. When $c$ is handled, either $c$ is one of $u,v$, or $u$ and $v$ are in different pieces. In both cases the pair is counted by the first term and not subtracted. In earlier rounds in which both took part, they were in the same piece, so the pair was added and subtracted. After $c$ is gone they are never in one tree again.
+\end{proof}
+
+The decomposition itself is worth writing once in a general form. It hands each centroid and its pieces to a function, and the function is the only part that changes from problem to problem.
+
+\cppfile{centroid-decomposition/centroid.hpp}{The decomposition}
+\cppfile{centroid-decomposition/count_pairs.hpp}{Pairs of vertices at distance at most a limit}
+
+Sorting makes the work in a tree of $m$ vertices $O(m\log m)$, so the total is $O(n\log^2 n)$. The sample above with $n = 200\,000$ takes well under a second.
+
+\subsection{When you cannot subtract}
+
+Subtracting works for counts and sums. If you want the \emph{best} pair instead, such as the largest $d(u)+d(v)$ under some condition, there is nothing to subtract. Then process the pieces one after another and keep a structure $S$ describing the vertices of the earlier pieces, starting with $c$ alone. For each new piece, first \emph{query} $S$ with every vertex of the piece, and only after that \emph{insert} all of them. A pair from one piece never meets, and every pair from two different pieces meets once.
+
+Clearing $S$ needs care. If $S$ is an array of size $n$ and you wipe all of it after each centroid, the total is $n\cdot n$. Undo exactly the entries you wrote, or give $S$ the size of the current tree.
+
+\section{The centroid tree}
+
+So far everything was offline: one pass, one answer. Suppose instead that vertices carry weights that change, and we get questions about one vertex at a time. We can keep the decomposition and use it as a data structure.
+
+Make each centroid the parent of the centroids chosen in the next round in its pieces. The result is a rooted tree on the same $n$ vertices, called the \emph{centroid tree}. For our example:
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=accent,fill=warm,minimum size=0.6cm,inner sep=0pt,font=\small},p/.style={font=\scriptsize,text=ink}]
+\node[v] (2) at (0,0){2};\node[v] (0) at (-3,-1.1){0};\node[v] (5) at (0,-1.1){5};\node[v] (7) at (3,-1.1){7};
+\node[v] (1) at (-3,-2.2){1};\node[v] (4) at (-0.7,-2.2){4};\node[v] (6) at (0.7,-2.2){6};\node[v] (8) at (2.3,-2.2){8};\node[v] (9) at (3.7,-2.2){9};\node[v] (3) at (-0.7,-3.3){3};
+\draw[ink!70] (2)--(0)--(1) (2)--(5)--(4)--(3) (5)--(6) (2)--(7)--(8) (7)--(9);
+\node[p,right=2pt] at (2.east){all 10 vertices};\node[p,left=2pt] at (0.west){$\{0,1\}$};\node[p,right=2pt] at (5.east){$\{3,4,5,6\}$};\node[p,right=2pt] at (7.east){$\{7,8,9\}$};\node[p,left=2pt] at (4.west){$\{3,4\}$};
+\end{tikzpicture}\\*[4pt]
+{\small Beside each centroid is its \emph{component}: the tree from which it was removed.}
+\end{center}
+
+Its edges are usually not edges of the original tree. For example, 2 and 0 are not neighbours. Two properties make it useful.
+
+\begin{enumerate}
+\item \textbf{It is shallow.} Every vertex has at most $\lfloor \log_2 n\rfloor+1$ ancestors, counting itself, because components halve.
+\item \textbf{It splits paths.} Let $c$ be the lowest common ancestor of $u$ and $v$ \emph{in the centroid tree}. Then $c$ lies on the path between $u$ and $v$ in the original tree, so $\mathrm{dist}(u,v) = \mathrm{dist}(u,c)+\mathrm{dist}(c,v)$.
+\end{enumerate}
+
+The second property holds because $c$ is the last centroid whose component contains both $u$ and $v$. Its removal separates them, or is the removal of one of them, and that is only possible if $c$ is on their path.
+
+So all $n$ possible partners $u$ of a fixed vertex $v$ are sorted into at most $\log_2 n+1$ groups according to $c$, and inside a group the distance splits into two independent parts. To use this, store for each vertex the list of its ancestors in the centroid tree with the distances to them. These are computed anyway during the decomposition, so no LCA structure is needed.
+
+\cppfile{centroid-decomposition/centroid_tree.hpp}{The list of centroid ancestors of every vertex}
+
+\subsection{Sum of weighted distances}
+
+Let every vertex $u$ have a weight $w_u$, initially 0. We want two operations: add $x$ to $w_v$, and compute $\sum_u w_u\cdot\mathrm{dist}(u,v)$ for a given $v$.
+
+Fix $v$ and one ancestor $c$ in the centroid tree. We need the vertices $u$ whose lowest common ancestor with $v$ is exactly $c$. They are the vertices in the component of $c$ that are not in the same piece as $v$. That piece is the component of the next centroid $c'$ on the way down to $v$. For the vertices $u$ in question,
+\[ \sum_u w_u\,\mathrm{dist}(u,v) \;=\; \sum_u w_u\,\mathrm{dist}(u,c) \;+\; \mathrm{dist}(c,v)\sum_u w_u. \]
+Both sums on the right are differences ``component of $c$ minus component of $c'$''. So it is enough to keep three numbers per centroid $c$:
+\begin{itemize}
+\item \code{weight[c]}: total weight in the component of $c$;
+\item \code{sumHere[c]}: sum of $w_u\,\mathrm{dist}(u,c)$ over the component of $c$;
+\item \code{sumAbove[c]}: sum of $w_u\,\mathrm{dist}(u,p)$ over the component of $c$, where $p$ is the parent of $c$ in the centroid tree.
+\end{itemize}
+An update at $v$ changes these numbers only for the ancestors of $v$. Update and query both take $O(\log n)$.
+
+\begin{example}[Weights on 4 and 8]
+Give vertices 4 and 8 weight 1 and ask for vertex 6. The true distances are $\mathrm{dist}(6,4) = 3$ and $\mathrm{dist}(6,8)=5$, so we expect 8.
+
+The ancestors of 6 are 2 (distance 3), 5 (distance 1) and 6 itself.
+\begin{itemize}
+\item At $c=2$: the whole tree has weight 2 and \code{sumHere[2]} is $2+2=4$. That gives $4 + 2\cdot 3 = 10$. The piece of 6 is the component of 5. It has weight 1 and \code{sumAbove[5]} is $\mathrm{dist}(4,2) = 2$, so subtract $2 + 1\cdot3 = 5$. What remains is 5, the contribution of vertex 8.
+\item At $c=5$: weight 1, \code{sumHere[5]} is $\mathrm{dist}(4,5)=2$, giving $2+1\cdot 1=3$. The component of 6 is empty of weight. This is the contribution of vertex 4.
+\item At $c=6$: weight 0.
+\end{itemize}
+The total is $5+3=8$.
+\end{example}
+
+\cppfile{centroid-decomposition/distance_sum.hpp}{Weighted sum of distances with updates}
+
+\subsection{Total weight within a radius}
+
+Now let all edges have length 1, and ask for the total weight of the vertices at distance at most $r$ from $v$. At an ancestor $c$ with $\mathrm{dist}(c,v)=d$, a vertex $u$ on the other side counts exactly when $\mathrm{dist}(u,c)\le r-d$.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.55cm,inner sep=0pt,font=\small}]
+\fill[mint] (0,0) circle (1.25);\draw[leaf,densely dashed] (0,0) circle (1.25);
+\draw[ink!50,fill=warm!50] (2.9,0) ellipse (1.75 and 1.0);
+\begin{scope}\clip (2.9,0) ellipse (1.75 and 1.0);\fill[pattern=north east lines,pattern color=accent!70] (0,0) circle (1.25);\end{scope}
+\node[v] (c) at (0,0){$c$};\node[v] (v) at (3.2,0){$v$};
+\draw[ink,thick] (c)--(v) node[pos=0.62,above,font=\small]{$d$};
+\draw[leaf,-{Stealth}] (c)--(-0.88,0.88) node[pos=1,above left,font=\small,text=leaf]{$r-d$};
+\node[font=\small,text=accent] at (3.0,-1.3){piece containing $v$};
+\end{tikzpicture}\\*[4pt]
+{\small Count everything within $r-d$ of $c$, then subtract the hatched part, which is in $v$'s own piece.}
+\end{center}
+
+Instead of one number, each centroid now keeps a Fenwick tree indexed by distance: \code{here[c]} for distances to $c$ and \code{above[c]} for the distances from the same component to the parent of $c$. The query at $c$ is one prefix sum in each. A component with $m$ vertices contains no distance above $m-1$, and \code{above} needs one more, so all Fenwick trees together use $O(n\log n)$ memory. Operations cost $O(\log^2 n)$.
+
+\cppfile{centroid-decomposition/radius_sum.hpp}{Weight within a radius, with updates}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Walking through removed vertices.} Every traversal must check \code{removed}. Forgetting this in just one place gives wrong sizes or quadratic time.
+\item \textbf{Subtracting with the wrong distances.} The correction for a piece uses distances to $c$, not distances inside the piece.
+\item \textbf{Stopping early in a radius query.} If $\mathrm{dist}(c,v)>r$, skip this ancestor but do not stop. A centroid further down the list may be closer to $v$. Distances to $v$ are not sorted along the list: in the example, vertex 3 has distances $1,1,1,0$, and in general they can go up and down.
+\item \textbf{Counting the centroid.} Paths that end at $c$ count too. That is why the list of distances starts with a 0.
+\item \textbf{Stale sizes.} Subtree sizes from before a removal are wrong afterwards. Recompute them in every piece.
+\end{itemize}
+\end{pitfall}
+
+\section{Recognising it}
+
+Centroid decomposition fits when the question concerns \emph{all} paths, or all vertices near one vertex, and when a path can be judged from two values computed separately on its two halves. If instead each query names one specific path, \chref{heavy-light-decomposition} or \chref{lca} is the better tool. If the question is about each vertex's subtree, try \chref{small-to-large} or \chref{tree-dp} first, because they need less code.
+
+The tree must be fixed. Changing edges would change the centroids, and there is no cheap way to repair the centroid tree in general.
+
+\begin{problems}
+\prob{Codeforces}{Distance in Tree}{https://codeforces.com/problemset/problem/161/D}{1800}
+\prob{CSES}{Fixed-Length Paths I}{https://cses.fi/problemset/task/2080}{Medium}
+\prob{Codeforces}{Ciel the Commander}{https://codeforces.com/problemset/problem/321/C}{2100}
+\prob{oj.uz}{Race}{https://oj.uz/problem/view/IOI11_race}{Medium}
+\prob{Codeforces}{Xenia and Tree}{https://codeforces.com/problemset/problem/342/E}{2400}
+\prob{Codeforces}{Palindromes in a Tree}{https://codeforces.com/problemset/problem/914/E}{2400}
+\prob{Codeforces}{Close Vertices}{https://codeforces.com/problemset/problem/293/E}{2700}
+\prob{Codeforces}{Digit Tree}{https://codeforces.com/problemset/problem/715/C}{2700}
+\prob{Codeforces}{Sum of Prefix Sums}{https://codeforces.com/problemset/problem/1303/G}{2700}
+\prob{oj.uz}{Capital City}{https://oj.uz/problem/view/JOI20_capital_city}{Hard}
+\prob{Codeforces}{Freezing with Style}{https://codeforces.com/problemset/problem/150/E}{3000}
+\prob{Codeforces}{Can Bash Save the Day?}{https://codeforces.com/problemset/problem/757/G}{3400}
+\end{problems}

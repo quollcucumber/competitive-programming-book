@@ -1,0 +1,233 @@
+\chapter{Dijkstra's Algorithm}\label{ch:dijkstra}
+\chapterinfo{2}{\chref{graph-traversal}, \chref{heaps}}{$O((n + m)\log n)$ with a heap and $O(n^2)$ without, where $n$ is the number of vertices and $m$ the number of edges}
+
+BFS finds the path with the fewest edges. On a road map we care about something else: each road has a length, and the best route may use many short roads instead of a few long ones.
+
+Let $G$ be a graph with $n$ vertices and $m$ edges, directed or undirected. Each edge from $u$ to $v$ has a \emph{weight} $w(u,v)$. It may be a length, a time or a price. The \emph{length} of a path is the sum of the weights of its edges. We fix a start vertex $s$ and write $D(v)$ for the length of the shortest path from $s$ to $v$, with $D(v) = \infty$ if there is no path. We want $D(v)$ for every $v$.
+
+Throughout this chapter all weights are at least 0. This is not a small technical condition. The whole method depends on it, and \chref{bellman-ford-floyd} deals with graphs where it fails.
+
+The number of paths can be exponential, as the chain of diamonds in \chref{topological-sort} showed, so we cannot try them all. If the weights are small integers, we could replace an edge of weight 5 by five edges in a row and run BFS. With weights up to $10^9$ that graph does not fit in memory. But it is worth imagining, because it shows what the answer looks like.
+
+\section{A wave that skips the empty moments}
+
+Pour water into $s$ at time 0 and let it run along every edge at speed 1. It reaches $v$ exactly at time $D(v)$. BFS on the subdivided graph simulates this second by second. Most seconds are boring, though: water is somewhere in the middle of the edges and nothing happens at any vertex. We would like to jump straight to the next moment at which a new vertex gets wet.
+
+Suppose we know the set $F$ of vertices that are already wet, and the time $D(x)$ for each of them. Water arriving at a dry vertex $v$ must come along an edge from a wet vertex $x$, and it arrives at time $D(x) + w(x,v)$. So for each dry vertex we keep
+\[ \mathrm{dist}(v) = \min_{x \in F} \bigl(D(x) + w(x, v)\bigr), \]
+where the minimum runs over the edges from $F$ to $v$, and is $\infty$ if there are none. The next vertex to get wet is the dry one with the smallest $\mathrm{dist}$.
+
+\begin{idea}
+Keep a tentative distance $\mathrm{dist}(v)$ for each vertex: 0 for $s$ and $\infty$ for the others. Repeatedly take the unfinished vertex $u$ with the smallest tentative distance and declare it finished. Then \emph{relax} each edge $u \to v$: if $\mathrm{dist}(u) + w(u,v)$ is smaller than $\mathrm{dist}(v)$, lower $\mathrm{dist}(v)$ to it.
+\end{idea}
+
+\pagebreak
+\begin{example}
+Start at $s = 0$. The edges are undirected.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.68cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=mint!55,inner sep=1.5pt},t/.style={very thick,accent}]
+\node[v,fill=soft] (0) at (0,0) {0};\node[v] (1) at (2.6,1.2) {1};\node[v] (2) at (2.6,-1.2) {2};\node[v] (3) at (5.6,1.2) {3};\node[v] (4) at (5.6,-1.2) {4};
+\draw[ink] (0)--node[w]{7}(1);\draw[t] (0)--node[w]{2}(2);\draw[t] (1)--node[w]{3}(2);\draw[t] (1)--node[w]{1}(3);
+\draw[ink] (2)--node[w]{8}(3);\draw[ink] (2)--node[w]{9}(4);\draw[t] (3)--node[w]{2}(4);
+\end{tikzpicture}
+\end{center}
+
+In the table, bold marks a finished vertex.
+
+\begin{center}\small
+\begin{tabular}{@{}lcccccl@{}}
+\toprule
+Finished now & 0 & 1 & 2 & 3 & 4 & What was relaxed\\\midrule
+start & 0 & $\infty$ & $\infty$ & $\infty$ & $\infty$ & \\
+0 & \textbf{0} & 7 & 2 & $\infty$ & $\infty$ & $0 + 7$, $0 + 2$\\
+2 & \textbf{0} & 5 & \textbf{2} & 10 & 11 & $2 + 3 < 7$, $2 + 8$, $2 + 9$\\
+1 & \textbf{0} & \textbf{5} & \textbf{2} & 6 & 11 & $5 + 1 < 10$\\
+3 & \textbf{0} & \textbf{5} & \textbf{2} & \textbf{6} & 8 & $6 + 2 < 11$\\
+4 & \textbf{0} & \textbf{5} & \textbf{2} & \textbf{6} & \textbf{8} & \\\bottomrule
+\end{tabular}
+\end{center}
+
+Vertex 1 is a neighbour of the start, yet its first value 7 was wrong. The detour through 2 costs only 5. The orange edges are those that set the final values, and together they contain a shortest path from 0 to every vertex.
+\end{example}
+
+\section{Why a finished vertex is never improved}
+
+The algorithm commits to $\mathrm{dist}(u)$ while large parts of the graph are still unexplored. We have to show that no path through the unexplored part can be shorter.
+
+\begin{claim}\label{dijkstra:correct}
+If all weights are at least 0, then $\mathrm{dist}(u) = D(u)$ at the moment $u$ is finished.
+\end{claim}
+\begin{proof}
+A finite $\mathrm{dist}(v)$ is always the length of some real route from $s$ to $v$, so $\mathrm{dist}(v) \ge D(v)$ at all times. We need the other direction.
+
+Use induction on the order of finishing. The first finished vertex is $s$, with value 0, and no path is shorter than 0. Now let $u$ be a later one, and let $F$ be the set of vertices finished before $u$. For those the claim holds already. Take any path from $s$ to $u$. It starts inside $F$ and ends outside, so there is a first edge $x \to y$ on it with $x \in F$ and $y \notin F$.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.62cm,inner sep=0pt,font=\small}]
+\draw[fill=soft,draw=ink!50] (1.15,0) ellipse (2.1 and 1.05);
+\node[font=\small] at (0,0.55) {$F$};
+\node[v] (s) at (0,-0.1) {$s$};\node[v] (x) at (2.4,-0.1) {$x$};\node[v] (y) at (4.8,0.45) {$y$};\node[v] (u) at (8,-0.35) {$u$};
+\draw[thick,ink] (s) to[bend right=15] (x);\draw[-{Stealth},very thick,accent] (x)--(y);\draw[thick,ink] (y) to[bend left=12] (u);
+\node[font=\scriptsize,anchor=south] at (4.8,0.85) {$\mathrm{dist}(y) \ge \mathrm{dist}(u)$};
+\node[font=\scriptsize,anchor=south] at (7.0,0.35) {length $\ge 0$};
+\end{tikzpicture}
+\end{center}
+
+The part up to $x$ has length at least $D(x)$. When $x$ was finished, $\mathrm{dist}(x) = D(x)$ and the edge $x \to y$ was relaxed, so $\mathrm{dist}(y) \le D(x) + w(x,y)$. The part from $y$ to $u$ has length at least 0. So
+\[ \text{length of the path} \;\ge\; D(x) + w(x,y) + 0 \;\ge\; \mathrm{dist}(y) \;\ge\; \mathrm{dist}(u). \]
+The last step holds because the algorithm chose $u$ as the unfinished vertex with the smallest value, and $y$ was unfinished too. Every path to $u$ is at least $\mathrm{dist}(u)$ long, so $D(u) \ge \mathrm{dist}(u)$.
+\end{proof}
+
+The ``$+\,0$'' in that chain is where the sign of the weights matters for every vertex after the first. If the part from $y$ to $u$ could have negative length, the path might end up shorter than $\mathrm{dist}(u)$.
+
+Two facts follow. Vertices are finished in order of increasing distance (equal distances in any order). And if you only need the distance to one target, you may stop as soon as it is finished.
+
+\section{Finding the smallest quickly}
+
+Each round needs the unfinished vertex with the smallest tentative distance. There are two good ways to find it, for two kinds of graph.
+
+\subsection{Sparse graphs: a heap}
+
+A min-heap returns the smallest entry in logarithmic time. The trouble is that tentative distances change while they are in the heap, and \code{priority\_queue} cannot change an entry. So we do not change it. We push a second entry with the better value and leave the old one inside. Each time an entry is popped, we compare its distance with the current $\mathrm{dist}$. If they differ, the entry is outdated and we throw it away. This is called \emph{lazy deletion}.
+
+\cppfile{dijkstra/heap.hpp}{Dijkstra with a heap}
+
+We push only when a distance becomes strictly smaller, so no two entries of one vertex have the same distance, and exactly one of them equals the current value. Therefore each vertex passes the test \code{d != res.dist[u]} once, and each edge is relaxed once.
+
+\begin{example}
+The same graph, now with the contents of the heap. An entry $(d, v)$ stands for distance $d$ and vertex $v$.
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Popped & & Heap afterwards\\\midrule
+$(0,0)$ & finish 0 & $(2,2)$, $(7,1)$\\
+$(2,2)$ & finish 2 & $(5,1)$, $(7,1)$, $(10,3)$, $(11,4)$\\
+$(5,1)$ & finish 1 & $(6,3)$, $(7,1)$, $(10,3)$, $(11,4)$\\
+$(6,3)$ & finish 3 & $(7,1)$, $(8,4)$, $(10,3)$, $(11,4)$\\
+$(7,1)$ & outdated, $\mathrm{dist}(1) = 5$ & $(8,4)$, $(10,3)$, $(11,4)$\\
+$(8,4)$ & finish 4 & $(10,3)$, $(11,4)$\\\bottomrule
+\end{tabular}
+\end{center}
+The last two entries are outdated as well and are thrown away.
+\end{example}
+
+\textbf{Cost.} Every push belongs to a different edge, apart from the first one. So there are at most $m + 1$ pushes and as many pops, each costing $O(\log m)$. Without parallel edges $m \le n^2$, so $\log_2 m \le 2 \log_2 n$ and we may write $O(\log n)$. The total is $O((n + m) \log n)$. For $n = 2 \cdot 10^5$ and $m = 10^6$ this runs in a fraction of a second.
+
+\textbf{The path itself.} \code{parent[v]} is the vertex from which $v$ last got its value. Follow the parents from the target back to $s$ and reverse the list, as we did for BFS in \chref{graph-traversal}.
+
+\subsection{Dense graphs: just look}
+
+If nearly every pair of vertices is joined, $m$ is about $n^2$ and the heap costs $O(n^2 \log n)$. Scanning an array for the smallest value takes $O(n)$ per round and $O(n^2)$ in total. The relaxations cost $O(n^2)$ too. So the version without any data structure is faster here, and shorter.
+
+\cppfile{dijkstra/dense.hpp}{Dijkstra on a matrix}
+
+This is also the right version when the edges are given by a formula, for instance the distances between $n$ points in the plane. Then the matrix need not be stored. As a rule of thumb, use the heap when $m \log_2 n$ is well below $n^2$. With $n = 5000$ and all $25$ million directed edges, the plain scan is the better choice.
+
+\section{State graphs}\label{dijkstra:states}
+
+Often the rules of a problem say that the position alone does not tell you what you may do next. The remedy is the same as for BFS. Let a vertex of the new graph be a \emph{state}: the position together with everything else that influences the future. Moves between states are the edges. Dijkstra does not need to know that the graph was invented.
+
+Here is an example. We want the shortest walk from $s$ to each vertex that uses an \emph{even} number of edges, and also the shortest with an odd number. A walk may repeat vertices and edges. Knowing the shortest distance to $u$ is not enough, because it may have the wrong parity. So the state is $(v, p)$, where $p$ is the number of edges used so far, modulo 2. An edge $u \to v$ of weight $w$ becomes two edges, $(u,0) \to (v,1)$ and $(u,1) \to (v,0)$, both of weight $w$.
+
+\begin{example}
+On the left is an undirected graph, on the right its state graph. Each line on the right can be used in both directions.
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.66cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=mint!55,inner sep=1.2pt},t/.style={very thick,accent}]
+\node[v,fill=soft] (0) at (0,0) {0};\node[v] (1) at (1,1.4) {1};\node[v] (2) at (2,0) {2};\node[v] (3) at (3.6,0) {3};
+\draw[ink] (0)--node[w]{2}(1)--node[w]{2}(2)--node[w]{1}(3);\draw[ink] (0)--node[w]{5}(2);
+\begin{scope}[xshift=6.3cm,yshift=-0.7cm]
+\foreach \i in {0,...,3} {\node[v] (e\i) at (\i*1.75,2.8) {\i};\node[v] (o\i) at (\i*1.75,0) {\i};}
+\node[v,fill=soft] at (e0) {0};
+\node[font=\scriptsize,anchor=east] at (-0.45,2.8) {even};\node[font=\scriptsize,anchor=east] at (-0.45,0) {odd};
+\draw[ink] (e0)--node[w,pos=0.37]{2}(o1);\draw[ink] (o0)--node[w,pos=0.37]{2}(e1);
+\draw[ink] (e1)--node[w,pos=0.22]{2}(o2);\draw[ink] (o1)--node[w,pos=0.22]{2}(e2);
+\draw[t] (e2)--node[w,pos=0.22]{1}(o3);\draw[t] (o2)--node[w,pos=0.22]{1}(e3);
+\draw[ink] (e0)--node[w,pos=0.17]{5}(o2);\draw[ink] (o0)--node[w,pos=0.17]{5}(e2);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+Dijkstra from (0, even) gives:
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Vertex & 0 & 1 & 2 & 3\\\midrule
+Even number of edges & 0 & 7 & 4 & 6\\
+Odd number of edges & 9 & 2 & 5 & 5\\\bottomrule
+\end{tabular}
+\end{center}
+For vertex 3, the two orange edges give odd $4 + 1 = 5$ and even $5 + 1 = 6$. The value 9 for returning to 0 with an odd number of edges is the full triangle, $2 + 2 + 5$.
+\end{example}
+
+\cppfile{dijkstra/parity.hpp}{Shortest walks with an even or odd number of edges}
+
+If a state consists of a vertex and one of $k$ extra values, the new graph has $kn$ vertices and, if each edge can be used from every extra value, about $km$ edges. The cost becomes $O(k(n + m) \log (kn))$. Work this out before you start coding.
+
+Three small constructions come up again and again.
+\begin{itemize}
+\item \textbf{Several starts.} Put all of them into the heap at the beginning with distance 0, or with their own starting costs if these are at least 0. This is the same as adding an extra vertex with an edge to each start.
+\item \textbf{One target, many starts.} Reverse every edge and run once from the target.
+\item \textbf{Costs on vertices.} If entering $v$ costs $c(v) \ge 0$, add $c(v)$ to every edge into $v$, and start from $c(s)$ if the first vertex has to be paid for.
+\end{itemize}
+
+\section{Other notions of length}
+
+Look at the proof again. It used the following property of a path and nothing else about sums: making a path longer never makes its value smaller, and a smaller value before an edge never leads to a larger value after it. So the algorithm works for other costs as well.
+
+For example, let the value of a path be its \emph{largest} edge weight, and look for the path on which this is smallest. The relaxation becomes $\max(\mathrm{dist}(u), w(u,v)) < \mathrm{dist}(v)$, and nothing else changes. Or let $w(u,v)$ depend on the time of departure, as with trains. That is fine as long as leaving later never lets you arrive earlier. If it does, waiting at the vertex may be allowed, and then you define the arrival time to include the best wait.
+
+\section{All shortest paths at once}\label{dijkstra:all}
+
+Now assume that all weights are strictly positive. Call an edge $u \to v$ \emph{tight} if $D(u)$ is finite and $D(u) + w(u,v) = D(v)$.
+
+\begin{claim}
+A path starting in $s$ is a shortest path to its last vertex if and only if all its edges are tight.
+\end{claim}
+\begin{proof}
+If all edges are tight, then the value $D$ rises by exactly the weight on each edge. It starts at $D(s) = 0$, so at the last vertex it equals the length of the path. Conversely, suppose an edge $u \to v$ of the path is not tight. Then $D(u) + w(u,v) > D(v)$. The path up to $v$ has length at least $D(u) + w(u,v)$, so replacing that part by a shortest path to $v$ makes the whole shorter.
+\end{proof}
+
+Every tight edge leads to a strictly larger distance, so the tight edges form a DAG, and sorting by distance is a topological order of it. Everything from \chref{topological-sort} now applies: we can count shortest paths, or find the one with the fewest edges.
+
+To count them, let $c(v)$ be the number of shortest paths from $s$ to $v$. Then $c(s) = 1$, and $c(v)$ is the sum of $c(u)$ over the tight edges $u \to v$. Dijkstra finishes vertices in order of distance, so we can count while it runs. When a strictly better distance to $v$ is found, all earlier paths to $v$ are worthless and the count restarts at $c(u)$. When an equal one is found, $c(u)$ is added.
+
+\begin{example}
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.66cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,fill=mint!55,inner sep=1.5pt},e/.style={-{Stealth},thick,ink},l/.style={font=\scriptsize}]
+\node[v,fill=soft] (0) at (0,0) {0};\node[v] (1) at (2.6,1.1) {1};\node[v] (2) at (2.6,-1.1) {2};\node[v] (3) at (5.2,0) {3};
+\draw[e] (0)--node[w]{1}(1);\draw[e] (0)--node[w]{2}(2);\draw[e] (1)--node[w]{1}(2);\draw[e] (1)--node[w]{3}(3);\draw[e] (2)--node[w]{2}(3);
+\node[l,left=2pt of 0] {$D=0,\ c=1$};\node[l,above=1pt of 1] {$D=1,\ c=1$};\node[l,below=1pt of 2] {$D=2,\ c=2$};\node[l,right=2pt of 3] {$D=4,\ c=3$};
+\end{tikzpicture}
+\end{center}
+Finishing 0 sets $c(1) = 1$ and $c(2) = 1$. Finishing 1 finds distance $1 + 1 = 2$ to vertex 2 again, so $c(2) = 1 + 1 = 2$. It also sets $\mathrm{dist}(3) = 4$ and $c(3) = 1$. Finishing 2 finds $2 + 2 = 4$ again, so $c(3) = 1 + 2 = 3$. The three paths are $0,1,3$ and $0,2,3$ and $0,1,2,3$.
+\end{example}
+
+\cppfile{dijkstra/count.hpp}{Counting shortest paths}
+
+Is a given edge $u \to v$ on \emph{some} shortest path from $s$ to a target $t$? Let $D_t(v)$ be the distance from $v$ to $t$, which one run on the reversed graph gives for all $v$. The best route from $s$ to $t$ that uses the edge has length $D(u) + w(u,v) + D_t(v)$. The edge is on a shortest path exactly when this equals $D(t)$ and $D(t)$ is finite. Two runs answer the question for all edges. If $D(u)$ or $D_t(v)$ is infinite, the answer is no, and the sum must not be computed.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A negative edge.} Take edges $s \to a$ of weight 2, $s \to b$ of weight 3 and $b \to a$ of weight $-2$. Vertex $a$ is finished with 2, but the true distance is $3 - 2 = 1$. The heap version above would push $a$ again and repair this, but then vertices can be processed many times, up to exponentially often in bad cases. Adding a constant to all weights does not help either. It punishes paths with many edges more than paths with few.
+\item \textbf{A missing outdated check.} Without \code{if (d != res.dist[u]) continue;} the distances are still right, but a vertex with many entries scans all its neighbours for each of them. A star-like graph turns this into about $m^2$ steps.
+\item \textbf{The wrong end of the heap.} \code{priority\_queue} puts the \emph{largest} entry on top by default. Give it \code{greater<>}, and put the distance first in the pair.
+\item \textbf{Overflow.} A path with $2 \cdot 10^5$ edges of weight $10^9$ has length $2 \cdot 10^{14}$. Use \code{long long}. Do not add anything to an infinity of \code{LLONG\_MAX}.
+\item \textbf{Counting with zero weights.} If $w(u,v) = 0$, then $v$ may be finished before $u$ although $u \to v$ is tight. $v$ has then passed on a count that was still too small. With a cycle of weight 0 there are even infinitely many shortest walks. \code{countShortestPaths} needs positive weights.
+\item \textbf{Counting on real numbers.} Equality of sums is unreliable for \code{double}. Scale to integers if you can.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Shortest Routes I}{https://cses.fi/problemset/task/1671}{Easy}
+\prob{Kattis}{Single source shortest path, non-negative weights}{https://open.kattis.com/problems/shortestpath1}{Easy}
+\prob{AtCoder}{Train}{https://atcoder.jp/contests/abc192/tasks/abc192_e}{Easy}
+\prob{CSES}{Flight Discount}{https://cses.fi/problemset/task/1195}{Medium}
+\prob{CSES}{Investigation}{https://cses.fi/problemset/task/1202}{Medium}
+\prob{USACO}{Milk Pumping}{https://usaco.org/index.php?page=viewproblem2\&cpid=969}{Medium}
+\prob{Codeforces}{Bicycles}{https://codeforces.com/problemset/problem/1915/G}{1800}
+\prob{Codeforces}{Jzzhu and Cities}{https://codeforces.com/problemset/problem/449/B}{2000}
+\prob{Codeforces}{President and Roads}{https://codeforces.com/problemset/problem/567/E}{2200}
+\prob{oj.uz}{Commuter Pass}{https://oj.uz/problem/view/JOI18_commuter_pass}{Hard}
+\prob{oj.uz}{Crocodile's Underground City}{https://oj.uz/problem/view/IOI11_crocodile}{Hard}
+\prob{oj.uz}{Robot}{https://oj.uz/problem/view/JOI21_ho_t4}{Hard}
+\end{problems}

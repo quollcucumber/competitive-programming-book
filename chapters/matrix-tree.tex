@@ -1,0 +1,279 @@
+\chapter{The Matrix-Tree Theorem and LGV Lemma}\label{ch:matrix-tree}
+\chapterinfo{5}{\chref{gaussian-elimination}, \chref{combinatorics}}{$O(n^3)$ for a determinant of size $n$; Pr\"ufer codes $O(n)$}
+
+A connected graph can have an enormous number of spanning trees. The complete graph with 20 vertices has $20^{18}$ of them. Yet there is a formula that counts the spanning trees of any graph with one determinant. A very similar formula counts ways to draw several paths that do not touch each other.
+
+Why determinants? A determinant is a sum over all permutations with signs $+1$ and $-1$ (\chref{gaussian-elimination}). In both theorems the sum contains the objects we want together with many that we do not want, and the unwanted ones cancel. Showing this cancellation is the core of both proofs.
+
+The last part of the chapter treats the graph where every edge is allowed. There, trees can be written as plain lists of numbers, which gives counting formulas without any determinant.
+
+\section{Counting trees that lead to a root}
+
+It is easiest to begin with directed graphs. Let the vertices be $0,\dots,n-1$. An \emph{arc} $u\to v$ is a directed edge. Fix a vertex $r$, the \emph{root}. A \emph{tree into $r$} is a set of arcs such that every vertex except $r$ has exactly one chosen outgoing arc, $r$ has none, and following the arcs from any vertex ends in $r$.
+
+How could we count these? Let each vertex other than $r$ choose one of its outgoing arcs. If $v$ has $\deg^+(v)$ of them, there are $\prod_{v\ne r}\deg^+(v)$ combinations. Some are trees into $r$. In all others, some walk never reaches $r$, so it runs into a cycle. We need a quantity that is 1 for a tree and 0 for a choice with a cycle.
+
+\begin{idea}
+Describe a choice by a matrix. There is one row and one column for each vertex except $r$. If $v$ chooses the arc $v\to u$, the row of $v$ has $+1$ in column $v$ and $-1$ in column $u$. If $u=r$ there is no column for $u$, and the row has only the $+1$. The determinant of this matrix is 1 for a tree and 0 otherwise.
+\end{idea}
+
+\begin{lemma}\label{matrix-tree-choice}
+The determinant of the matrix of a choice is $1$ if the chosen arcs form a tree into $r$, and $0$ if they contain a cycle.
+\end{lemma}
+\begin{proof}
+\emph{Tree.} Number the vertices other than $r$ by increasing distance to $r$ along the chosen arcs, and put rows and columns in this order. Rows and columns are reordered by the same permutation, so the sign changes of the determinant come in pairs and cancel. Now each $-1$ stands in the column of a vertex that is closer to $r$, which is left of the diagonal. The matrix is triangular with only $1$ on the diagonal, so its determinant is 1.
+
+\emph{Cycle.} The root chooses nothing, so it is not on the cycle. Add up the rows of the vertices on the cycle. Each such vertex $v$ contributes $+1$ in column $v$, and its predecessor on the cycle contributes $-1$ in column $v$. Everything cancels and the sum is the zero row. Adding rows to another row does not change a determinant. So it equals that of a matrix with a zero row, which is 0.
+\end{proof}
+
+A loop $v\to v$ is a cycle of length 1. Its row is $+1-1=0$, so the lemma holds for it too.
+
+Now we must add up these determinants over all choices, without listing the choices. This is possible because a determinant is \emph{linear in each row}: if one row is a sum $x+y$, then the determinant is the sum of the determinants with $x$ and with $y$ in that place. The reason is that every product in the definition contains exactly one entry from that row. So
+\[ \sum_{\text{choices}}\det(\text{matrix of the choice})=\det\bigl(\text{row of }v=\text{sum over all choices of }v\bigr). \]
+The summed row of $v$ has $\deg^+(v)$ on the diagonal (loops not counted), and in column $u$ it has minus the number of arcs $v\to u$. This matrix has a name.
+
+\begin{definition}
+Let $D$ be the diagonal matrix of out-degrees, and let $A_{vu}$ be the number of arcs $v\to u$. Then $L=D-A$ is the \emph{Laplacian matrix} of the graph. For a vertex $r$, let $L^{(r)}$ be $L$ without row $r$ and column $r$.
+\end{definition}
+
+\begin{theorem}[Matrix-tree theorem, directed]
+The number of trees into $r$ is $\det L^{(r)}$.
+\end{theorem}
+
+This was proved by the lemma and the linearity.
+
+\begin{example}
+Three vertices with root $0$ and arcs $1\to0$, $1\to2$, $2\to0$, $2\to1$. Each of the vertices 1 and 2 has two choices, so there are four combinations.
+\begin{center}
+\begin{tikzpicture}[font=\small,v/.style={circle,draw=ink,fill=soft,minimum size=5.5mm,inner sep=0pt},root/.style={v,fill=warm},a/.style={-{Stealth},thick,accent}]
+\foreach \k in {0,...,3}{\begin{scope}[xshift=\k*3.3cm]
+\node[root] (r\k) at (0.9,1.3){0};\node[v] (a\k) at (0,0){1};\node[v] (b\k) at (1.8,0){2};\end{scope}}
+\draw[a] (a0)--(r0);\draw[a] (b0)--(r0);
+\draw[a] (a1)--(r1);\draw[a] (b1)--(a1);
+\draw[a] (a2)--(b2);\draw[a] (b2)--(r2);
+\draw[a] (a3) to[bend left=22] (b3);\draw[a] (b3) to[bend left=22] (a3);
+\node at (0.9,-1.15){$\begin{vmatrix}1&0\\0&1\end{vmatrix}=1$};
+\node at (4.2,-1.15){$\begin{vmatrix}1&0\\-1&1\end{vmatrix}=1$};
+\node at (7.5,-1.15){$\begin{vmatrix}1&-1\\0&1\end{vmatrix}=1$};
+\node at (10.8,-1.15){$\begin{vmatrix}1&-1\\-1&1\end{vmatrix}=0$};
+\end{tikzpicture}
+\end{center}
+The sum of the four determinants is 3. The theorem adds the choices inside each row first. Row 1 is $(1,0)+(1,-1)=(2,-1)$ and row 2 is $(0,1)+(-1,1)=(-1,2)$. Indeed $\begin{vmatrix}2&-1\\-1&2\end{vmatrix}=4-1=3$.
+\end{example}
+
+\textbf{Trees out of the root.} If all arcs should point away from $r$, reverse every arc of the graph and count trees into $r$. In terms of the matrix, the diagonal then holds in-degrees. In a directed graph the choice of the root matters, and the two directions usually give different numbers.
+
+\section{Undirected graphs}
+
+Replace every undirected edge $\{u,v\}$ by the two arcs $u\to v$ and $v\to u$. Given an undirected spanning tree and a vertex $r$, there is exactly one way to direct its edges towards $r$. In the other direction, a tree into $r$ becomes a spanning tree when we forget the directions. It cannot use both arcs of one edge, since that would be a cycle. So the two kinds of trees correspond one to one.
+
+\begin{theorem}[Kirchhoff]
+Let $L$ have the degree of $v$ at position $(v,v)$ and minus the number of edges between $u$ and $v$ at position $(u,v)$. Remove row and column $r$, for any vertex $r$. The determinant of the rest is the number of spanning trees.
+\end{theorem}
+
+The result does not depend on $r$, because the number of spanning trees does not. If the graph is not connected, it is 0.
+
+\begin{example}
+A square $0,1,2,3$ with the diagonal $\{0,2\}$:
+\begin{center}
+\begin{tikzpicture}[font=\small,v/.style={circle,draw=ink,fill=soft,minimum size=5.5mm,inner sep=0pt},baseline]
+\node[v] (a) at (0,1.6){0};\node[v] (b) at (1.6,1.6){1};\node[v] (c) at (1.6,0){2};\node[v] (d) at (0,0){3};
+\draw[thick] (a)--(b)--(c)--(d)--(a)--(c);
+\node[anchor=west] at (2.7,0.8){$L=\begin{pmatrix}3&-1&-1&-1\\-1&2&-1&0\\-1&-1&3&-1\\-1&0&-1&2\end{pmatrix},\qquad L^{(0)}=\begin{pmatrix}2&-1&0\\-1&3&-1\\0&-1&2\end{pmatrix}.$};
+\end{tikzpicture}
+\end{center}
+Expanding, $\det L^{(0)}=2\cdot3\cdot2-2\cdot(-1)(-1)-2\cdot(-1)(-1)=12-2-2=8$. Count directly: a spanning tree has 3 of the 5 edges. There are $\binom53=10$ ways to choose them, and only the two triangles are not trees. That leaves 8:
+\begin{center}
+\begin{tikzpicture}[x=0.75cm,y=0.75cm]
+\foreach \k/\p in {0/{(0,1)--(1,1)--(1,0)--(0,0)},1/{(1,1)--(1,0)--(0,0)--(0,1)},2/{(1,0)--(0,0)--(0,1)--(1,1)},3/{(0,0)--(0,1)--(1,1)--(1,0)},4/{(1,1)--(0,1)--(1,0) (0,1)--(0,0)},5/{(1,1)--(1,0)--(0,1) (1,0)--(0,0)},6/{(1,1)--(0,1)--(1,0)--(0,0)},7/{(1,1)--(1,0)--(0,1)--(0,0)}}{
+\begin{scope}[xshift=\k*1.35cm]\draw[very thick,accent] \p;\foreach \q in {(0,0),(1,0),(0,1),(1,1)}\fill[ink] \q circle (2pt);\end{scope}}
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\cppfile{matrix-tree/spanning_trees.hpp}{Counting spanning trees}
+
+The function \code{determinant} is the one from \chref{gaussian-elimination}. Building the matrix costs $O(n^2+m)$ for $m$ edges, and the determinant $O(n^3)$. With $n=500$ it takes well under a second.
+
+\subsection{Weights}
+
+Give every arc $e$ a weight $w_e$, and let the weight of a tree be the product of its arc weights. Use $A_{vu}=\sum w_e$ over the arcs $v\to u$, and let $D_{vv}$ be the total weight of the arcs leaving $v$. Then $\det L^{(r)}$ is the sum of the weights of all trees. The proof is the same: the row of a choice is multiplied by $w_e$, and the determinant is multiplied by the product.
+
+The weights can carry information:
+\begin{itemize}
+\item An edge that exists $k$ times gets weight $k$.
+\item If edge $e$ is present with probability $p_e$, independently, the expected number of spanning trees is the determinant with weights $p_e$. This is because a given tree is present with the product of its probabilities.
+\item Weights can be polynomials. Give some special edges weight $x$ and the rest weight $1$. The coefficient of $x^k$ in the determinant counts trees with exactly $k$ special edges. Instead of calculating with polynomials, evaluate the determinant for $x=0,1,\dots,n-1$ and recover the coefficients by interpolation (\chref{lagrange-interpolation}). That costs $O(n^4)$.
+\item To get the \emph{sum} of values $s_e$ over all edges of all trees, use weight $1+s_ex$ and calculate modulo $x^2$. The product over a tree is $1+x\sum s_e$, so the coefficient of $x$ in the determinant is the answer.
+\end{itemize}
+
+\subsection{A related count without proof}
+
+An \emph{Eulerian circuit} of a directed graph uses every arc exactly once and returns to its start (\chref{eulerian-paths}). Suppose the graph is connected and every vertex has equal in-degree and out-degree. The \emph{BEST theorem} says that the number of Eulerian circuits, where circuits that differ only by the starting point count once, is
+\[ T\cdot\prod_{v}(\deg^+(v)-1)!, \]
+with $T$ the number of trees into any fixed vertex. The idea is that, for a fixed root, the last arc used at each other vertex forms a tree into the root, and the order of the remaining arcs is free. We do not give the full proof here.
+
+\section{Paths that do not meet}
+
+Now let $G$ be a directed graph without cycles. There are $k$ sources $s_0,\dots,s_{k-1}$ and $k$ targets $t_0,\dots,t_{k-1}$. We want to choose $k$ paths, one from each source, ending in different targets, such that no two paths share a vertex. Call such a family \emph{disjoint}.
+
+Counting single paths is simple dynamic programming. Let $M_{ij}$ be the number of paths from $s_i$ to $t_j$. For two paths with fixed ends, $M_{00}M_{11}$ counts all pairs, including those that meet. How many meet?
+
+\begin{idea}
+If two paths meet, swap their remaining parts at a common vertex. A pair of paths $s_0\to t_0$, $s_1\to t_1$ becomes a pair $s_0\to t_1$, $s_1\to t_0$ that also meets. Swapping again gives back the first pair. So the meeting pairs of both types are equal in number and cancel in $M_{00}M_{11}-M_{01}M_{10}$.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.95cm,font=\small,pa/.style={very thick,accent,-{Stealth}},pb/.style={very thick,ink,-{Stealth},densely dashed}]
+\foreach \o in {0,6}{\begin{scope}[xshift=\o*0.95cm]
+\draw[black!20] (0,0) grid (3,3);
+\fill (0,1) circle (2.5pt) node[left]{$s_0$};\fill (1,0) circle (2.5pt) node[below]{$s_1$};
+\fill (1,3) circle (2.5pt) node[above]{$t_0$};\fill (3,1) circle (2.5pt) node[right]{$t_1$};
+\end{scope}}
+\draw[pa] (0,1)--(1,1)--(1,2.92);
+\draw[pb] (1,0)--(1,0.92)--(1.08,0.92)--(2.92,0.92);
+\draw[pa] (6,1.06)--(8.92,1.06);
+\draw[pb] (7,0)--(7,2.92);
+\draw[<->,thick] (4.1,1.8)--(5.1,1.8) node[midway,above]{swap};
+\fill[accent] (1,1) circle (3pt);\fill[accent] (7,1.03) circle (3pt);
+\end{tikzpicture}
+\end{center}
+
+Here moves go right or up. The left pair goes $s_0\to t_0$ and $s_1\to t_1$, and the paths meet at the marked point. After swapping the remaining parts we get the right pair.
+
+For $k$ paths, let $\sigma$ be a permutation that tells the target of each path: path $i$ ends in $t_{\sigma(i)}$. Its sign $\operatorname{sgn}(\sigma)$ is $+1$ or $-1$ according to the parity of the number of inversions.
+
+\begin{theorem}[Lindström, Gessel, Viennot]
+\[ \det M=\sum_{\text{disjoint families}}\operatorname{sgn}(\sigma), \]
+where $\sigma$ is the permutation that belongs to the family.
+\end{theorem}
+\begin{proof}
+By definition $\det M=\sum_\sigma\operatorname{sgn}(\sigma)\prod_iM_{i,\sigma(i)}$. The product counts all families of $k$ paths with permutation $\sigma$, whether they meet or not. So $\det M$ is the sum of $\operatorname{sgn}(\sigma)$ over all families. We pair up the families that are not disjoint such that the two partners have opposite signs.
+
+Take a family that is not disjoint. Let $i$ be the smallest index of a path that meets another path. Let $x$ be the first vertex along path $i$ that lies on another path. Let $j$ be the smallest index other than $i$ of a path through $x$. The partner family is obtained by swapping the parts of paths $i$ and $j$ after $x$. This swaps $\sigma(i)$ and $\sigma(j)$, and a swap of two values changes the sign.
+
+We must check that the partner of the partner is the original family, which means that the same $i,x,j$ are chosen again.
+\begin{itemize}
+\item \emph{$i$ is the same.} Paths with smaller index meet nobody. The swap does not touch them, and the other paths together cover the same vertices as before. So they still meet nobody. Path $i$ still meets path $j$ at $x$.
+\item \emph{$x$ is the same.} The part of path $i$ before $x$ is unchanged. Before the swap its vertices were on no other path. Now path $j$ contains the old ending of path $i$. That ending has no vertex in common with the part before $x$, because the graph has no cycles, so a path never visits a vertex twice.
+\item \emph{$j$ is the same.} The indices of the paths through $x$ did not change.
+\end{itemize}
+So the families that are not disjoint cancel in pairs, and only the disjoint ones remain.
+\end{proof}
+
+\textbf{When is the sign harmless?} The theorem gives a sum with signs, not a count. In many problems on a grid only one permutation is possible for disjoint paths: the order of the sources along the border forces the order of the targets, since paths in the plane cannot get past each other without meeting. If this permutation is the identity, the determinant is exactly the number of disjoint families. Always check this condition first.
+
+\begin{example}
+The picture has $s_0=(0,1)$, $s_1=(1,0)$, $t_0=(1,3)$, $t_1=(3,1)$. A path that needs $a$ moves right and $b$ moves up can be chosen in $\binom{a+b}a$ ways:
+\[ M=\begin{pmatrix}\binom31&\binom30\\[2pt]\binom30&\binom31\end{pmatrix}=\begin{pmatrix}3&1\\1&3\end{pmatrix},\qquad\det M=9-1=8. \]
+Directly: there are $3\cdot3=9$ pairs with the right targets. The second path has height at most 1, and the first has height at least 1. They can only meet at height 1. The first path visits only $(0,1)$ and possibly $(1,1)$ at that height, so the meeting point must be $(1,1)$. This requires that the first path starts to the right and the second starts upwards, after which both are forced. Exactly one pair meets, the one in the picture, and 8 remain. The crossed targets are impossible for disjoint paths, as both paths then go through $(1,1)$.
+\end{example}
+
+\cppfile{matrix-tree/lgv.hpp}{Signed count of disjoint path families}
+
+The code expects that every arc goes to a vertex with a larger number. Any acyclic graph can be numbered like this (\chref{topological-sort}). For $V$ vertices and $E$ arcs, the cost is $O(k(V+E)+k^3)$. If $M$ can be filled with binomial coefficients, only $O(k^3)$ is left, and the grid can be huge.
+
+Arcs can have weights again. Then $M_{ij}$ is the sum over all paths of the product of their weights, and each disjoint family counts with the product of all its weights. Swapping endings does not change that product, so the proof goes through.
+
+\subsection{Paths that may touch}
+
+Suppose the paths move right and up on a grid, and may share points as long as the upper one never passes below the lower one. Move the upper path one step to the left and one step up. We claim that the two paths are now disjoint. If they shared a point $(x,y)$, then the original upper path would contain $(x+1,y-1)$. This point is on the same diagonal line $x+y=\text{const}$ as the lower path's point $(x,y)$, but further down and to the right. So the upper path would be below the lower one there. In the other direction, moving the upper path of a disjoint, correctly ordered pair back leaves it at worst touching the lower one, because on each diagonal the distance shrinks by just one step. With $k$ paths, move the $i$-th one, counted from below starting at $0$, by $i$ steps. Then apply the lemma to the moved ends.
+
+\section{Pr\"ufer codes}
+
+In the complete graph on $n$ vertices every tree is a spanning tree. These are the \emph{labelled trees}: two trees are different if they have different edge sets. A \emph{Pr\"ufer code} writes such a tree as a list of $n-2$ vertex numbers ($n\ge2$).
+
+
+\begin{enumerate}
+\item While more than two vertices remain: find the leaf (vertex with one neighbour) with the smallest number, write down its \emph{neighbour}, and remove the leaf.
+\item When two vertices remain, stop.
+\end{enumerate}
+
+
+\begin{example}
+The tree with edges $1{-}4$, $4{-}0$, $0{-}3$, $3{-}2$, $3{-}5$:
+\begin{center}
+\begin{tikzpicture}[font=\small,v/.style={circle,draw=ink,fill=soft,minimum size=5mm,inner sep=0pt},g/.style={v,draw=black!25,fill=white,text=black!30},l/.style={v,fill=warm}]
+\newcommand{\PT}[7]{\begin{scope}[xshift=#1cm]
+\node[#2] (p1) at (0,2.4){1};\node[#3] (p4) at (0,1.6){4};\node[#4] (p0) at (0,0.8){0};\node[v] (p3) at (0.8,0.8){3};\node[#5] (p2) at (0.8,1.6){2};\node[v] (p5) at (0.8,0){5};
+#6\draw[thick] (p3)--(p5);\node at (0.4,-0.7){#7};\end{scope}}
+\PT{0}{l}{v}{v}{v}{\draw[thick] (p1)--(p4)--(p0)--(p3)--(p2);}{write 4}
+\PT{2.6}{g}{v}{v}{l}{\draw[thick] (p4)--(p0)--(p3)--(p2);}{write 3}
+\PT{5.2}{g}{l}{v}{g}{\draw[thick] (p4)--(p0)--(p3);}{write 0}
+\PT{7.8}{g}{g}{l}{g}{\draw[thick] (p0)--(p3);}{write 3}
+\PT{10.4}{g}{g}{g}{g}{}{stop}
+\end{tikzpicture}
+\end{center}
+The orange vertex is the smallest leaf. The code is $4,3,0,3$. Vertex 3 has three neighbours and appears twice, vertices 0 and 4 have two neighbours and appear once, and the leaves $1,2,5$ do not appear.
+\end{example}
+
+\begin{claim}\label{matrix-tree-degree}
+A vertex with $d$ neighbours appears exactly $d-1$ times in the code.
+\end{claim}
+\begin{proof}
+Each time a neighbour of $v$ is removed as a leaf, $v$ is written and its degree drops by one. When $v$ itself is removed, or when the process stops, its degree is 1. So it was written $d-1$ times.
+\end{proof}
+
+At any moment the same holds for the remaining tree and the rest of the code. So the current leaves are exactly the remaining vertices that do not appear in the rest of the code. That tells us how to decode: the vertex removed first is the smallest one that does not appear in the code at all, and its neighbour is the first entry. Delete both the vertex and the entry, and repeat. At the end, two vertices are left; join them.
+
+For the code $4,3,0,3$ on the vertices $0,\dots,5$: the smallest vertex not in the code is 1, giving the edge $1{-}4$. The rest is $3,0,3$, and the smallest remaining vertex not in it is 2, giving $2{-}3$. The rest is $0,3$, giving $4{-}0$. The rest is $3$, giving $0{-}3$. The vertices 3 and 5 are left, giving $3{-}5$. This is the tree we started with.
+
+\begin{theorem}
+Every list of $n-2$ numbers from $0,\dots,n-1$ is the code of exactly one tree. Hence there are $n^{n-2}$ labelled trees with $n$ vertices (Cayley's formula).
+\end{theorem}
+\begin{proof}
+At most one tree: decoding is forced at each step, as we just saw.
+
+At least one: take any list and decode it. A vertex that does not appear in the rest always exists, since at each step the rest of the list has two entries fewer than there are remaining vertices. The entry $p$ itself is a vertex that has not been removed, because a vertex is only removed once it no longer appears. Now read the steps backwards. We start with one edge between two vertices, and each step attaches a new vertex to an existing one. The result is a tree. It also has the right code. In this backward construction, each vertex has degree 1 when it arrives and gains 1 for each appearance in the part of the list read so far. So at each stage the leaves are exactly the vertices that do not appear in the rest, and encoding removes the same vertices in the same order.
+\end{proof}
+
+\begin{claim}[Trees with given degrees]
+Let $d_0,\dots,d_{n-1}\ge1$ with sum $2(n-1)$. The number of labelled trees where vertex $v$ has $d_v$ neighbours is
+\[ \frac{(n-2)!}{(d_0-1)!\,(d_1-1)!\cdots(d_{n-1}-1)!}. \]
+\end{claim}
+\begin{proof}
+By Claim \ref{matrix-tree-degree} we count lists of length $n-2$ in which $v$ appears $d_v-1$ times. That is the number of arrangements with repeated elements (\chref{combinatorics}).
+\end{proof}
+
+\textbf{Rooted trees and forests.} Choosing a root gives a factor $n$, so there are $n^{n-1}$ rooted labelled trees. A \emph{rooted forest} is a set of rooted trees that together contain all $n$ vertices. Add an extra vertex and join it to all the roots. This gives any labelled tree with $n+1$ vertices exactly once, so there are $(n+1)^{n-1}$ rooted forests.
+
+\textbf{Random trees.} A list of $n-2$ independent random numbers decodes to a labelled tree in which all $n^{n-2}$ trees are equally likely. This is a clean way to generate test data. Such trees have a depth of order $\sqrt n$, so test long paths separately.
+
+\subsection{Linear time}
+
+A priority queue of leaves gives $O(n\log n)$. A single pointer does it in $O(n)$. Let \code{scan} move upwards through the numbers and stop at leaves. Removing a leaf creates at most one new leaf, its neighbour $p$. If $p$ is smaller than \code{scan}, it is the smallest leaf now, since all other leaves are beyond the pointer, and we take it at once. Otherwise the pointer will find it later. The pointer only moves forward, so the total is linear.
+
+In the encoder we root the tree at $n-1$. This vertex is never removed: as long as at least two vertices remain, there are at least two leaves, and the smallest leaf is not $n-1$. So the remaining neighbour of a leaf is always its parent.
+
+\cppfile{matrix-tree/prufer.hpp}{Pr\"ufer code in both directions}
+
+\subsection{Cayley's formula from the determinant}
+
+The two halves of the chapter should agree, so let us check. For the complete graph, $L^{(r)}$ has size $n-1$, with $n-1$ on the diagonal and $-1$ elsewhere. Add all other rows to the first row. Each column has sum $(n-1)-(n-2)=1$, so the first row becomes $1,1,\dots,1$. Add this row to each of the others. The $-1$ entries become 0 and the diagonal entries become $n$. The matrix is now triangular with the diagonal $1,n,\dots,n$, and the determinant is $n^{n-2}$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Forgetting to remove the row and column.} Each row of the full matrix $L$ has sum 0, so $\det L$ is always 0.
+\item \textbf{In-degree or out-degree.} Out-degrees on the diagonal belong to trees whose arcs lead to the root.
+\item \textbf{A result of 0 modulo $p$.} It does not prove that there is no tree. Test connectivity separately if this matters.
+\item \textbf{Prime modulus.} If the modulus is not prime, use the determinant for arbitrary moduli from \chref{gaussian-elimination}.
+\item \textbf{LGV with several permutations.} If disjoint families with different $\sigma$ exist, the determinant is not a count.
+\item \textbf{LGV and shared edges.} The lemma forbids shared vertices, and that includes sources and targets. If only shared edges are forbidden, it does not apply directly.
+\item \textbf{Small cases.} One vertex has one spanning tree, and the determinant of the empty matrix is 1. Pr\"ufer codes need $n\ge2$.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Prüfer Code}{https://cses.fi/problemset/task/1134}{Easy}
+\prob{Library Checker}{Counting Spanning Trees (Undirected)}{https://judge.yosupo.jp/problem/counting_spanning_tree_undirected}{Easy}
+\prob{Library Checker}{Counting Spanning Trees (Directed)}{https://judge.yosupo.jp/problem/counting_spanning_tree_directed}{Easy}
+\prob{Kattis}{Organising the Organisation}{https://open.kattis.com/problems/organising}{Medium}
+\prob{AtCoder}{Spanning Tree}{https://atcoder.jp/contests/jsc2021/tasks/jsc2021_g}{Medium}
+\prob{Codeforces}{Turtles}{https://codeforces.com/problemset/problem/348/D}{2500}
+\prob{Codeforces}{Clues}{https://codeforces.com/problemset/problem/156/D}{2500}
+\prob{AtCoder}{Figures}{https://atcoder.jp/contests/arc106/tasks/arc106_f}{Hard}
+\prob{Codeforces}{Stranger Trees}{https://codeforces.com/problemset/problem/917/D}{2600}
+\prob{Codeforces}{Wizards and Bets}{https://codeforces.com/problemset/problem/167/E}{2900}
+\prob{AtCoder}{Random Robots}{https://atcoder.jp/contests/abc216/tasks/abc216_h}{Hard}
+\prob{AtCoder}{Spanning Trees of Interval Graph}{https://atcoder.jp/contests/agc060/tasks/agc060_f}{Very hard}
+\end{problems}

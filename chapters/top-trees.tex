@@ -1,0 +1,289 @@
+\chapter{Top Trees and Static Top Trees}\label{ch:top-trees}
+\chapterinfo{5}{\chref{tree-dp}, \chref{heavy-light-decomposition}, \chref{segment-tree}, \chref{link-cut-tree}}{static: $O(n\log n)$ to build, $O(\log n)$ merges per change; dynamic: $O(\log n)$ merges per operation}
+
+Here is a tree with $n$ vertices, and vertex $v$ has a weight $w_v\ge 0$. Choose vertices with the largest total weight such that no two chosen ones are neighbours. This is an easy tree DP (\chref{tree-dp}): for every vertex compute the best total in its subtree with the vertex taken and with it not taken. It costs $O(n)$.
+
+Now the weights change, $q$ times, and after each change we want the new optimum. A change at $v$ affects the DP values of $v$ and all its ancestors. In a path-shaped tree that is up to $n$ vertices for each change, $O(nq)$ in total.
+
+For an array the same difficulty has a standard cure. A segment tree computes the answer for a block of the array from the answers for its two halves, and a change affects only the $O(\log n)$ blocks that contain it. In this chapter we do this for trees. We need a notion of ``block of a tree'', a way to put two blocks together, and a hierarchy of blocks with small depth. With a fixed tree the result is a \emph{static top tree}. If edges may also be added and removed, it is a \emph{top tree}, which we describe at the end.
+
+\section{Clusters}
+
+A block of an array touches the rest of the array in at most two places. This is why a block can be summarised in a small record: only the two ends matter to the outside. We ask the same of a tree.
+
+\begin{definition}
+A \emph{cluster} is a connected set of edges of the tree, together with their end points, which has at most two \emph{boundary vertices}. A boundary vertex is a vertex of the cluster that also belongs to an edge outside it.
+\end{definition}
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.42cm,inner sep=0pt,font=\scriptsize},b/.style={v,fill=warm,line width=1.1pt},
+ ext/.style={ink!45}]
+\begin{scope}
+\node[v] (r) at (0,0.9){};\node[v] (r2) at (1,0){};\node[b] (a) at (0,0){$a$};\node[v] (c) at (-0.5,-0.9){};\node[v] (d) at (0.6,-0.9){};\node[v] (e) at (-1.1,-1.8){};
+\node[b] (f) at (0,-1.8){$b$};\node[v] (g) at (-0.5,-2.7){};\node[v] (h) at (0.5,-2.7){};
+\draw[ext] (r)--(a) (r)--(r2) (f)--(g) (f)--(h);\draw[line width=2pt,leaf] (a)--(c)--(e) (c)--(f) (a)--(d);
+\node[font=\small,align=center] at (0,-3.5){a cluster with the\\boundary vertices $a$ and $b$};
+\end{scope}
+\begin{scope}[xshift=5cm]
+\node[v] (r) at (0,0.9){};\node[v] (r2) at (1,0){};\node[b] (a) at (0,0){$a$};\node[v] (c) at (-0.5,-0.9){};\node[v] (d) at (0.6,-0.9){};\node[v] (e) at (-1.1,-1.8){};
+\node[v] (f) at (0,-1.8){};\node[v] (g) at (-0.5,-2.7){};\node[v] (h) at (0.5,-2.7){};
+\draw[ext] (r)--(a) (r)--(r2) (a)--(d);\draw[line width=2pt,leaf] (a)--(c)--(e) (c)--(f)--(g) (f)--(h);
+\node[font=\small,align=center] at (0,-3.5){a cluster with one\\boundary vertex};
+\end{scope}
+\begin{scope}[xshift=10cm]
+\node[v] (r) at (0,0.9){};\node[v] (r2) at (1,0){};\node[b] (a) at (0,0){};\node[b] (c) at (-0.5,-0.9){};\node[v] (d) at (0.6,-0.9){};\node[v] (e) at (-1.1,-1.8){};
+\node[b] (f) at (0,-1.8){};\node[v] (g) at (-0.5,-2.7){};\node[v] (h) at (0.5,-2.7){};
+\draw[ext] (r)--(a) (r)--(r2) (a)--(d) (c)--(e) (f)--(g) (f)--(h);\draw[line width=2pt,leaf] (a)--(c)--(f);
+\node[font=\small,align=center] at (0,-3.5){not a cluster: three\\boundary vertices};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+A single edge is always a cluster, since it has only two ends. We use clusters of edges and not of vertices so that two neighbouring blocks share a vertex, in the way that two neighbouring intervals share an end.
+
+\subsection*{Two ways to join}
+
+For the static version we choose a root for the tree. Every cluster that we shall use has a \emph{top}, the vertex of it that is nearest to the root, and a \emph{bottom}, which is another vertex of the cluster. All edges that leave the cluster do so at the top or at the bottom. If the cluster has nothing more hanging below, any of its lower vertices may play the bottom.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.42cm,inner sep=0pt,font=\scriptsize},>=stealth]
+\newcommand{\blob}[5]{\path[fill=#5,draw=ink!60] (#1,#2) .. controls +(-0.75,-0.4) and +(-0.75,0.4) .. (#3,#4) .. controls +(0.75,0.4) and +(0.75,-0.4) .. (#1,#2);}
+\begin{scope}
+\blob{0}{0}{0}{-1.6}{soft}\blob{0}{-1.6}{0}{-3.2}{warm}
+\node[v] at (0,0){$t$};\node[v] at (0,-1.6){$m$};\node[v] at (0,-3.2){$b$};\node at (0,-0.8){$A$};\node at (0,-2.4){$B$};
+\draw[->,accent,thick] (0.9,-1.6)--(1.9,-1.6);
+\blob{2.8}{0}{2.8}{-3.2}{mint}\node[v] at (2.8,0){$t$};\node[v] at (2.8,-3.2){$b$};\node at (2.8,-1.6){$C$};
+\node[font=\small,align=center] at (1.4,-4.2){\textbf{compress}$(A,B)$:\\the bottom of $A$ is the top of $B$};
+\end{scope}
+\begin{scope}[xshift=7.2cm]
+\blob{0}{0}{-0.75}{-2.2}{soft}\blob{0}{0}{1.1}{-2}{warm}
+\node[v] at (0,0){$t$};\node[v] at (-0.75,-2.2){$b$};\node[v] at (1.1,-2){};\node at (-0.38,-1.1){$A$};\node at (0.6,-1.05){$B$};
+\draw[->,accent,thick] (1.7,-1.1)--(2.7,-1.1);
+\blob{3.7}{0}{3.7}{-2.2}{mint}\node[v] at (3.7,0){$t$};\node[v] at (3.7,-2.2){$b$};\node at (3.7,-1.1){$C$};
+\node[font=\small,align=center] at (1.9,-4.2){\textbf{rake}$(A,B)$: the tops are equal,\\nothing hangs below $B$, the bottom of $A$ stays};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item \textbf{Compress} joins two clusters that lie one above the other at a vertex $m$. It is allowed when no other edge remains at $m$, for otherwise $m$ would be a third boundary vertex.
+\item \textbf{Rake} joins two clusters with the same top $t$. Nothing may hang below the second one. Its bottom is forgotten.
+\end{itemize}
+
+The result is a cluster with a top and a bottom each time. A \emph{static top tree} is a binary tree whose leaves are the single edges, whose inner nodes are compress and rake steps, and whose root is the whole tree. We call it the \emph{cluster tree}, to keep it apart from the given one.
+
+\begin{idea}
+Whatever is known about a cluster is stored in a record that says how the inside responds to what happens at the top and at the bottom. If records can be combined under compress and rake, a change in one edge requires recomputing only the records above it in the cluster tree.
+\end{idea}
+
+\section{Records for the weight problem}\label{top-trees:records}
+
+One detail must be settled first: to which cluster does the weight of a vertex belong when the vertex is in several clusters? We identify the vertex $v$ with the edge from $v$ to its parent. So a cluster contains the weights of all its vertices \emph{except the top}. To give the root an edge too, we add an extra vertex 0 above it, which will never be taken. There are now exactly $n$ edges for $n$ vertices, every weight is counted once, and $n=1$ needs no special case.
+
+The outside of a cluster only notices whether its top and its bottom are taken. So the record is a table $f$ with four numbers. For $i,j\in\{0,1\}$, $f[i][j]$ is the largest weight that can be collected in the cluster, without the top, when
+
+\begin{itemize}
+\item $i=1$ if the top is taken, and $i=0$ if not;
+\item $j=1$ if the bottom is taken, and $j=0$ if not.
+\end{itemize}
+
+It is $-\infty$ if this is impossible. For the single edge of vertex $v$, the bottom is $v$, and both ends together are forbidden:
+\[ f=\begin{pmatrix}0&w_v\\0&-\infty\end{pmatrix}\qquad\text{(rows $i=0,1$, columns $j=0,1$).}\]
+
+\textbf{Compress.} Let $A$ and $B$ be the tables, and let $k$ say whether the common vertex $m$ is taken. The weight of $m$ is in $A$, where $m$ is the bottom, and not in $B$, where it is the top. For fixed $k$ the two insides do not influence each other. So
+\[ h[i][j]=\max_{k\in\{0,1\}}\bigl(A[i][k]+B[k][j]\bigr). \]
+
+\textbf{Rake.} The top is common, so both use the same $i$. The bottom of $B$ is free:
+\[ h[i][j]=A[i][j]+\max_{k\in\{0,1\}}B[i][k]. \]
+
+For the whole tree the top is the vertex 0, not taken, and the answer is $\max(h[0][0],h[0][1])$.
+
+\begin{example}[Six vertices]
+The root is 1. The numbers beside the vertices are the weights. On the right is the cluster tree that our code builds. Its leaves are named after the lower ends of the edges. C stands for compress, R for rake.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.52cm,inner sep=0pt,font=\small},w/.style={font=\scriptsize,text=accent},
+ c/.style={draw=ink,fill=soft,rounded corners=2pt,minimum width=0.85cm,minimum height=0.5cm,inner sep=2pt,font=\small},r/.style={c,fill=warm},l/.style={c,fill=white,minimum width=0.55cm}]
+\node[v,fill=black!8] (0) at (0,1){0};\node[v] (1) at (0,0){1};\node[v] (2) at (-0.9,-1.1){2};\node[v] (3) at (0.9,-1.1){3};\node[v] (4) at (-1.6,-2.2){4};\node[v] (5) at (-0.3,-2.2){5};\node[v] (6) at (0.9,-2.2){6};
+\draw[dashed] (0)--(1);\draw[line width=1.8pt] (1)--(2)--(5) (3)--(6);\draw (1)--(3) (2)--(4);
+\node[w,right=1pt] at (1.east){4};\node[w,left=1pt] at (2.west){6};\node[w,right=1pt] at (3.east){3};\node[w,left=1pt] at (4.west){5};\node[w,right=1pt] at (5.east){2};\node[w,right=1pt] at (6.east){7};
+\begin{scope}[xshift=6cm,yshift=1cm]
+\node[c] (e) at (0,0){C$_4$};\node[l] (l1) at (-1.6,-1){1};\node[c] (d) at (1.4,-1){C$_3$};\node[r] (b) at (-0.1,-2){R$_1$};\node[r] (cc) at (3,-2){R$_2$};
+\node[l] (l2) at (-1.2,-3){2};\node[c] (a) at (0.8,-3){C$_1$};\node[l] (l5) at (2.4,-3){5};\node[l] (l4) at (3.6,-3){4};\node[l] (l3) at (0.3,-4){3};\node[l] (l6) at (1.3,-4){6};
+\draw (e)--(l1) (e)--(d)--(b)--(l2) (b)--(a)--(l3) (a)--(l6) (d)--(cc)--(l5) (cc)--(l4);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+$C_1$ joins the edges of 3 and 6. In its upper right entry the top (vertex 1) is not taken and the bottom (vertex 6) is: either 3 is not taken, giving $0+7$, or it is taken, which is impossible beside 6. So the entry is 7. All five tables:
+\[C_1=\begin{pmatrix}3&7\\0&7\end{pmatrix}\quad R_1=\begin{pmatrix}7&13\\7&-\infty\end{pmatrix}\quad R_2=\begin{pmatrix}5&7\\0&-\infty\end{pmatrix}\quad C_3=\begin{pmatrix}13&14\\12&14\end{pmatrix}\quad C_4=\begin{pmatrix}16&18\\13&14\end{pmatrix}\]
+For instance $R_1$ is the edge of 2 raked with $C_1$: the row maxima of $C_1$ are 7 and 7, so $R_1[0][1]=6+7=13$. And $C_4[0][1]=\max(0+C_3[0][1],\,4+C_3[1][1])=\max(14,18)=18$. The answer is $\max(16,18)=18$, from the vertices $1,4,5,6$ with $4+5+2+7$.
+
+Now $w_6$ changes from 7 to 1. The clusters that contain the edge of 6 are $C_1,R_1,C_3,C_4$. They become
+\[C_1=\begin{pmatrix}3&1\\0&1\end{pmatrix}\quad R_1=\begin{pmatrix}3&9\\1&-\infty\end{pmatrix}\quad C_3=\begin{pmatrix}9&10\\6&8\end{pmatrix}\quad C_4=\begin{pmatrix}10&12\\9&10\end{pmatrix}\]
+and $R_2$ is not touched. The new answer is 12, from the same four vertices: $4+5+2+1$.
+\end{example}
+
+\section{A cluster tree of small depth}
+
+Any order of joins gives correct answers. For speed the cluster tree must be shallow. We take the heavy paths of \chref{heavy-light-decomposition}: the \emph{heavy child} of a vertex is a child with the largest subtree, the other children are \emph{light}, and there are at most $\log_2 n$ light edges on any route from the root.
+
+To build a cluster for ``the edge above $v$ and everything below $v$'', walk down the heavy path from $v$:
+
+\begin{enumerate}
+\item For every light child $c$ of a vertex $u$ on the path, build the cluster of $c$ in the same way. All these clusters have the top $u$. Rake them together into one.
+\item Rake that one onto the edge from $u$ to its heavy child, which has the top $u$ as well. The result still has the heavy child as its bottom. Call it an \emph{item}. If $u$ has no light children, the heavy edge alone is the item.
+\item The edge above $v$ and the items now form a chain, each one's bottom being the next one's top. Compress the chain into one cluster.
+\end{enumerate}
+
+Every rake and compress here is allowed. When a chain is compressed at a vertex $m$, everything else hanging at $m$ has already been raked into the item below.
+
+Steps 1 and 3 both have a list of clusters that must be joined in pairs, without changing the order. A balanced binary tree over the list gives depth $O(\log n)$ per heavy path and $O(\log^2 n)$ in total, as with segment trees on heavy paths. We can save one logarithm by placing large clusters near the top. Let the \emph{weight} of a cluster be its number of edges. For a list of total weight $W$, go along it until at least half of $W$ is covered, and let $m$ be the element where this happens. Cut the list just before $m$. If $m$ is the first element, cut just after it. Then treat both parts in the same way.
+
+\begin{lemma}\label{top-trees:split}
+An element of weight $w$ in a list of total weight $W$ ends up at depth at most $2\log_2(W/w)+2$ below the node for the whole list.
+\end{lemma}
+\begin{proof}
+We show that after two cuts each part is a single element or has weight at most $W/2$. By the choice of $m$, the elements before $m$ weigh less than $W/2$ together, and those after $m$ at most $W/2$.
+
+If $m$ is the first element, one cut gives $m$ alone and the elements after it, and both are fine.
+
+Otherwise the first cut gives the part before $m$, which is fine, and a part $P$ that starts with $m$. Let $m'$ be the middle element of $P$. If $m'=m$, it is the first element of $P$, and the cut gives $m$ alone and the elements after $m$. If not, the cut gives the part of $P$ before $m'$, which weighs less than half of $P$, and a part consisting only of elements after $m$, which weighs at most $W/2$. All of these are fine.
+
+So during every two steps down towards our element, either it becomes a single element or the weight of its part is at least halved. The weight never falls below $w$, so halving can happen at most $\log_2(W/w)$ times. Two more steps cover the last round.
+\end{proof}
+
+\begin{theorem}
+The cluster tree has depth $O(\log n)$.
+\end{theorem}
+\begin{proof}
+Follow the route from the root of the cluster tree to the leaf of some edge. It passes through lists: a chain, then the light clusters at one vertex, then the chain of one of them, and so on. Let $W_i$ be the total weight of the $i$-th list on the route and $w_i$ the weight of the element in which the route continues. By Lemma~\ref{top-trees:split} it spends at most $2\log_2(W_i/w_i)+2$ steps in list $i$. Between two lists it takes at most one further step, the one that separates an item into the heavy edge and the raked light clusters.
+
+The next list is contained in the element, so $W_{i+1}\le w_i$. Hence
+\[\sum_i 2\log_2\frac{W_i}{w_i}\;\le\;2\log_2\frac{W_1}{w_{\mathrm{last}}}\;\le\;2\log_2 n,\]
+because the terms telescope. Each new chain begins below a light edge, so there are at most $\log_2 n+1$ chains and as many lists of light clusters. Each contributes at most 3 to the remaining steps. The depth is at most $2\log_2 n+6(\log_2 n+1)$.
+\end{proof}
+
+The constants in this proof are generous. For $n=200\,000$ the deepest leaf in our tests was at depth 47, for a complete binary tree with shuffled labels, and at 19 to 22 for paths and stars.
+
+\section{Code}
+
+The structure knows nothing about the problem. It receives a \texttt{Rule} with a type \texttt{Cluster} for the records and the three functions \texttt{edge}, \texttt{compress} and \texttt{rake}.
+
+\cppfile{top-trees/static_top_tree.hpp}{Static top tree}
+
+Building calls itself recursively, but only as deep as the cluster tree. So there is no danger of a stack overflow, even for a path. Each level scans every list once, so building takes $O(n\log n)$ time. It makes $n-1$ joins, and \texttt{update} makes at most one per level.
+
+The rule for the weight problem is a transcription of Section~\ref{top-trees:records}. A sum that contains $-\infty$ is set back to \texttt{NO}, so that repeated additions do not overflow.
+
+\cppfile{top-trees/independent_set.hpp}{Largest weight without two neighbours}
+
+To change a weight, write \texttt{tree.rule.weight[v] = x; tree.update(v);} and read \texttt{answer(tree.all())}.
+
+\section{Finding records: leave the bottom open}
+
+The table worked because each end of a cluster has two states. Many tree DPs have numbers as states, and a table over all numbers is impossible. Then we treat what comes from below as an unknown.
+
+As an example, every vertex is switched on or off, and we want the number of nonempty connected sets of switched-on vertices, modulo a prime. The set must be connected in the tree. First the DP without changes. Let $g(v)$ be the number of such sets whose highest vertex is $v$. If $v$ is off, $g(v)=0$. If $v$ is on, each child $c$ independently contributes either nothing or one of the $g(c)$ sets with highest vertex $c$, so
+\[g(v)=\prod_{c\text{ child of }v}\bigl(1+g(c)\bigr),\qquad \text{answer}=\sum_v g(v).\]
+With all vertices on, the tree of the previous example gives $g(4)=g(5)=g(6)=1$, $g(3)=2$, $g(2)=2\cdot2=4$ and $g(1)=(1+4)(1+2)=15$. The answer is $1+1+1+2+4+15=24$.
+
+Now take a cluster. Vertices may hang below its bottom that it knows nothing about. Let $x$ be the product of the factors $1+g(c)$ over all children $c$ of the bottom. All that happens below enters the cluster through this one number. The cluster has to report two things: the \emph{factor} that it contributes to the product at its top, and the \emph{count}, which is the sum of $g$ over its vertices without the top. Consider the edge of $v$. If $v$ is on, then $g(v)=x$, the factor is $x+1$ and the count is $x$. If $v$ is off, the factor is 1 and the count is 0. In general we claim
+\[\text{factor}=a x+b,\qquad \text{count}=c x+d\]
+with numbers $a,b,c,d$ that depend on the cluster only. They are the record. The claim holds for single edges, and both joins preserve it:
+
+\begin{itemize}
+\item \textbf{Compress} $P$ above $Q$. At the common vertex everything hanging below $P$ is in $Q$. So the unknown of $P$ is the factor of $Q$, which is $a_Q x+b_Q$. Substituting, the factor is $a_P(a_Qx+b_Q)+b_P$ and the count is $c_P(a_Qx+b_Q)+d_P+c_Qx+d_Q$. Both are linear in $x$.
+\item \textbf{Rake} $Q$ onto $P$. Nothing hangs below $Q$, and an empty product is 1. So $Q$ has $x=1$, the factor $a_Q+b_Q$ and the count $c_Q+d_Q$. These are plain numbers. The factor of $P$ is multiplied by the first, and the second is added to the count.
+\end{itemize}
+
+\cppfile{top-trees/connected_sets.hpp}{Counting connected sets}
+
+This is the general method. Write down the DP, call the value that arrives at the bottom $x$, and look for a family of functions of $x$ which contains the function of a single edge and is closed under substitution (compress) and under combination with a known value (rake). Linear functions, small tables and functions like $\max(x+a,b)$ are such families. If the family needs more and more numbers as clusters grow, the method does not give fast updates.
+
+Compared with the usual ``matrices on heavy paths'', a static top tree does not need to remove an old light child from a vertex before it adds the new one. With products modulo a prime that removal would be a division, possibly by 0. Here the light children are in a balanced tree of rakes, and the product is simply computed again along one route.
+
+\section{When the tree itself changes}
+
+Suppose now that edges are added and removed. A \emph{top tree}, introduced by Alstrup, Holm, de Lichtenberg and Thorup, maintains a cluster tree for every tree in a forest under these operations:
+
+\begin{itemize}
+\item $\mathrm{link}(u,v)$ and $\mathrm{cut}(u,v)$;
+\item $\mathrm{expose}(u,v)$: rearrange the cluster tree so that $u$ and $v$ are the boundary vertices of the root cluster.
+\end{itemize}
+
+There is no fixed root any more. A cluster has up to two boundary vertices with equal rights, and compress and rake are as before without the words ``above'' and ``below''. For expose, the vertices $u$ and $v$ count as boundary vertices of every cluster that contains them, as if an outside edge were attached. After it, the record of the root cluster describes the tree as seen from $u$ and $v$. If the record contains, for example, the length between the two boundary vertices, we read off the length of the path from $u$ to $v$.
+
+\subsection*{Why a shallow cluster tree exists without a root}
+
+Work in rounds. In each round join as many disjoint pairs of edges as possible, and treat every resulting cluster as a new edge between its boundary vertices. If a cluster has only one boundary vertex, let another vertex of it be the free end. Two edges at a common vertex $v$ may be joined if $v$ has degree 2 (compress), or if one of the two edges ends in a leaf (rake).
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.5cm,inner sep=0pt,font=\small},j1/.style={line width=2.2pt,leaf},j2/.style={line width=2.2pt,accent},>=stealth]
+\begin{scope}
+\foreach \n/\x in {a/0,b/0.9,c/1.8,d/2.7,e/3.6}\node[v] (\n) at (\x,0){$\n$};\node[v] (f) at (1.8,-0.95){$f$};
+\draw[j1] (a)--(b)--(c);\draw[j2] (f)--(c)--(d);\draw (d)--(e);
+\node[font=\small] at (1.8,-1.7){round 1: 5 edges};
+\end{scope}
+\begin{scope}[xshift=5.2cm]
+\foreach \n/\x in {a/0,c/1.1,d/2.2,e/3.3}\node[v] (\n) at (\x,0){$\n$};
+\draw (a)--(c);\draw[j1] (c)--(d)--(e);\node[font=\small] at (1.65,-1.7){round 2: 3 edges};
+\end{scope}
+\begin{scope}[xshift=10.1cm]
+\foreach \n/\x in {a/0,c/1.1,e/2.2}\node[v] (\n) at (\x,0){$\n$};
+\draw[j1] (a)--(c)--(e);\node[font=\small] at (1.1,-1.7){round 3: 2 edges};
+\end{scope}
+\end{tikzpicture}\\*[4pt]
+{\small Edges of the same colour are joined. In round 1, $ab$ and $bc$ are compressed at $b$, and $cf$ is raked onto $cd$.}
+\end{center}
+
+\begin{lemma}
+In a tree with $k\ge 4$ vertices, at least $k/28$ disjoint pairs can be joined in one round.
+\end{lemma}
+\begin{proof}
+Arrange the edges around every vertex in a circle, and only consider pairs that are neighbours in such a circle. Let $L$ be the number of leaves, $D$ the number of vertices of degree 2, and $B$ the number of vertices of degree at least 3. The degrees add up to $2(k-1)$, so $L+2D+3B\le 2(L+D+B)-2$, which gives $B\le L-2$. Therefore $k=L+D+B\le 2(L+D)$.
+
+Each vertex of degree 2 gives one pair that may be joined. Each leaf whose neighbour $v$ has degree at least 3 gives another: its edge and the next edge in the circle around $v$. Different leaves give different pairs, since in a circle of at least three edges two edges cannot each be the next after the other. Let $L_3$ be the number of these leaves. Every other leaf is next to a vertex of degree 2. As $k\ge4$, no vertex of degree 2 has two leaves as neighbours, so there are at most $D$ of these other leaves, and $L\le L_3+D$. The number of pairs is
+\[ D+L_3\;\ge\;\frac{D+(L_3+D)}{2}\;\ge\;\frac{D+L}{2}\;\ge\;\frac k4 .\]
+
+Pick pairs greedily, skipping those that use an edge already used. An edge has at most two neighbours in the circle at each of its two ends, so it is in at most 4 pairs. A picked pair therefore excludes at most $3+3=6$ others, and at least $\frac17\cdot\frac k4$ pairs are picked. The picked pairs do not disturb each other: they use different edges, a vertex of degree 2 lies in only one pair, and a leaf stays a leaf until its own edge is joined.
+\end{proof}
+
+So each round leaves at most a fraction $27/28$ of the vertices, and there are $O(\log n)$ rounds. The constant is far too pessimistic, but the statement holds for every tree, of whatever shape.
+
+What makes this dynamic is that a link or a cut disturbs only a bounded number of joins in every round, near the place of the change, if the rounds are repaired carefully. This leads to $O(\log n)$ joins per operation in the worst case. We do \textbf{not} prove it here. The case analysis is in the original paper, ``Maintaining information in fully dynamic trees with top trees'' (2005).
+
+\subsection*{What people actually write}
+
+You have already seen most of a dynamic top tree in \chref{link-cut-tree}. Take a node $y$ of a splay tree there. Its splay subtree is a segment of a preferred path, and together with everything that hangs from that segment it forms a cluster. The splay tree joins such pieces along the path: compress. The number \texttt{side}, the total of all path children, is the result of joining what hangs at one vertex: rake.
+
+For sums, \texttt{side} can be corrected by adding and subtracting. For general records nothing can be subtracted. So replace \texttt{side} by a second balanced tree for each vertex, whose nodes are its path children. When \texttt{access} exchanges a preferred child, it removes one element from that tree and inserts another. This gives everything a top tree offers:
+
+\begin{itemize}
+\item \textbf{Any record} with compress and rake, for a tree whose edges change. After $\mathrm{makeRoot}(u)$ and $\mathrm{access}(v)$ the top node plays the role of the root cluster after $\mathrm{expose}(u,v)$. If the record depends on the direction of the path, also keep it for the reversed path, as we did with \texttt{down} and \texttt{back}.
+\item \textbf{Additions to paths and to subtrees.} Keep two pending values in each node, one for the vertices on the path between the ends of the cluster and one for all others. A compress node hands both to both children. A rake node hands the path value only to the child that contains the path, and the other child, which lies completely off the path, receives the value for others on all its vertices.
+\end{itemize}
+
+If ordinary balanced trees are used for the path children, an access changes $O(\log n)$ of them on average and each change costs $O(\log n)$, so this simple version has the bound $O(\log^2 n)$ amortised. Making the inner trees splay trees as well, and choosing the rotations with care, reduces it to $O(\log n)$ amortised. That is the idea of the self-adjusting top trees of Tarjan and Werneck. We leave this unproved too, and give no code for the dynamic version. It takes well over a hundred lines, and a contest rarely needs it: try a static top tree, a link-cut tree with \texttt{side}, or an Euler tour tree (\chref{euler-tour-trees}) first.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Counting the common vertex twice.} Decide once which cluster owns the data of a vertex. Here the top never belongs to the cluster. If compress adds the common vertex again, small tests with a single edge will not show it.
+\item \textbf{Order of the arguments.} In compress the first argument is the upper cluster. In rake the first is the one that keeps its bottom.
+\item \textbf{Rake of a record with an open bottom.} The second argument must be closed first, by inserting the value for ``nothing below'': the maximum over both states in the first rule, $x=1$ in the second.
+\item \textbf{Balancing by the number of elements.} If the list is always cut in the middle by count, the answers are right and the depth can grow to $O(\log^2 n)$.
+\item \textbf{Large records.} Every change performs up to about 50 joins. A record with a $4\times4$ table multiplied in the usual way costs 64 steps per compress, so 3200 steps per change. Leave out entries that are always 0 or $-\infty$.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Point Set Tree Path Composite Sum (Fixed Root)}{https://judge.yosupo.jp/problem/point_set_tree_path_composite_sum_fixed_root}{Medium}
+\prob{AtCoder}{Hash on Tree}{https://atcoder.jp/contests/abc351/tasks/abc351_g}{Medium}
+\prob{oj.uz}{Cats or Dogs}{https://oj.uz/problem/view/JOI18_catdog}{Hard}
+\prob{oj.uz}{Dynamic Diameter}{https://oj.uz/problem/view/CEOI19_diameter}{Hard}
+\prob{Library Checker}{Point Set Tree Path Composite Sum}{https://judge.yosupo.jp/problem/point_set_tree_path_composite_sum}{Hard}
+\prob{AtCoder}{Antichain}{https://atcoder.jp/contests/abc269/tasks/abc269_h}{Hard}
+\prob{Codeforces}{Colorful Tree Again}{https://codeforces.com/problemset/problem/1787/G}{3000}
+\prob{Codeforces}{MEX Tree Manipulation}{https://codeforces.com/problemset/problem/1740/H}{3300}
+\prob{oj.uz}{JOI tour}{https://oj.uz/problem/view/JOI24_joitour}{Very hard}
+\end{problems}

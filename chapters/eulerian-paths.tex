@@ -1,0 +1,233 @@
+\chapter{Eulerian Paths and Circuits}\label{ch:eulerian-paths}
+\chapterinfo{3}{\chref{graph-traversal}}{$O(n+m)$ time and memory}
+
+Can you draw this house without lifting the pen and without drawing any line twice?
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},odd/.style={v,fill=warm},e/.style={thick,ink!75}]
+\node[odd] (A) at (0,0) {A};\node[odd] (B) at (2.2,0) {B};\node[v] (C) at (0,1.8) {C};\node[v] (D) at (2.2,1.8) {D};\node[v] (E) at (1.1,3) {E};
+\draw[e] (A)--(B)--(D)--(C)--(A)--(D)--(E)--(C)--(B);
+\end{tikzpicture}
+\end{center}
+
+One solution is A, B, C, A, D, C, E, D, B. If you start at C, D or E instead, you will not manage it, whatever you try. This chapter explains why, and how to find such a drawing for a graph with a million edges.
+
+Let $n$ be the number of vertices and $m$ the number of edges. A \emph{trail} is a walk along edges that uses no edge twice. It may visit a vertex many times. A trail is \emph{closed} if it ends where it started, and \emph{open} otherwise. In a directed graph a trail must follow the directions of the edges.
+
+\begin{definition}
+An \emph{Eulerian trail}, often called an Eulerian path, is a trail that uses every edge of the graph exactly once. If it is closed, it is an \emph{Eulerian circuit}.
+\end{definition}
+
+Trying all trails is hopeless: at every vertex there is a choice, and the number of choices multiplies. A trail through every \emph{vertex} exactly once (a Hamiltonian path) looks like a similar problem, but no polynomial algorithm is known for it. For edges, counting at each vertex turns out to be enough.
+
+\section{Counting at a vertex}
+
+Watch one vertex $v$ while a trail runs through the graph. Each time the trail passes through $v$, it uses two edges at $v$: one to come in and one to leave. Only the first and the last vertex of the trail are different, because the start is left once without coming in, and the end is entered once without leaving.
+
+The \emph{degree} of a vertex is the number of edge ends at it, so a self-loop counts twice. If a trail uses all edges, then every vertex that is neither its start nor its end has even degree. If the trail is closed, the first edge and the last edge form a pair at the starting vertex, so this vertex has even degree too. If it is open, the start and the end both have odd degree.
+
+In the house, A and B have degree 3, C and D have degree 4, and E has degree 2. So a trail through all edges must start at one of A, B and end at the other.
+
+In a directed graph, passing through $v$ uses one incoming and one outgoing edge. Let $\mathrm{in}(v)$ and $\mathrm{out}(v)$ be the numbers of edges that enter and leave $v$. The same counting gives the right-hand column of this table.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+& Undirected & Directed\\\midrule
+closed & every degree is even & $\mathrm{in}(v) = \mathrm{out}(v)$ for every $v$\\\addlinespace
+open & exactly two vertices have odd degree; they are the two ends & start: $\mathrm{out} = \mathrm{in} + 1$; end: $\mathrm{in} = \mathrm{out} + 1$; all others: $\mathrm{in} = \mathrm{out}$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+One more condition is needed. Two separate triangles have only even degrees, but no trail can jump from one to the other. So \emph{all edges must lie in one connected component}, where for directed graphs we ignore the directions. Vertices without edges do not matter.
+
+\begin{theorem}
+If all edges lie in one connected component, then a closed (open) Eulerian trail exists exactly when the degrees satisfy the closed (open) row of the table.
+\end{theorem}
+
+We have just seen that the conditions are necessary. For the other direction we will build the trail.
+
+\section{Hierholzer's algorithm}
+
+Start with the closed undirected case, so all degrees are even. Begin at any vertex $s$ and keep walking along unused edges until you are stuck.
+
+\begin{lemma}
+If all degrees are even, a walk along unused edges that starts at $s$ can only get stuck at $s$.
+\end{lemma}
+\begin{proof}
+Suppose the walk is at $v \ne s$. It has entered $v$ once more than it has left it, so it has used an odd number of edge ends at $v$. The degree of $v$ is even, so at least one is unused, and the walk can go on.
+\end{proof}
+
+The walk is therefore a closed trail, but it may have missed some edges. Remove the edges of this trail. Every vertex loses an even number of edge ends, so all degrees are still even. If edges remain, then some vertex $w$ of the trail has an unused edge, because the graph is connected. Start a second walk from $w$. By the lemma it returns to $w$. Now cut the first trail open at $w$ and insert the second one there.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},p/.style={circle,fill=ink,minimum size=1.6mm,inner sep=0pt},e/.style={thick,ink!75,-{Stealth[length=2.1mm]}},f/.style={thick,accent,-{Stealth[length=2.1mm]}}]
+\node[v] (s) at (0,0) {$s$};\node[p] (a) at (1.2,1) {};\node[v] (w) at (2.4,0) {$w$};\node[p] (b) at (1.2,-1) {};
+\node[p] (c) at (3.6,1) {};\node[p] (d) at (4.6,0) {};\node[p] (g) at (3.6,-1) {};
+\draw[e] (s)--node[above left,font=\scriptsize]{1}(a);\draw[e] (a)--node[above right,font=\scriptsize]{2}(w);\draw[e] (w)--node[below right,font=\scriptsize]{7}(b);\draw[e] (b)--node[below left,font=\scriptsize]{8}(s);
+\draw[f] (w)--node[above left,font=\scriptsize]{3}(c);\draw[f] (c)--node[above right,font=\scriptsize]{4}(d);\draw[f] (d)--node[below right,font=\scriptsize]{5}(g);\draw[f] (g)--node[below left,font=\scriptsize]{6}(w);
+\end{tikzpicture}
+
+\small The first walk (blue) misses the edges on the right. The second walk (red) starts and ends at $w$ and is inserted there. The numbers give the order in the combined trail.
+\end{center}
+
+Repeat until no edges remain. Each round adds at least one edge, so this ends, and it ends with an Eulerian circuit. That proves the closed undirected case. The other cases work in almost the same way, and we prove all four together below, for the version we are going to program.
+
+\subsection{Doing the insertions with a stack}
+
+Searching the trail for a good $w$ and inserting into the middle of a list would be slow and awkward. A stack does both jobs at once.
+
+Keep the current walk on a stack called \code{path}. Look at its top vertex $v$.
+\begin{itemize}
+\item If $v$ has an unused edge, use it and push the vertex at the other end.
+\item If $v$ has no unused edge, pop $v$ and write it down.
+\end{itemize}
+When the stack is empty, the written list, read backwards, is the Eulerian trail.
+
+After being stuck, the algorithm walks back along its own trail and writes it down from the end. When it meets a vertex $w$ that still has unused edges, it goes on the detour first. The detour ends at $w$ and is written down before the algorithm continues backwards from $w$. So it lands in exactly the right place.
+
+\begin{example}
+Take the directed graph with the edges $0\to1$, $1\to2$, $2\to0$, $1\to3$, $3\to4$, $4\to1$, $1\to5$.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},e/.style={thick,ink!75,-{Stealth[length=2.1mm]}}]
+\node[v,fill=mint] (1) at (0,0) {1};\node[v] (2) at (-1.9,0.8) {2};\node[v] (0) at (-1.9,-0.8) {0};\node[v] (3) at (1.9,0.8) {3};\node[v] (4) at (1.9,-0.8) {4};\node[v,fill=warm] (5) at (0,1.5) {5};
+\draw[e] (0)--(1);\draw[e] (1)--(2);\draw[e] (2)--(0);\draw[e] (1)--(3);\draw[e] (3)--(4);\draw[e] (4)--(1);\draw[e] (1)--(5);
+\end{tikzpicture}
+\end{center}
+
+Vertex 1 has $\mathrm{out} = 3$ and $\mathrm{in} = 2$, and vertex 5 has $\mathrm{out} = 0$ and $\mathrm{in} = 1$. All others have one edge in and one out. So the trail must lead from 1 to 5. Our code takes the edges of a vertex from the last to the first, so at 1 it tries 5, then 3, then 2.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+What happens & \code{path} & Written so far\\\midrule
+start at 1 & 1 & \\
+walk to 5 & 1 5 & \\
+stuck at 5, write it & 1 & 5\\
+walk to 3, 4, 1 & 1 3 4 1 & 5\\
+walk to 2, 0, 1 & 1 3 4 1 2 0 1 & 5\\
+stuck, write all of them & (empty) & 5 1 0 2 1 4 3 1\\\bottomrule
+\end{tabular}
+\end{center}
+
+Read backwards: 1, 3, 4, 1, 2, 0, 1, 5. The first walk ran straight into the dead end 5, and the algorithm recovered from it, because 5 was written first and so became the end of the trail.
+\end{example}
+
+\subsection{Correctness}
+
+\begin{proof}[Proof of the theorem and of the algorithm]
+Assume that all edges lie in one component and the degrees fit one row of the table. In the open case start at the required start vertex (for undirected graphs, at either odd vertex). In the closed case start at any vertex that has an edge. Call a graph \emph{balanced} if its degrees fit the closed row.
+
+\textbf{The first time we are stuck, the unused edges form a balanced graph.} In the closed case, the walk can only be stuck at its start. For undirected graphs this is the lemma. For directed graphs, a walk that stands at $v \ne s$ has entered $v$ once more than it has left it, and $\mathrm{in}(v) = \mathrm{out}(v)$, so an unused outgoing edge exists. Removing a closed trail from a balanced graph leaves it balanced. In the open case, imagine one extra edge from the required end $t$ back to the start $s$. This makes the graph balanced. By the same counting, the walk can only be stuck at $t$: at any other vertex the extra edge does not help to leave, and the counts promise another unused edge. The walk together with the extra edge is a closed trail, and removing it leaves a balanced graph.
+
+\textbf{Two vertices written one after the other are joined by an edge of the trail.} Suppose $v$ is written, and $w$ is the vertex below it on the stack. The edge by which we came to $v$ joins $w$ and $v$. Now $w$ is on top. If it has unused edges, a new walk starts from it. The unused edges form a balanced graph, so the walk can only be stuck at $w$, and what remains is balanced again. In both cases the next vertex to be written is $w$. So the written list, read backwards, is a trail in which $v$ is entered by the edge we stored for it. Each used edge is stored once and appears once.
+
+\textbf{No edge is missing.} At the end, each vertex of the trail was written at a time when it had no unused (outgoing) edge. The remaining graph is balanced, so in the directed case it has no unused incoming edge either. If some edge were unused, neither of its ends would be on the trail. All edges are connected, so there would be a path from a trail vertex to this edge. The first edge of that path that leaves the set of trail vertices would be an unused edge at a trail vertex, a contradiction.
+\end{proof}
+
+\cppfile{eulerian-paths/euler_trail.hpp}{Eulerian trails, directed and undirected}
+
+In an undirected graph each edge is in two lists. When it is used from one side, the entry on the other side stays there until the inner \code{while} loop finds it marked in \code{used} and drops it. Every list entry is removed once, and every edge is pushed and popped once, so the running time is $O(n + m)$.
+
+The function does not check connectivity in advance. If the edges are in several components, the walk never reaches some of them, and the trail comes out too short. That is what the last test detects.
+
+The directed test accepts at most two vertices with a difference of $\pm 1$. The differences $\mathrm{out}(v) - \mathrm{in}(v)$ add up to 0 over all vertices, so if there are two such vertices, one has $+1$ and the other $-1$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Using an undirected edge twice.} Mark edges by index, not by the pair of vertices, since there may be parallel edges.
+\item \textbf{Scanning a list from the front every time.} A vertex can be on top of the stack many times. If each visit starts looking from the first edge again, a vertex of degree $d$ costs about $d^2$ steps. Remove edges from the list, or remember the position.
+\item \textbf{Starting at the wrong vertex.} In the open case the start is forced. If a closed trail exists, any vertex with an edge will do, but a vertex without edges will not.
+\item \textbf{Printing the list in the wrong direction.} The algorithm writes the trail from its end. For undirected graphs the mistake goes unnoticed, for directed graphs it does not.
+\item \textbf{Recursion.} The recursive version is shorter, but its depth can reach $m$. The version here uses its own stack.
+\end{itemize}
+\end{pitfall}
+
+\section{When one trail is not enough}
+
+Suppose an undirected connected graph has more than two vertices of odd degree. How many trails do we need to cover every edge exactly once?
+
+The sum of all degrees is $2m$, since every edge has two ends. This is even, so the number of odd vertices is even. Call it $2k$.
+
+\begin{claim}
+If $k \ge 1$, the smallest number of trails that together use every edge exactly once is $k$.
+\end{claim}
+\begin{proof}
+Look at a vertex $v$ of odd degree. A trail that neither starts nor ends at $v$ uses an even number of edge ends there, and so does a closed trail that starts at $v$. So some trail has exactly one of its two ends at $v$. There are $2k$ odd vertices and every trail has two ends, so at least $k$ trails are needed.
+
+To reach $k$, put the odd vertices into $k$ pairs and add an extra edge for each pair. All degrees are now even, so there is an Eulerian circuit. Remove the $k$ extra edges from it, and the circle falls into $k$ trails. None of them is empty: two extra edges that follow each other in the circuit would share a vertex, but every vertex has at most one extra edge.
+\end{proof}
+
+For example, the complete graph on 4 vertices (every two vertices joined by an edge) has four vertices of degree 3. So $k = 2$, and two trails are needed for its 6 edges. With the vertices 1, 2, 3, 4 we can use 1, 2, 3, 4, 1, 3 and then 2, 4.
+
+Adding edges to fix the degrees and removing them afterwards is a useful trick in general.
+
+\section{De Bruijn sequences}
+
+A door has a code of 3 binary digits. The lock has no enter key: it opens as soon as the last three digits typed are correct. Typing all 8 codes one after the other takes 24 key presses. But codes can overlap. Typing 0010 tests both 001 and 010. How few key presses are enough?
+
+In general, let there be $k$ symbols, and call a sequence of $L$ symbols a \emph{word}. There are $k^L$ words.
+
+\begin{definition}
+A \emph{de Bruijn sequence} for $k$ and $L$ is a cyclic sequence of length $k^L$ in which every word of length $L$ appears exactly once. Cyclic means that a word may run over the end and continue at the beginning.
+\end{definition}
+
+No cyclic sequence can be shorter, since each of its positions is the start of only one word. It is not obvious that length $k^L$ can be reached.
+
+A first idea is a graph with the words as vertices and an edge from one word to the next if they overlap in $L-1$ symbols. We would need a cycle through all vertices, which is the hard Hamiltonian problem. The trick is to make the words the \emph{edges}. An edge should connect what is known before the last symbol is typed to what is known afterwards:
+\begin{itemize}
+\item the vertices are the words of length $L-1$, meaning the last $L-1$ symbols typed;
+\item from a vertex $w$ there is one edge for each symbol $c$. It stands for the word $wc$, and it leads to the vertex obtained from $wc$ by dropping the first symbol.
+\end{itemize}
+
+Here is the graph for $k = 2$ and $L = 3$. Each edge is labelled with the symbol $c$ that is typed.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=8mm,inner sep=0pt,font=\small},e/.style={thick,ink!75,-{Stealth[length=2.1mm]}},l/.style={font=\small,text=accent}]
+\node[v] (00) at (0,0) {00};\node[v] (01) at (2.6,1.2) {01};\node[v] (10) at (2.6,-1.2) {10};\node[v] (11) at (5.2,0) {11};
+\draw[e] (00) to[out=150,in=210,looseness=6] node[l,left]{0} (00);\draw[e] (11) to[out=30,in=-30,looseness=6] node[l,right]{1} (11);
+\draw[e] (00)--node[l,above left]{1}(01);\draw[e] (01)--node[l,above right]{1}(11);\draw[e] (11)--node[l,below right]{0}(10);\draw[e] (10)--node[l,below left]{0}(00);
+\draw[e] (01) to[bend left=20] node[l,right]{0} (10);\draw[e] (10) to[bend left=20] node[l,left]{1} (01);
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}
+This graph has an Eulerian circuit, and the symbols along the circuit form a de Bruijn sequence.
+\end{claim}
+\begin{proof}
+Each vertex has $k$ outgoing edges, one per symbol typed. It also has $k$ incoming edges, one per symbol that was dropped. So in and out are equal. The graph is connected, because from any vertex we reach any other by typing its $L-1$ symbols. By the theorem there is an Eulerian circuit.
+
+After $L-1$ or more steps, the current vertex consists of the last $L-1$ symbols typed. Going round the circuit, this is true at every point. So the edge we take next stands for the word made of the last $L-1$ symbols and the new one. Every word is exactly one edge, and every edge is used exactly once, so every word appears exactly once.
+\end{proof}
+
+\begin{example}
+For $k = 2$ and $L = 3$ our code finds the circuit
+\[ 00 \xrightarrow{1} 01 \xrightarrow{1} 11 \xrightarrow{1} 11 \xrightarrow{0} 10 \xrightarrow{1} 01 \xrightarrow{0} 10 \xrightarrow{0} 00 \xrightarrow{0} 00. \]
+The symbols are $1\,1\,1\,0\,1\,0\,0\,0$. The words starting at the 8 positions are 111, 110, 101, 010, 100, 000, and then, running over the end, 001 and 011. All 8 words appear once.
+
+The door does not read cyclically, so we type the first $L - 1 = 2$ symbols again at the end: 1110100011. That is 10 key presses instead of 24. In general $k^L + L - 1$ symbols are enough, and fewer cannot be, since a sequence of length $t$ contains only $t - L + 1$ words.
+\end{example}
+
+For the code, store a vertex as a number with $L-1$ digits in base $k$. Typing $c$ turns $w$ into $(wk + c) \bmod k^{L-1}$, where the remainder drops the first digit. For $L = 1$ there is a single vertex, the empty word, with $k$ self-loops, and the same formula works.
+
+\cppfile{eulerian-paths/de_bruijn.hpp}{De Bruijn sequences}
+
+There are $k^{L-1}$ vertices and $k^L$ edges, so the cost is $O(k^L)$, the length of the answer.
+
+The step from vertices to edges is worth remembering beyond this example. If a task asks to arrange objects in a row so that neighbours fit together, and whether two objects fit depends only on a small label at each end, make the labels the vertices and the objects the edges.
+
+\begin{problems}
+\prob{CSES}{Mail Delivery}{https://cses.fi/problemset/task/1691}{Medium}
+\prob{CSES}{Teleporters Path}{https://cses.fi/problemset/task/1693}{Medium}
+\prob{Library Checker}{Eulerian Trail (Directed)}{https://judge.yosupo.jp/problem/eulerian_trail_directed}{Medium}
+\prob{Kattis}{Catenyms}{https://open.kattis.com/problems/catenyms}{Medium}
+\prob{oj.uz}{Senior Postmen}{https://oj.uz/problem/view/BOI14_postmen}{Medium}
+\prob{Codeforces}{One-Way Reform}{https://codeforces.com/problemset/problem/723/E}{2200}
+\prob{AtCoder}{Three Circuits}{https://atcoder.jp/contests/agc032/tasks/agc032_c}{Hard}
+\prob{Codeforces}{Turtle and Multiplication}{https://codeforces.com/problemset/problem/1981/D}{2400}
+\prob{Codeforces}{Neko and Flashback}{https://codeforces.com/problemset/problem/1152/E}{2400}
+\prob{Codeforces}{Johnny and Megan's Necklace}{https://codeforces.com/problemset/problem/1361/C}{2500}
+\prob{Codeforces}{Mike and Fish}{https://codeforces.com/problemset/problem/547/D}{2600}
+\prob{Codeforces}{Mashtali: a Space Oddysey}{https://codeforces.com/problemset/problem/1610/F}{3000}
+\end{problems}

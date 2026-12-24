@@ -1,0 +1,195 @@
+\chapter{Segment Tree Beats}\label{ch:segment-tree-beats}
+\chapterinfo{4}{\chref{segment-tree}, \chref{lazy-propagation}, \chref{complexity} (amortised analysis)}{$O((n+q)\log n)$ in total for chmin, chmax and sum; $O(n \log n + q\log^2 n)$ once range addition is allowed}
+
+We have an array $a_0, \dots, a_{n-1}$ and $q$ operations of two kinds. A range is written $[l, r)$ and means the positions $l, l+1, \dots, r-1$.
+\begin{itemize}
+\item \emph{chmin}: given $l, r, v$, replace $a_i$ by $\min(a_i, v)$ for every $i$ in $[l, r)$.
+\item \emph{sum}: given $l, r$, report $a_l + \dots + a_{r-1}$.
+\end{itemize}
+The name chmin is short for ``change to the minimum''. It puts a ceiling of $v$ on the range.
+
+Lazy propagation (\chref{lazy-propagation}) handles a range update if we can compute the new value of a node from its old value and the update, without looking below. Here that fails. If a node of three elements has sum 12 and we apply chmin with $v = 4$, the new sum is 12 if the elements were $4, 4, 4$, and it is $4 + 4 + 1 = 9$ if they were $5, 6, 1$. The sum alone does not say how many elements exceed $v$, nor by how much.
+
+Going down to every affected leaf costs $O(n)$ per update. The method of this chapter does go deeper than usual sometimes, but only when this simplifies the array in a way that cannot be repeated often. It was presented by the Chinese competitor Ruyi Ji under the name ``segment tree beats''.
+
+\section{Remember the largest and the second largest value}
+
+When does chmin affect a node in a simple way? If only the elements equal to the maximum are above $v$, they all drop from the same value to the same value $v$. To recognise this, each node $x$ stores
+\begin{itemize}
+\item \code{sum}, the sum of its elements;
+\item \code{mx}, their maximum, and \code{cnt}, how many elements are equal to it;
+\item \code{mx2}, the largest element that is strictly smaller than \code{mx}, or $-\infty$ if all elements are equal.
+\end{itemize}
+Suppose that the interval of $x$ lies completely inside $[l, r)$. There are three cases.
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth]
+\foreach \x/\t/\y in {0/{$v \ge$ mx}/2.45,4.6/{mx2 $< v <$ mx}/1.7,9.2/{$v \le$ mx2}/0.75}{
+\begin{scope}[xshift=\x cm]
+\draw[black!40] (0,0)--(3.6,0);
+\foreach \h [count=\i] in {0.5,2,1.3,2,0.8,2}\fill[soft] (0.55*\i-0.3,0) rectangle +(0.42,\h);
+\foreach \h [count=\i] in {0.5,2,1.3,2,0.8,2}{\pgfmathparse{\h>\y ? 1 : 0}\ifnum\pgfmathresult=1 \fill[accent!55] (0.55*\i-0.3,\y) rectangle +(0.42,\h-\y);\fi}
+\draw[accent,thick] (0,\y)--(3.6,\y) node[right,font=\small]{$v$};
+\node[font=\small] at (1.8,-0.4){\t};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+\begin{enumerate}
+\item If $v \ge \mathtt{mx}$, nothing changes. Stop.
+\item If $\mathtt{mx2} < v < \mathtt{mx}$, exactly the \code{cnt} maximal elements drop to $v$. The sum decreases by $(\mathtt{mx} - v)\cdot \mathtt{cnt}$ and \code{mx} becomes $v$. The values \code{cnt} and \code{mx2} stay as they are, since $v$ is still greater than \code{mx2}. Stop.
+\item If $v \le \mathtt{mx2}$, at least two different values are cut. We cannot tell what happens to the sum, so we go on into both children and recompute this node from them afterwards.
+\end{enumerate}
+
+Case 2 leaves the children of $x$ outdated. No separate lazy tag is needed for this: the new \code{mx} of $x$ is the tag. When we later have to enter the children of $x$, we compare the maximum of each child with \code{mx} of $x$. If the child's maximum is larger, we apply case 2 to the child with $v = \mathtt{mx}$. This is always case 2 and never case 3. The child's maximum is larger only if it was the old maximum of $x$, and then the second value of the child is at most \code{mx2} of $x$, which is below the new \code{mx}.
+
+\begin{example}[Two updates on four elements]
+Let $a = 5, 3, 5, 1$. Each inner node shows its sum, then \code{mx}\,$\times$\,\code{cnt}, then \code{mx2}.
+
+\begin{center}
+\begin{tikzpicture}[a/.style={draw=ink,fill=white,font=\scriptsize,align=center,inner sep=3pt,minimum width=1.2cm},l/.style={draw=ink,fill=white,font=\small,minimum width=0.6cm},ch/.style={fill=warm,draw=accent,thick},old/.style={dashed,text=black!50}]
+\begin{scope}
+\node[a](r) at (2,2.6){sum 14\\$5\times 2$\\3};\node[a](p) at (1,1.1){sum 8\\$5\times 1$\\3};\node[a](q) at (3,1.1){sum 6\\$5\times 1$\\1};
+\foreach \v [count=\i from 0] in {5,3,5,1}\node[l](l\i) at (0.5+\i,0){\v};
+\draw (r)--(p)--(l0) (p)--(l1) (r)--(q)--(l2) (q)--(l3);\node[font=\small] at (2,-0.7){start};
+\end{scope}
+\begin{scope}[xshift=4.8cm]
+\node[a,ch](r) at (2,2.6){sum 12\\$4\times 2$\\3};\node[a,old](p) at (1,1.1){sum 8\\$5\times 1$\\3};\node[a,old](q) at (3,1.1){sum 6\\$5\times 1$\\1};
+\node[l,old](l0) at (0.5,0){5};\node[l](l1) at (1.5,0){3};\node[l,old](l2) at (2.5,0){5};\node[l](l3) at (3.5,0){1};
+\draw (r)--(p)--(l0) (p)--(l1) (r)--(q)--(l2) (q)--(l3);\node[font=\small] at (2,-0.7){after chmin with 4 on $[0,4)$};
+\end{scope}
+\begin{scope}[xshift=9.6cm]
+\node[a,ch](r) at (2,2.6){sum 7\\$2\times 3$\\1};\node[a,ch](p) at (1,1.1){sum 4\\$2\times 2$\\$-\infty$};\node[a,ch](q) at (3,1.1){sum 3\\$2\times 1$\\1};
+\node[l,ch](l0) at (0.5,0){2};\node[l,ch](l1) at (1.5,0){2};\node[l,old](l2) at (2.5,0){5};\node[l](l3) at (3.5,0){1};
+\draw (r)--(p)--(l0) (p)--(l1) (r)--(q)--(l2) (q)--(l3);\node[font=\small] at (2,-0.7){after chmin with 2 on $[0,4)$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The first update has $3 < 4 < 5$ at the root, which is case 2. The sum drops by $(5-4)\cdot 2 = 2$ and the update ends. The dashed nodes are now outdated.
+
+The second update has $2 \le 3$ at the root, which is case 3. We first pass the ceiling 4 down: the left child becomes sum 7 with maximum 4, and the right child becomes sum 5 with maximum 4. In the left child $2 \le 3$, so we continue into its two leaves, and both become 2. In the right child $1 < 2 < 4$ is case 2: its sum drops from 5 to 3. Finally, the left child and the root are recomputed. The array is $2, 2, 2, 1$ with sum 7.
+\end{example}
+
+\cppfile{segment-tree-beats/chmin_sum.hpp}{Range chmin and range sum}
+
+At a leaf, \code{mx2} is $-\infty$, so case 3 cannot occur there and the recursion always ends.
+
+\section{Why it is fast}\label{sec:segment-tree-beats-proof}
+
+An ordinary segment tree update visits only the nodes on the border of $[l, r)$: nodes that partly overlap the range, and the children of such nodes. There are $O(\log n)$ of them. Here, case 3 makes us visit more nodes below. Call a node \emph{extra} if case 3 happens in it, so it lies fully inside the range and we have to continue into its two children. The time for one update is $O(\log n + \text{number of extra nodes})$, because every visited node is a border node, an extra node, or a child of one of them. We have to bound the number of extra nodes over all updates together.
+
+What is lost at an extra node? Before the update it contains two different values, \code{mx} and \code{mx2}, that are both at least $v$. Afterwards both are equal to $v$. Two different values have become one, and chmin can never make them different again. So we count different values.
+
+\begin{theorem}\label{thm:segment-tree-beats-chmin}
+Any sequence of $q$ chmin and sum operations on $n$ elements takes $O((n + q)\log n)$ time in total.
+\end{theorem}
+\begin{proof}
+For a node $x$, let $d(x)$ be the number of different values among the elements in its interval. Let $\Phi$ be the sum of $d(x)$ over all nodes $x$. This is the potential function (\chref{complexity} explains the method). Since $d(x)$ is at most the length of the interval, and the intervals on one level have total length at most $n$, we have $\Phi = O(n \log n)$ at the start. Also $\Phi$ is never negative.
+
+Consider a chmin with value $v$ on $[l, r)$ and look at each kind of node.
+\begin{itemize}
+\item \emph{A node disjoint from the range.} $d(x)$ does not change.
+\item \emph{A node inside the range.} All values above $v$ are replaced by $v$ and the others are kept. This maps equal values to equal values, so $d(x)$ does not grow. In an extra node, the two different values \code{mx} and \code{mx2} both become $v$, so $d(x)$ falls by at least 1.
+\item \emph{A node that partly overlaps the range.} The only value that may appear for the first time is $v$, so $d(x)$ grows by at most 1. There are $O(\log n)$ such nodes.
+\end{itemize}
+So $\Phi$ grows by at most $O(\log n)$ in each update and falls by at least 1 for each extra node. The total of all falls cannot be more than the starting value plus the total of all growth. Hence there are at most $O(n\log n) + q \cdot O(\log n)$ extra nodes altogether. Sum operations change no values and visit $O(\log n)$ nodes.
+\end{proof}
+
+A single update can still visit $O(n)$ nodes. The bound holds for the whole sequence only. For this reason the method does not combine with persistence or with undoing updates, where one could repeat the same expensive update again and again.
+
+\section{Adding chmax}
+
+The mirror operation chmax replaces $a_i$ by $\max(a_i, v)$, which sets a floor. Store the mirrored values as well: the minimum \code{mn}, its count \code{cmn}, and the second smallest value \code{mn2} (or $+\infty$). The three cases are the same with the comparisons reversed.
+
+There is one new difficulty: the two sets of values describe the same elements, so a change to the maximum may also change the minimum. When the maximum drops to $v$, look at how many different values the node has.
+\begin{itemize}
+\item One value: the maximum was also the minimum. Set \code{mn} to $v$ too.
+\item Two values: the maximum was also the second smallest value. Set \code{mn2} to $v$ too.
+\item Three or more: \code{mn} and \code{mn2} are both different from the maximum, and stay.
+\end{itemize}
+
+The proof carries over. In the second and third kind of node, chmax behaves like chmin: it maps equal values to equal values, creates only the value $v$, and merges two values in every extra node. So chmin, chmax and sum together still take $O((n+q)\log n)$.
+
+\section{Adding range addition}
+
+Now also allow adding $v$ to all elements of a range. A node inside the range is simple: every stored value moves by $v$ and the sum grows by $v$ times the length. We keep a lazy tag \code{add} for the children, as usual.
+
+When we push, we have a pending addition and pending limits from \code{mx} and \code{mn}. In which order do they apply? The stored \code{mx} and \code{mn} of $x$ already include every addition made at $x$. So first apply \code{add} to the child, which makes its values comparable with those of $x$, and then cut them to the limits \code{mx} and \code{mn} of $x$.
+
+\cppfile{segment-tree-beats/beats.hpp}{chmin, chmax, add and sum}
+
+\subsection{A new proof}
+
+The earlier potential breaks. Take a node with the elements $1, 2, 3, 1, 2, 3$ and add 10 to the second half. It had 3 different values and now it has 6. A single addition can double $d(x)$, so counting different values no longer gives a good bound. We need to count something that an addition changes in few places. Here is such a quantity.
+
+Look only at the maxima; the minima are handled by the same argument, mirrored. Call a node $y$ other than the root \emph{marked} if the maximum of $y$ is smaller than the maximum of its parent.
+
+\begin{center}
+\begin{tikzpicture}[a/.style={draw=ink,fill=white,minimum width=0.65cm,minimum height=0.5cm,font=\small},m/.style={a,draw=accent,fill=warm,thick}]
+\foreach \v/\s [count=\i from 0] in {7/a,4/m,2/m,6/a,3/a,3/a,5/a,1/m}\node[\s](l\i) at (1.15*\i,0){\v};
+\node[a](p0) at (0.575,1){7};\node[m](p1) at (2.875,1){6};\node[m](p2) at (5.175,1){3};\node[a](p3) at (7.475,1){5};
+\node[a](q0) at (1.725,2){7};\node[m](q1) at (6.325,2){5};\node[a](r) at (4.025,3){7};
+\draw (r)--(q0)--(p0)--(l0) (p0)--(l1) (q0)--(p1)--(l2) (p1)--(l3) (r)--(q1)--(p2)--(l4) (p2)--(l5) (q1)--(p3)--(l6) (p3)--(l7);
+\end{tikzpicture}
+\end{center}
+
+The picture shows the maximum of each node, with marked nodes in red. The second largest value of the root is 6, and there is a marked node with maximum 6. This is no coincidence.
+
+\begin{lemma}\label{lem:segment-tree-beats-mark}
+If a node $x$ has at least two different values, then some marked node $y$ strictly below $x$ has maximum equal to \code{mx2} of $x$.
+\end{lemma}
+\begin{proof}
+Take a leaf below $x$ whose value is \code{mx2}, and walk up from it towards $x$. The maximum never decreases on the way, starts at \code{mx2}, and ends at \code{mx}, which is larger. Let $y$ be the last node on the walk whose maximum is \code{mx2}. The maximum of its parent is larger, so $y$ is marked. And $y \ne x$.
+\end{proof}
+
+\begin{theorem}\label{thm:segment-tree-beats-add}
+Any sequence of $q$ operations among chmin, chmax, range addition and sum takes $O(n\log n + q \log^2 n)$ time in total.
+\end{theorem}
+\begin{proof}
+Let $h = O(\log n)$ be the height of the tree. Let $\Psi$ be the sum, over all nodes $x$, of the number of marked nodes strictly below $x$. A marked node is counted once for each of its ancestors, so it contributes at most $h$ to $\Psi$. There are fewer than $2n$ nodes, hence $\Psi = O(n \log n)$ at the start.
+
+\emph{Which nodes can become marked?} Consider an update on $[l, r)$ and a node $y$ with parent $p$.
+\begin{itemize}
+\item If $p$ is disjoint from the range, neither maximum changes.
+\item If $p$ lies inside the range, both maxima change in the same way: both become $\min(\cdot, v)$, or $\max(\cdot, v)$, or grow by $v$. If they were equal before, they are equal afterwards. So $y$ cannot become marked.
+\item If $p$ partly overlaps the range, $y$ may become marked. There are $O(\log n)$ such $p$, so $O(\log n)$ such $y$.
+\end{itemize}
+Each new mark adds at most $h$ to $\Psi$. One update therefore increases $\Psi$ by at most $O(\log^2 n)$.
+
+\emph{What does an extra node of a chmin pay?} Let $x$ be an extra node, so $v \le \mathtt{mx2}$. By Lemma~\ref{lem:segment-tree-beats-mark} there is a marked node $y$ strictly below $x$ with maximum \code{mx2}. Its parent lies in the subtree of $x$ and has a larger maximum. After the update both maxima are $v$, so $y$ is no longer marked. No node below $x$ becomes marked, since all parents involved lie inside the range. So the number of marked nodes strictly below $x$ falls by at least 1. This holds for every extra node $x$ separately, and $\Psi$ has a separate term for each $x$. So $\Psi$ falls by at least the number of extra nodes, apart from the growth of $O(\log^2 n)$ already counted.
+
+As before, the total number of extra nodes of all chmin operations is at most the starting value plus the total growth, $O(n \log n + q \log^2 n)$. For chmax, use the same argument with minima. Everything else in an operation costs $O(\log n)$.
+\end{proof}
+
+The proof also covers setting a single element or assigning one value to a range, because these too treat all nodes inside the range alike. We have only shown an upper bound. This chapter does not show whether the second logarithm is ever needed, and random tests do not reveal it: the program above needs about 0.2 seconds for $n = q = 200\,000$ on our machine.
+
+\section{Extending the idea}
+
+The pattern behind this chapter has two parts. A \emph{stop condition} tells when an update acts on a whole node in a way we can compute. A \emph{potential} shows that whenever the condition fails, something becomes simpler for good. For a new operation, look for both.
+
+A useful view is that each node splits its elements into two groups, the maximal ones and the rest. Chmin in case 2 is an ordinary addition of $v - \mathtt{mx}$ to the first group alone. So if you keep separate data and separate lazy additions for the two groups, chmin becomes ``add to one group'', and any information that supports addition can be maintained along with it. For example, suppose every position has a second number $b_i$ and we want the maximum of $a_i + b_i$ over a range. Store this maximum separately for the elements with $a_i = \mathtt{mx}$ and for the others. Case 2 changes the first of the two by $v - \mathtt{mx}$. The number of visited nodes does not depend on what we store, so the bounds above remain valid.
+
+When pushing in such a version, a child receives the first tag for its maximal group only if its maximum equals the maximum of the parent (compared before the tags are applied). Otherwise all elements of the child belong to the parent's second group and receive the second tag.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Storing \code{mx2} equal to \code{mx}.} The second value must be \emph{strictly} smaller. When combining two children with equal maxima, take the larger of their second values, not the maximum of the other child. With a wrong \code{mx2} the case 2 test fails when it should succeed, and the running time is lost although the answers stay right.
+\item \textbf{Stopping at $v = \mathtt{mx2}$.} With $v = \mathtt{mx2}$ the cut elements join those equal to \code{mx2}, and \code{cnt} would be wrong. Case 2 needs $\mathtt{mx2} < v$.
+\item \textbf{Moving infinity.} Do not add $v$ to a second value that is $\pm\infty$. After many additions it could pass for a real value.
+\item \textbf{Forgetting the shared elements.} With both chmin and chmax, nodes with one or two different values need the extra assignments. Random tests with values from $\{0, 1, 2\}$ find mistakes here quickly, and tests with large random values rarely do.
+\item \textbf{Pushing in the wrong order.} Addition first, limits second.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Welfare State}{https://codeforces.com/problemset/problem/1198/B}{1600}
+\prob{Codeforces}{SUM and REPLACE}{https://codeforces.com/problemset/problem/920/F}{2000}
+\prob{oj.uz (IOI 2014)}{Wall}{https://oj.uz/problem/view/IOI14_wall}{Medium}
+\prob{Codeforces}{The Child and Sequence}{https://codeforces.com/problemset/problem/438/D}{2300}
+\prob{Codeforces}{Lucky Array}{https://codeforces.com/problemset/problem/121/E}{2400}
+\prob{Codeforces}{Julia the snail}{https://codeforces.com/problemset/problem/793/F}{3000}
+\prob{Codeforces}{Nagini}{https://codeforces.com/problemset/problem/855/F}{3100}
+\prob{Codeforces}{Bear and Bad Powers of 42}{https://codeforces.com/problemset/problem/679/E}{3100}
+\prob{Codeforces}{Cartesian Tree}{https://codeforces.com/problemset/problem/1290/E}{3300}
+\end{problems}

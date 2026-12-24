@@ -1,0 +1,244 @@
+\chapter{Bipartite Matching}\label{ch:bipartite-matching}
+\chapterinfo{3}{\chref{graph-traversal}, \chref{max-flow}}{Kuhn $O(LE)$ in the worst case, Hopcroft-Karp $O(E\sqrt V)$}
+
+\tikzset{bmv/.style={circle,draw=ink,fill=white,minimum size=0.62cm,inner sep=0pt,font=\small},
+ bme/.style={draw=ink!55},bmm/.style={draw=accent,line width=1.8pt},bmon/.style={bmv,fill=soft},bmcov/.style={bmv,fill=warm,draw=accent,thick}}
+
+There are workers and jobs, and we know which worker can do which job. Each worker does at most one job, and each job needs one worker. How many jobs can be done?
+
+A graph is \emph{bipartite} if its vertices can be split into two groups so that every edge joins one group to the other. We call the groups \emph{left} and \emph{right}, and write $L$ and $R$ for the number of vertices in them, $V = L + R$ for all vertices, and $E$ for the number of edges. A \emph{matching} is a set of edges in which no two edges share a vertex. A vertex is \emph{matched} if some chosen edge touches it, and \emph{free} otherwise. A \emph{maximum matching} is one with as many edges as possible.
+
+One way to solve this is a flow: give the source an edge with capacity 1 to each left vertex, each right vertex an edge with capacity 1 to the sink, and orient the given edges from left to right with capacity 1. Whole-number flows are exactly the matchings. That works, but the special case has shorter code, and theorems that turn quite different questions into matchings.
+
+\section{Improving a matching}
+
+Taking edges greedily is not enough. Say worker 1 can do jobs $A$ and $B$, and worker 2 only $A$. If worker 1 grabs $A$, worker 2 is left with nothing, although both could work.
+
+The repair is to ask worker 1 to move. In general, one move may force another. Such a sequence of moves is a path in the graph.
+
+\begin{definition}
+Fix a matching $M$. An \emph{augmenting path} is a path that starts at a free left vertex and ends at a free right vertex, and whose edges are alternately outside $M$ and in $M$.
+\end{definition}
+
+The first and last edges are outside $M$, so the path has one more edge outside than inside. Swap them all: the edges that were in $M$ leave it, and the others join. Each inner vertex of the path trades one matching edge for another, both ends become matched, and $M$ has grown by 1.
+
+\begin{example}[A chain of moves]
+Worker 1 can do $A$ and $B$, worker 2 can do $B$ and $C$, worker 3 can only do $A$. Worker 1 took $A$ and worker 2 took $B$. Worker 3 arrives.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=0.95cm]
+\newcommand{\bmverts}{\foreach \i in {1,2,3}\node[bmv] (l\i) at (0,-\i){\i};\foreach \r/\i in {A/1,B/2,C/3}\node[bmv] (\r) at (2.8,-\i){$\r$};}
+\bmverts
+\draw[bme] (l1)--(B) (l2)--(C) (l3)--(A);\draw[bmm] (l1)--(A) (l2)--(B);\node[font=\small] at (1.4,-4){before};
+\begin{scope}[xshift=7cm]\bmverts
+\draw[bme] (l1)--(A) (l2)--(B);\draw[bmm] (l1)--(B) (l2)--(C) (l3)--(A);\node[font=\small] at (1.4,-4){after};\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Worker 3 wants $A$ and asks its owner, worker 1. Worker 1 could switch to $B$ and asks its owner, worker 2. Worker 2 switches to $C$, which is free. The augmenting path is $3 - A - 1 - B - 2 - C$. Everyone now has a job.
+\end{example}
+
+It remains to show that we never get stuck.
+
+\begin{theorem}[Berge]\label{bipartite-matching:berge}
+A matching $M$ is maximum exactly when it has no augmenting path.
+\end{theorem}
+\begin{proof}
+An augmenting path gives a larger matching, so a maximum matching has none.
+
+For the other direction, suppose that some matching $N$ has more edges than $M$. Look at the edges that are in exactly one of $M$ and $N$. Every vertex touches at most one edge of $M$ and at most one of $N$, so these edges form separate paths and cycles in which $M$-edges and $N$-edges alternate. A cycle has equally many of both. Since $N$ is larger, some path has more $N$-edges than $M$-edges. It must start and end with an $N$-edge. Its two ends touch no $M$-edge: if an end did, that edge would be in $M$ but not in $N$ and the path would go on. So both ends are free for $M$. The path has an odd number of edges, so one end is on the left and the other on the right. It is an augmenting path for $M$.
+\end{proof}
+
+The proof shows more, and we use it again below: if $N$ has $k$ more edges than $M$, there are at least $k$ augmenting paths for $M$ no two of which share a vertex.
+
+\section{Kuhn's algorithm}
+
+Bring in the left vertices one by one. For each, search for an augmenting path that starts there. The search has a simple form. To find a partner for $a$, go through its neighbours $b$. If $b$ is free, take it. If not, ask the present partner of $b$ to find someone else, by calling the same function. Within one search, a left vertex is never asked twice.
+
+\cppfile{bipartite-matching/kuhn.hpp}{Kuhn's algorithm}
+
+Checking all neighbours for a free one before asking anybody to move is not necessary for correctness, but it saves a lot of time in practice.
+
+If the search from $a$ fails, the code never tries $a$ again. Theorem~\ref{bipartite-matching:berge} only promises that an augmenting path from \emph{somewhere} exists when $M$ is not maximum, so we have to check that this is allowed.
+
+\begin{claim}
+If there is no augmenting path starting at $a$ for the matching $M$, there is none after augmenting $M$ along some other path $P$ either.
+\end{claim}
+\begin{proof}
+Let $M'$ be the new matching and suppose that $Q$ is an augmenting path for $M'$ that starts at $a$. If $Q$ shares no vertex with $P$, it was already an augmenting path for $M$, a contradiction. Otherwise walk along $Q$ from $a$ until it first reaches a vertex $x$ of $P$. All vertices of $P$ are matched to each other in $M'$. If we had entered $x$ by an edge of $M'$, the vertex before $x$ would have been on $P$ as well. So we entered $x$ by an edge outside $M'$. On $Q$, those go from left to right, so $x$ is a right vertex.
+
+From $x$ continue along $P$ in its own direction, towards its free right end. In the old matching $M$, $P$ leaves each right vertex except the last by an edge of $M$, so this continues the alternation correctly. The part of $Q$ before $x$ did not touch $P$, so its edges had the same status in $M$. Together they form an augmenting path for $M$ from $a$, a contradiction.
+\end{proof}
+
+One search looks at each edge at most twice, so the total is $O(LE)$. Put the smaller group on the left. In practice Kuhn is often far quicker than this bound, and it is fine for a few thousand vertices.
+
+\section{Hopcroft-Karp}
+
+Kuhn spends a whole search on a single augmenting path. Hopcroft and Karp find many at once, in \emph{phases}. It is the idea of Dinic's algorithm again. A phase does the following.
+\begin{enumerate}
+\item Run a BFS from all free left vertices together. From left to right use any edge. From right to left use only the matching edge. The level of a left vertex counts how many matched edges were used to reach it.
+\item With a DFS from each free left vertex, look for augmenting paths in which the level goes up by 1 at each left vertex. Augment along each one found. A vertex that failed is not entered again in this phase.
+\end{enumerate}
+
+The BFS in the code does not stop at the level of the nearest free right vertex. This is harmless. Paths that are a little longer than the shortest may be used as well, and they are still augmenting paths. After the phase, no \emph{shortest} path is left, and that is what the analysis needs.
+
+\cppfile{bipartite-matching/hopcroft_karp.hpp}{Hopcroft-Karp}
+
+\begin{claim}
+Hopcroft-Karp needs $O(\sqrt V)$ phases, so it costs $O(E\sqrt V)$.
+\end{claim}
+\begin{proof}
+A phase is linear: the BFS sees each edge once, and \code{nextEdge} moves over each edge once.
+
+Next, the length $D$ of a shortest augmenting path grows with each phase. Think of the allowed walking directions as arrows: from left to right outside the matching, from right to left on it. Let $d(x)$ be the number of arrows on the shortest walk from a free left vertex to $x$ at the start of the phase. Every arrow raises $d$ by at most 1, and free right vertices have $d \ge D$. Augmenting turns around the arrows of the path. There are two cases for an arrow $x \to y$ that was walked and turned.
+\begin{itemize}
+\item It raised $d$ by exactly 1. Turned around, it lowers $d$ by 1.
+\item It led to a free right vertex $y$ that could have been reached sooner. Turned around, it may raise $d$ by more than 1, but it starts at $y$, which has $d(y) \ge D$.
+\end{itemize}
+The code never walks other arrows. Now take an augmenting path after the phase. If it uses a turned arrow of the second kind, consider the first one. The part before it raises $d$ by at most 1 per arrow, so it needs at least $D$ arrows to get there, and the whole path is longer than $D$. If it uses none, it needs at least $D$ arrows as well, and exactly $D$ only if each raises $d$ by exactly 1. Then all of them are old arrows that were not touched during the phase. But the DFS from the start of that path would have followed them to the end, or found another path from there. So the new length is larger than $D$.
+
+Now let $k = \lceil\sqrt V\,\rceil$. After $k$ phases, every augmenting path has more than $k$ vertices, or none exists. If the maximum matching has $d$ edges more than the current one, there are $d$ augmenting paths without common vertices, by the remark after Theorem~\ref{bipartite-matching:berge}. They need more than $dk$ vertices, so $d < V/k \le \sqrt V$. Each later phase adds at least 1 to the matching, so there are at most $\sqrt V$ of them.
+\end{proof}
+
+\section{Vertex covers and K\H{o}nig's theorem}
+
+A \emph{vertex cover} is a set of vertices that touches every edge. We want a small one. For instance: marked cells lie in a grid, and we want as few rows and columns as possible that together contain all of them. With a vertex for each row and column and an edge for each marked cell, this is a smallest vertex cover.
+
+If a matching has $k$ edges, then a cover needs at least $k$ vertices, because the $k$ edges have no vertex in common and each needs its own. In bipartite graphs this bound is always reached.
+
+\begin{theorem}[K\H{o}nig]\label{bipartite-matching:konig}
+In a bipartite graph, the smallest vertex cover has as many vertices as a maximum matching has edges.
+\end{theorem}
+\begin{proof}
+Take a maximum matching $M$. Let $Z$ be the set of vertices that can be reached from free left vertices by walking left to right along any edge, and right to left along edges of $M$. The cover is
+\[ C = \{\text{left vertices not in } Z\} \cup \{\text{right vertices in } Z\}. \]
+
+\emph{$C$ touches every edge.} Let $a - b$ be an edge with $a$ on the left. If $a$ is not in $Z$, then $a$ is in $C$. If $a$ is in $Z$, we can walk on to $b$, so $b$ is in $Z$ and in $C$.
+
+\emph{$C$ is not larger than $M$.} We show that each vertex of $C$ is matched, and that no two of them belong to the same edge of $M$. A left vertex not in $Z$ is matched, because free left vertices are in $Z$ from the start. A right vertex in $Z$ is matched, because otherwise there would be an augmenting path. If an edge of $M$ had both its ends in $C$, its right end would be in $Z$, and we could walk back along it to its left end, which would then be in $Z$ as well. But left vertices of $C$ are not in $Z$.
+
+So $C$ has at most as many vertices as $M$ has edges, and no cover can have fewer.
+\end{proof}
+
+\begin{example}
+Take the graph from before and add worker 4, who can only do $B$. The maximum matching still has 3 edges.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=0.9cm]
+\node[bmon] (l1) at (0,-1){1};\node[bmcov] (l2) at (0,-2){2};\node[bmon] (l3) at (0,-3){3};\node[bmon] (l4) at (0,-4){4};
+\node[bmcov] (A) at (3,-1.5){$A$};\node[bmcov] (B) at (3,-2.5){$B$};\node[bmv] (C) at (3,-3.5){$C$};
+\draw[bme] (l1)--(A) (l2)--(B) (l4)--(B);\draw[bmm] (l1)--(B) (l2)--(C) (l3)--(A);
+\node[anchor=west,text width=7.2cm,font=\small] at (4.2,-2.5){Start at 4, the only free left vertex. Walk to $B$, back along the matching to 1, on to $A$, and back to 3. From 3 there is nothing new. So $Z = \{4, B, 1, A, 3\}$.\\[4pt] The cover is 2 (left, not in $Z$) together with $A$ and $B$ (right, in $Z$), drawn in orange.};
+\end{tikzpicture}
+\end{center}
+All six edges touch one of these 3 vertices, and the matching with 3 edges shows that 2 vertices cannot suffice.
+\end{example}
+
+The vertices \emph{outside} a vertex cover have no edge among them, and the other way round. Such a set is called \emph{independent}. So the largest independent set of a bipartite graph has $V$ minus (size of maximum matching) vertices, and it is what the code leaves unmarked.
+
+\cppfile{bipartite-matching/konig.hpp}{Smallest vertex cover}
+
+Another relative is the \emph{edge cover}: as few edges as possible that touch all vertices, assuming that none is isolated. Take a maximum matching with $k$ edges and one more edge for each of the $V - 2k$ free vertices, which gives $V - k$ edges. This is optimal. A smallest edge cover contains no path of three edges, because the middle one could be dropped. So it consists of stars, each with one more vertex than it has edges. With $x$ edges there are $V - x$ stars, and one edge from each star forms a matching, so $V - x \le k$.
+
+\section{Hall's theorem}
+
+When can \emph{every} left vertex be matched? For a set $S$ of left vertices, let $N(S)$ be the set of all right vertices that have a neighbour in $S$. If $N(S)$ is smaller than $S$, it is impossible, since the vertices of $S$ have too few partners. This is the only obstacle.
+
+\begin{theorem}[Hall]
+All left vertices can be matched at the same time exactly when $|N(S)| \ge |S|$ for every set $S$ of left vertices. More precisely, the maximum matching has size
+\[ L - \max_S \bigl(|S| - |N(S)|\bigr), \]
+where $S$ may be empty.
+\end{theorem}
+\begin{proof}
+For any $S$, at least $|S| - |N(S)|$ vertices of $S$ stay free, so the matching has at most $L - (|S| - |N(S)|)$ edges.
+
+For equality, use the set $Z$ from the proof of K\H{o}nig's theorem and let $S$ be its left vertices. All neighbours of $S$ are in $Z$, and every right vertex in $Z$ was entered from $S$, so $N(S)$ is the set of right vertices in $Z$. The cover has size $(L - |S|) + |N(S)|$, and this equals the size of the matching.
+\end{proof}
+
+In the last example, $S = \{1, 3, 4\}$ and $N(S) = \{A, B\}$: three workers share two jobs, so one of them stays idle.
+
+Hall's theorem is mostly used in proofs, and to replace a matching algorithm by a formula. If the neighbourhoods are intervals, for example, it is enough to check sets $S$ of the form ``all left vertices whose interval lies inside $[l, r]$'', and that can be done with a sweep. (Reason: if $N(S)$ consists of several separate blocks, $|S| - |N(S)|$ is the sum of the differences of the blocks, so if it is positive, one block alone is positive too.) This decides whether all left vertices can be matched. For the size of the matching, separate blocks can add up.
+
+\begin{claim}
+If every vertex of a bipartite graph has the same number $d \ge 1$ of edges, the graph has a \emph{perfect matching}, one that matches all vertices.
+\end{claim}
+\begin{proof}
+The $d|S|$ edges that leave $S$ all end in $N(S)$, which can receive only $d|N(S)|$ edges. So $|S| \le |N(S)|$, and by Hall all left vertices can be matched. Counting all edges from both sides gives $dL = dR$, so no right vertex is left over.
+\end{proof}
+
+Remove this matching and every vertex has $d-1$ edges. Repeating the argument splits the graph into $d$ perfect matchings.
+
+\section{Covering a DAG with paths}
+
+We are given a directed graph without cycles with $n$ vertices, and want to use as few paths as possible so that every vertex lies on exactly one path. A single vertex counts as a path.
+
+\begin{idea}
+Start with $n$ paths of one vertex each. Choosing an edge $u \to v$ glues the path that ends in $u$ to the path that starts in $v$, and there is one path fewer. Each vertex may be glued at most once as a ``from'' and at most once as a ``to''. That is a matching.
+\end{idea}
+
+Make two copies of every vertex, $v_{\text{out}}$ on the left and $v_{\text{in}}$ on the right. For every edge $u \to v$ of the DAG join $u_{\text{out}}$ to $v_{\text{in}}$. Any matching gives each vertex at most one successor and at most one predecessor. Since there are no cycles, the chosen edges form paths. A matching with $k$ edges leaves $n - k$ paths, and the smallest number of paths is $n$ minus the size of a maximum matching.
+
+\begin{example}[Five vertices]
+The edges are $1 \to 3$, $2 \to 3$, $3 \to 4$ and $3 \to 5$.
+
+\begin{center}
+\begin{tikzpicture}[x=1.25cm,y=0.8cm,>={Stealth[length=2mm]}]
+\node[bmv] (1) at (0,0.9){1};\node[bmv] (2) at (0,-0.9){2};\node[bmv] (3) at (1.2,0){3};\node[bmv] (4) at (2.4,0.9){4};\node[bmv] (5) at (2.4,-0.9){5};
+\draw[bmm,->] (1)--(3);\draw[bme,->] (2)--(3);\draw[bmm,->] (3)--(4);\draw[bme,->] (3)--(5);
+\node[font=\small] at (1.2,-2.1){paths without shared vertices: 3};
+\begin{scope}[xshift=6.6cm]
+\node[bmv] (1) at (0,0.9){1};\node[bmv] (2) at (0,-0.9){2};\node[bmv] (3) at (1.2,0){3};\node[bmv] (4) at (2.4,0.9){4};\node[bmv] (5) at (2.4,-0.9){5};
+\draw[bmm,->] (1)--(3);\draw[bme,->] (2)--(3);\draw[bmm,->] (3)--(4);\draw[bme,->] (3)--(5);
+\draw[bmm,->,draw=leaf] (2) to[bend right=25] (5);
+\draw[bme,->,dashed] (1) to[bend left=25] (4);
+\node[font=\small] at (1.2,-2.1){vertices may be passed twice: 2};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+On the left, only one of $1 \to 3$ and $2 \to 3$ can be used, and only one of $3 \to 4$ and $3 \to 5$. The matching has 2 edges, so we need $5 - 2 = 3$ paths: $1 \to 3 \to 4$, and the single vertices 2 and 5.
+\end{example}
+
+If paths \emph{may} share vertices, first add an edge $u \to v$ for every $v$ that can be reached from $u$. Then a path may skip over a vertex that another path already covers. In the example the new edge $2 \to 5$ lets the second path jump over 3, and 2 paths are enough. Finding all reachable pairs costs $O(nE/64)$ with bitsets; see \chref{bitset-tricks}.
+
+\subsection{Dilworth's theorem}
+
+Two vertices are \emph{comparable} if one can be reached from the other. An \emph{antichain} is a set of vertices no two of which are comparable. A \emph{chain} is a set in which all pairs are comparable. In the graph with all reachability edges added, chains are exactly the vertex sets of paths.
+
+\begin{theorem}[Dilworth]
+The largest antichain has as many vertices as the smallest number of chains needed to cover all vertices.
+\end{theorem}
+\begin{proof}
+Two vertices of an antichain cannot lie on the same chain, so there are at least as many chains as vertices in the antichain.
+
+Now use the two-copy graph with all reachability edges. Let its maximum matching have $k$ edges, so that $n - k$ chains suffice. By K\H{o}nig's theorem there is a vertex cover with $k$ vertices. Let $A$ be the set of all $v$ for which neither $v_{\text{out}}$ nor $v_{\text{in}}$ is in the cover. Each vertex of the cover rules out at most one $v$, so $A$ has at least $n - k$ vertices. If $u$ could reach $v$ with both in $A$, the edge $u_{\text{out}} - v_{\text{in}}$ would not be covered. So $A$ is an antichain with at least $n - k$ vertices, and by the first part it has exactly that many.
+\end{proof}
+
+In the example $\{1, 2\}$ and $\{4, 5\}$ are antichains with 2 vertices, matching the 2 chains.
+
+\cppfile{bipartite-matching/path_cover.hpp}{Path cover and largest antichain}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{The graph is not bipartite.} Everything in this chapter needs two groups. On general graphs both the algorithms and K\H{o}nig's theorem fail: a triangle has a maximum matching with 1 edge and needs 2 vertices to cover its edges. See \chref{general-matching}.
+\item \textbf{A maximal matching is not a maximum matching.} A matching to which no edge can be added may have only half the largest size.
+\item \textbf{Antichain without all reachable pairs.} \code{maxAntichain} needs every reachable pair, and the direct edges are not enough. With the direct edges alone it may return comparable vertices.
+\item \textbf{Clearing the visited array.} Resetting it before each search in Kuhn costs $O(L^2)$ in total. Storing the number of the round avoids that.
+\item \textbf{Deep recursion.} An augmenting path can visit every left vertex, and \code{augment} calls itself once for each of them. A chain of 200\,000 left vertices overflowed the default 8 MB stack in our test. If the judge does not give a larger stack, raise the limit or write the DFS with an explicit stack.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{School Dance}{https://cses.fi/problemset/task/1696}{Easy}
+\prob{Kattis}{Gopher II}{https://open.kattis.com/problems/gopher2}{Easy}
+\prob{AtCoder}{2D Plane 2N Points}{https://atcoder.jp/contests/abc091/tasks/arc092_a}{Easy}
+\prob{USACO}{Cow Steeplechase}{https://usaco.org/index.php?page=viewproblem2\&cpid=93}{Medium}
+\prob{Kattis}{Guardian of Decency}{https://open.kattis.com/problems/guardianofdecency}{Medium}
+\prob{Kattis}{Taxi Cab Scheme}{https://open.kattis.com/problems/taxicab}{Medium}
+\prob{Library Checker}{Matching on Bipartite Graph}{https://judge.yosupo.jp/problem/bipartitematching}{Medium}
+\prob{oj.uz}{Skandi}{https://oj.uz/problem/view/COCI20_skandi}{Medium}
+\prob{Codeforces}{Maximize Mex}{https://codeforces.com/problemset/problem/1139/E}{2400}
+\prob{CSES}{Coin Grid}{https://cses.fi/problemset/task/1709}{Hard}
+\prob{AtCoder}{Sorting a Grid}{https://atcoder.jp/contests/agc037/tasks/agc037_d}{Hard}
+\prob{Codeforces}{Making It Bipartite}{https://codeforces.com/problemset/problem/1630/F}{3400}
+\end{problems}

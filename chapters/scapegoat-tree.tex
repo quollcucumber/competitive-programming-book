@@ -1,0 +1,188 @@
+\chapter{Scapegoat Trees and Global Rebuilding}\label{ch:scapegoat-tree}
+\chapterinfo{4}{\chref{bst-order-statistics}, \chref{complexity}}{$O(\log n)$ amortised per insertion and deletion, $O(\log n)$ worst case per search}
+
+Rotations are a delicate way to repair a tree. There is a cruder one: when a part of the structure has become bad, throw that part away and build it again from scratch, perfectly this time. One rebuild is expensive. The method works because a freshly built part needs many updates before it is bad again, and those updates can share the bill.
+
+This chapter uses the idea three times. First it gives a balanced search tree without rotations, the \emph{scapegoat tree}. Then it answers ``which of these two list elements comes first?'' in constant time. Last, it turns almost any structure that is built once, and cannot be changed, into one that accepts insertions.
+
+\section{Balance by weight}
+
+Take a binary search tree. For a node $v$ let $s(v)$ be the number of nodes in its subtree. Fix a constant $\alpha$ with $\frac12<\alpha<1$. We will use $\alpha=0.7$.
+
+\begin{definition}
+A node $v$ is \emph{heavy on one side}, or just \emph{unbalanced}, if one of its children $c$ has $s(c)>\alpha\, s(v)$.
+\end{definition}
+
+If no node is unbalanced, each step down multiplies the subtree size by at most $\alpha$. A node at depth $d$ in a tree of $n$ nodes has a subtree of size at most $\alpha^d n$, and also at least 1, since it contains itself. So $\alpha^d n\ge1$, which gives
+\[ d\le\log_{1/\alpha}n=\frac{\log_2n}{\log_2(1/\alpha)}. \]
+For $\alpha=0.7$ this is about $1.95\log_2n$. A smaller $\alpha$ gives a flatter tree and more rebuilding.
+
+\begin{idea}[The whole algorithm]
+Insert as in a plain search tree. Then look at the path from the root to the new node. If some node on it is unbalanced, take the highest one and rebuild its entire subtree as a perfectly balanced tree.
+\end{idea}
+
+The highest unbalanced node is the ``scapegoat'' that gives the structure its name: it gets the blame for the depth. Rebuilding is simple. Read the subtree in order, which gives a sorted list. Make the middle element the root, and build the two halves recursively. This takes time proportional to the size.
+
+After the rebuild every node of the tree is balanced again. Nodes above the scapegoat were balanced, since we took the highest unbalanced one, and their sizes do not change. Nodes inside it have halves that differ by at most 1. Nodes off the path were not touched.
+
+\begin{example}
+Insert $1,2,3,4,5,6$ in this order, with $\alpha=0.7$.
+
+After 1 and 2 we have a chain of two nodes. At the root, the child has 1 node and $1\le0.7\cdot2=1.4$, fine. Inserting 3 below 2 makes the root 1 have a child of size 2, and $2\le0.7\cdot3=2.1$, still fine. Inserting 4 gives a child of size 3, and $3>0.7\cdot4=2.8$. The root is the scapegoat, and the whole tree is rebuilt.
+
+\begin{center}
+\begin{tikzpicture}[x=0.75cm,y=0.72cm,tn/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},bad/.style={tn,fill=warm},good/.style={tn,fill=mint}]
+\node[bad](a) at (0,0){1};\node[tn](b) at (0.8,-1){2};\node[tn](c) at (1.6,-2){3};\node[tn](d) at (2.4,-3){4};\draw (a)--(b)--(c)--(d);
+\draw[-{Stealth},thick] (2.6,-1.2)--node[above,font=\small]{rebuild}(4.3,-1.2);
+\begin{scope}[xshift=4.6cm]
+\node[good](c) at (0,0){3};\node[good](b) at (-1,-1){2};\node[good](d) at (1,-1){4};\node[good](a) at (-1.6,-2){1};\draw (c)--(b)--(a) (c)--(d);
+\draw[-{Stealth},thick] (1.6,-1.2)--node[above,font=\small]{5, 6}(2.9,-1.2);
+\end{scope}
+\begin{scope}[xshift=8cm]
+\node[tn](c) at (0,0){3};\node[tn](b) at (-1,-1){2};\node[tn](d) at (1,-1){4};\node[tn](a) at (-1.6,-2){1};\node[tn](e) at (1.7,-2){5};\node[tn](f) at (2.4,-3){6};\draw (c)--(b)--(a) (c)--(d)--(e)--(f);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Insert 5 and 6. At the root, the right child has size 3 and $3\le0.7\cdot6=4.2$. At node 4, the subtree has 3 nodes and the child has 2, and $2\le2.1$. No rebuild is needed. The tree is not perfect, and it does not have to be.
+\end{example}
+
+\section{Why rebuilding is affordable}
+
+\begin{claim}
+Insertions cost $O(\log n)$ amortised.
+\end{claim}
+\begin{proof}
+Suppose node $v$ is rebuilt when its subtree has $s$ nodes. Its larger child then has more than $0.7s$ nodes. The two children together have $s-1$, so the smaller one has fewer than $0.3s-1$. The difference between them is more than $0.4s+1$.
+
+Look at the last moment when the subtree of $v$ was built, either as part of a rebuild or when $v$ was inserted as a leaf. At that moment the two sides differed by at most 1. One insertion changes the difference by at most 1. So more than $0.4s$ insertions went into the subtree of $v$ since then.
+
+The rebuild takes at most $Cs$ steps for some constant $C$. Charge it to those insertions. Each pays less than $Cs/(0.4s)=2.5C$. After the rebuild we start counting again from zero, so an insertion never pays twice for the same node $v$ within one of these periods, and when $v$ is rebuilt as part of a larger subtree its count also restarts. An insertion therefore pays at most once for each node that was above it when it was made, and there are at most $1.95\log_2n+1$ of those. The total is $O(\log n)$ per insertion, in addition to the $O(\log n)$ for walking down.
+\end{proof}
+
+A single insertion can still take $O(n)$ time. Searches never can, since the depth bound holds at all times. This is a difference from splay trees (\chref{splay-tree}), where even a search may be slow.
+
+\subsection{Deleting}
+
+We do not remove the node. We mark it as \emph{dead} and leave it in place, where it still guides searches. Each node keeps two counts: all nodes below it, used for balance, and live nodes below it, used for ranks. When fewer than half of all nodes are alive, rebuild the whole tree and drop the dead ones. If the tree has $N$ nodes at that moment, more than $N/2$ of them are dead. Each was killed by its own deletion and is now removed for good, so if every deletion pays a constant amount, the $O(N)$ rebuild is covered. Since at least half of the nodes are alive, the depth is at most $1.95\log_2(2n)$ for $n$ live keys, which is less than 2 more than before.
+
+\cppfile{scapegoat-tree/scapegoat.hpp}{A scapegoat tree with order statistics}
+
+In \code{insert}, the variable \code{link} points at the variable that holds the index of the current subtree: the root, or a \code{left} or \code{right} field of the parent. Writing to \code{*link} replaces the subtree wherever it hangs, so no parent links are needed.
+
+With $200\,000$ keys inserted in sorted order the tree had depth 23 in our test, and $200\,000$ insertions, searches and deletions together took under a quarter of a second.
+
+\subsection{When this beats a treap}
+
+For a plain sorted set, use whichever tree you like. The scapegoat tree is the right choice when each node carries something that rotations or splits cannot update quickly. For example, suppose each node stores a sorted array of all points in its subtree. A rotation changes which points are in a subtree, and the array would have to be built again, costing as much as the subtree is large. An AVL tree makes no promise about how often that happens near the root, and \code{split} and \code{merge} change the top of the tree every time. The scapegoat tree changes the shape only in rebuilds, and those already look at every node. If building the extra data for a subtree of $s$ nodes costs $O(s\log s)$, the amortised cost of an insertion only grows to $O(\log^2 n)$. The same trick keeps k-d trees balanced (\chref{kd-tree}) and centroid trees shallow while leaves are being added (\chref{centroid-decomposition}).
+
+\section{Which element comes first?}
+
+We have a list. The operations are ``insert a new element right after element $x$'' and ``does $x$ come before $y$?''. A balanced tree with parent links answers the second in $O(\log n)$. We can do it with one comparison.
+
+Give each element a number, a \emph{label}, so that labels increase along the list. A new element needs a label between those of its neighbours. Halving the gap each time uses up a 64-bit integer after 64 insertions in the same place, so labels must sometimes be spread out again. A weight-balanced tree tells us when.
+
+Each node of the tree owns an interval of integers $[lo,hi]$. Its label is the middle of the interval. Its left child owns the left half and its right child the right half. The root owns $[0,2^{63}]$.
+
+\begin{center}
+\begin{tikzpicture}[x=0.72cm,y=0.95cm,tn/.style={circle,draw=ink,fill=white,minimum size=6.4mm,inner sep=0pt,font=\small},iv/.style={font=\scriptsize,text=accent}]
+\draw[ink!50] (0,-3.1)--(16,-3.1);\foreach \x in {0,2,...,16}{\draw[ink!50] (\x,-3.05)--(\x,-3.2) node[below,font=\scriptsize]{\x};}
+\node[tn](a) at (8,0){$A$};\node[tn](b) at (4,-1){$B$};\node[tn](c) at (12,-1){$C$};\node[tn](d) at (6,-2){$D$};
+\draw (a)--(b) (a)--(c) (b)--(d);
+\node[iv,anchor=west] at (8.5,0.1){$[0,16]$, label 8};\node[iv,anchor=east] at (3.5,-0.9){$[0,8]$, label 4};\node[iv,anchor=west] at (12.5,-0.9){$[8,16]$, label 12};\node[iv,anchor=west] at (6.5,-2){$[4,8]$, label 6};
+\foreach \x/\y in {8/-0.4,4/-1.4,12/-1.4,6/-2.4}{\draw[ink!35,dashed] (\x,\y)--(\x,-3.1);}
+\end{tikzpicture}
+\end{center}
+
+The picture uses a root interval of $[0,16]$ to keep the numbers small. The list is $B,D,A,C$ with labels 4, 6, 8, 12, in increasing order. In general the labels are sorted because everything in a left subtree lies in the left half, below the label of the node, and everything in a right subtree lies above it.
+
+To insert right after $x$: if $x$ has no right child, the new element goes there. Otherwise it becomes the left child of the leftmost node in the right subtree of $x$. When a node becomes unbalanced we rebuild its subtree inside the interval it already owns, and all labels below it are assigned again.
+
+Do we run out of integers? An interval at depth $d$ has length exactly $2^{63}/2^d$, and it has an integer strictly inside as long as the length is at least 2, that is, $d\le62$. The depth is at most $1.95\log_2n$, so $n$ up to $2^{31}$ is safe.
+
+\cppfile{scapegoat-tree/order_list.hpp}{Order in a list: insert in $O(\log n)$ amortised, compare in $O(1)$}
+
+This lets you use list elements as keys in a \code{std::set} or a segment tree, with \code{before} as the comparison, while the list keeps growing. The relative order of old elements never changes, only their labels, so such a set stays valid.
+
+\section{The logarithmic method}
+
+Many structures are built once from all their data: a sorted array with prefix sums, a convex hull (\chref{convex-hull}), a k-d tree, an Aho-Corasick automaton (\chref{aho-corasick}). They answer queries quickly, and an insertion would mean starting over. We now make them accept insertions, using almost no knowledge about them. We need one property.
+
+\begin{definition}
+A query is \emph{decomposable} if the answer for a set split into two parts can be computed quickly from the answers for the parts. We assume below that this takes constant time.
+\end{definition}
+
+Counting, sums, minimum and maximum over the set are decomposable. The median is not, since the medians of two parts do not determine the median of the whole.
+
+Rebuilding everything at each insertion costs too much, because the many old elements are processed again each time. Keeping each new element in a structure of its own makes insertion free, and then a query has to ask $n$ structures. The compromise is to keep structures of sizes $1,2,4,8,\dots$, at most one of each size. If $n$ elements are stored, the sizes in use are the powers of two in the binary representation of $n$.
+
+Inserting an element is adding 1 to a binary number. If there is no structure of size 1, make one. If there is, take its element out, and we have two elements, which want to become a structure of size 2. If there is one already, we take out its two as well and have four. We carry on until an empty place is found, and build one structure there from everything we picked up.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=0.62cm,bx/.style={draw=ink!60,minimum height=5mm,inner sep=0pt,font=\scriptsize},full/.style={bx,fill=soft},new/.style={bx,fill=warm},no/.style={bx,dashed,draw=ink!30}]
+\node[font=\small] at (0,0.9){$n$};\node[font=\small] at (1.4,0.9){size 1};\node[font=\small] at (3.2,0.9){size 2};\node[font=\small] at (6,0.9){size 4};
+\foreach \y/\n/\a/\b/\c/\ta/\tb/\tc in {0/1/new/no/no/a//,-1/2/no/new/no//{a b}/,-2/3/new/full/no/c/{a b}/,-3/4/no/no/new///{a b c d},-4/5/new/no/full/e//{a b c d}}{
+\node[font=\small] at (0,\y){\n};\node[\a,minimum width=0.7cm] at (1.4,\y){\ta};\node[\b,minimum width=1.4cm] at (3.2,\y){\tb};\node[\c,minimum width=2.8cm] at (6,\y){\tc};}
+\end{tikzpicture}
+\end{center}
+
+The picture shows the insertion of $a,b,c,d,e$, with the structure that was just built in the warm colour.
+
+\begin{claim}
+Let $B(m)$ be the time to build the static structure from $m$ elements, and suppose $B(m)/m$ does not decrease as $m$ grows. Let $Q(m)$ be its query time, not decreasing in $m$. The combined structure has query time $O(Q(n)\log n)$ and amortised insertion time $O\!\left(\frac{B(n)}{n}\log n\right)$.
+\end{claim}
+\begin{proof}
+At most $\lfloor\log_2n\rfloor+1$ structures exist, each with at most $n$ elements, and a query asks all of them. Whenever a structure of size $m$ is built, split its cost evenly, so each element in it pays $B(m)/m\le B(n)/n$. Every element in that build has just moved to a larger structure than the one it was in, or was just inserted. Elements never move to a smaller structure. So each pays at most $\lfloor\log_2n\rfloor+1$ times.
+\end{proof}
+
+If the structure can be built in linear time from two sorted halves, then $B(n)/n$ is constant and an insertion costs $O(\log n)$. If building costs $O(n\log n)$, it is $O(\log^2 n)$.
+
+\begin{example}[Worked example: sum of distances]
+We store numbers and are asked for the total distance from a point $x$ to all of them. For a fixed set, sort the numbers and compute prefix sums. If $k$ of the $m$ numbers are smaller than $x$ and they have sum $L$, and the other $m-k$ have sum $R$, the answer is $(kx-L)+(R-(m-k)x)$.
+
+For the set $\{2,5,9\}$ and $x=4$: $k=1$, $L=2$, $R=14$, so the answer is $(4-2)+(14-8)=8$. Directly: $2+1+5=8$.
+
+The total over a set is the sum of the totals over its parts, so the query is decomposable. With three numbers the logarithmic method has one structure with two of them and one with the third. If they arrived in the order 2, 9, 5, the parts are $\{2,9\}$ and $\{5\}$, with answers $2+5=7$ and $1$, and again we get 8.
+\end{example}
+
+\cppfile{scapegoat-tree/log_method.hpp}{A static structure and its growing version}
+
+Building level $i$ in the code merges sorted lists, and the merged lists have lengths $2,4,\dots,2^i$. These add up to less than $2\cdot2^i$, so the build is linear.
+
+\subsection{Deletions}
+
+There are two common ways, and both need something from the problem.
+
+If the answer is a count or a sum, keep a second copy of the whole structure for the deleted elements, and subtract its answer. This does not work for a minimum, as a deleted element could be the minimum.
+
+If the static structure lets you mark an element as dead without rebuilding, do that, and rebuild everything when half of the elements are dead, as in the scapegoat tree.
+
+If neither is possible and all operations are known in advance, look at offline techniques such as the segment tree over time in \chref{offline-dynamic-connectivity}.
+
+\section{Rebuilding every so often}
+
+The simplest version of the idea deserves a place in your toolbox. Keep one static structure and a short list of recent updates that are not in it yet. A query asks the structure and then corrects the answer by going through the list. When the list has reached length $K$, rebuild the structure with everything in it and empty the list.
+
+Let building cost $B$ and let one entry of the list cost constant time per query. Over $q$ operations there are about $q/K$ rebuilds, and the lists cost at most $qK$, so the total is about $qB/K+qK$, plus the queries to the static structure. The two terms are equal when $K=\sqrt B$, which gives $2q\sqrt B$. If $B=n=200\,000$, choose $K$ around 450. The cost for $q=200\,000$ is about $1.8\cdot10^8$ very simple steps.
+
+This needs less from the problem than the logarithmic method, since the updates in the list may be of any kind, as long as their effect on a query can be computed one at a time. It is a form of square root decomposition over time (\chref{sqrt-decomposition}).
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Balance counts that ignore dead nodes.} The depth bound is about all nodes that are physically present. Compare those counts, and use live counts only for ranks.
+\item \textbf{$\alpha$ too close to $\frac12$.} With $\alpha=0.51$ nearly every insertion causes a rebuild somewhere. Values from 0.65 to 0.8 work well.
+\item \textbf{Rebuilding the lowest unbalanced node.} A node above it might stay unbalanced, so the depth bound could fail. Take the highest.
+\item \textbf{Integer comparisons.} Write \code{10 * child > 7 * total} in place of a comparison of doubles.
+\item \textbf{Queries that are not decomposable.} Before using the logarithmic method, say in one sentence how two partial answers are combined. If you cannot, it does not apply.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Line Add Get Min}{https://judge.yosupo.jp/problem/line_add_get_min}{Medium}
+\prob{Codeforces}{Xenia and Tree}{https://codeforces.com/problemset/problem/342/E}{2400}
+\prob{Codeforces}{String Set Queries}{https://codeforces.com/problemset/problem/710/F}{2400}
+\prob{Codeforces}{Serega and Fun}{https://codeforces.com/problemset/problem/455/D}{2700}
+\prob{oj.uz}{Dancing Elephants}{https://oj.uz/problem/view/IOI11_elephants}{Hard}
+\prob{Library Checker}{Point Add Rectangle Sum}{https://judge.yosupo.jp/problem/point_add_rectangle_sum}{Hard}
+\prob{Library Checker}{Dynamic Point Set Rectangle Affine Rectangle Sum}{https://judge.yosupo.jp/problem/dynamic_point_set_rectangle_affine_rectangle_sum}{Very hard}
+\end{problems}

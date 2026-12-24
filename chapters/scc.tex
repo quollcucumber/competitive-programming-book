@@ -1,0 +1,218 @@
+\chapter{Strongly Connected Components}\label{ch:scc}
+\chapterinfo{3}{\chref{graph-traversal}, \chref{topological-sort}}{$O(n+m)$ time and memory}
+
+In a directed graph, being able to go from $a$ to $b$ says nothing about the way back. This makes reachability questions harder than in undirected graphs. If the graph has no directed cycle, we can at least process the vertices in topological order (\chref{topological-sort}). Cycles destroy that order.
+
+There is a repair that works for every directed graph. Vertices that can all reach each other behave alike for reachability, so we merge each such group into one node. After the merging no cycle is left, and the methods for acyclic graphs work again. The question is how to find the groups quickly.
+
+Throughout, $n$ is the number of vertices, $m$ is the number of directed edges, and $v \to u$ denotes an edge from $v$ to $u$. We say $a$ \emph{reaches} $b$ if there is a directed path from $a$ to $b$. A path may have length zero, so every vertex reaches itself.
+
+\begin{definition}
+Two vertices $a$ and $b$ are \emph{strongly connected} if $a$ reaches $b$ and $b$ reaches $a$. A \emph{strongly connected component}, or SCC, is a maximal set of vertices that are pairwise strongly connected.
+\end{definition}
+
+If $a$ and $b$ are strongly connected, and $b$ and $c$ are too, then we can go from $a$ through $b$ to $c$ and back. So the SCCs split the vertices into groups with no overlap. A vertex on no cycle forms an SCC by itself.
+
+\section{The condensation}
+
+Shrink every SCC to a single node. For two different SCCs $C$ and $D$, draw one edge $C \to D$ if some vertex of $C$ has an edge to some vertex of $D$. The result is called the \emph{condensation} of the graph.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},e/.style={thick,ink!75,-{Stealth[length=2.1mm]}},grp/.style={draw=ink!30,fill=soft!60,rounded corners=10pt,inner sep=5pt}]
+\node[v] (6) at (0,1.8) {6};\node[v] (7) at (1.6,1.8) {7};
+\node[v] (0) at (0,-1.4) {0};\node[v] (1) at (1.6,-1.4) {1};\node[v] (2) at (0.8,-0.2) {2};
+\node[v] (3) at (4,-1.4) {3};\node[v] (4) at (5.6,-1.4) {4};\node[v] (5) at (4.8,-0.2) {5};
+\begin{scope}[on background layer]\node[grp,fit=(6)(7)]{};\node[grp,fit=(0)(1)(2)]{};\node[grp,fit=(3)(4)(5)]{};\end{scope}
+\draw[e] (0)--(1);\draw[e] (1)--(2);\draw[e] (2)--(0);\draw[e] (1)--(3);\draw[e] (3)--(4);\draw[e] (4)--(5);\draw[e] (5)--(3);
+\draw[e] (6) to[bend left=18] (7);\draw[e] (7) to[bend left=18] (6);\draw[e] (6)--(2);\draw[e] (7)--(5);
+\draw[->,very thick,ink!50] (6.7,0)--(7.6,0);
+\begin{scope}[xshift=8.6cm,t/.style={rounded corners=5pt,draw=ink,fill=soft,font=\small,minimum height=7mm,inner sep=5pt}]
+\node[t] (A) at (1.1,1.5) {6 7};\node[t] (B) at (0,-0.8) {0 1 2};\node[t] (C) at (2.4,-0.8) {3 4 5};
+\draw[e] (A)--(B);\draw[e] (A)--(C);\draw[e] (B)--(C);\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}
+The condensation has no directed cycle.
+\end{claim}
+\begin{proof}
+Suppose it had a cycle through two different SCCs $C$ and $D$. Inside an SCC we can walk from any vertex to any other. So by following the cycle we could go from any vertex of $C$ to any vertex of $D$, and back. Then $C$ and $D$ together would be one set of pairwise strongly connected vertices, which contradicts that $C$ was maximal.
+\end{proof}
+
+A direct method to find the SCCs is to search from every vertex, which gives the full reachability table, and then compare pairs. The searches alone cost $O(n(n+m))$. We will see two ways to do it in $O(n+m)$. Both rest on a depth-first search (DFS). Kosaraju's algorithm is easier to believe, and Tarjan's needs only one pass.
+
+\section{Kosaraju: start in the right place}
+
+Search from a vertex $s$ and collect everything it reaches. We get the SCC of $s$, and also every SCC further down in the condensation. In the picture, a search from 0 finds $\{0,1,2\}$ and $\{3,4,5\}$ mixed together. If we start from 3 instead, we get exactly $\{3,4,5\}$, because no edge leaves that SCC. With that one crossed out, a search from 0 gives exactly $\{0,1,2\}$.
+
+\begin{idea}
+If we search from the SCCs in an order in which every SCC comes after all the SCCs it has edges to, each search collects exactly one SCC.
+\end{idea}
+
+That order is a reversed topological order of the condensation, which we do not know yet. But a DFS leaves a trace of it. Say that a vertex \emph{finishes} when its DFS call returns.
+
+\begin{lemma}
+Run a DFS over the whole graph, starting again from an unvisited vertex until all are visited. If $C$ and $D$ are different SCCs with an edge from $C$ to $D$, then the last vertex of $C$ to finish does so after every vertex of $D$ has finished.
+\end{lemma}
+\begin{proof}
+Let $x$ be the first vertex visited in $C \cup D$. We use this fact: if at the moment $x$ is visited there is a path from $x$ to $y$ through unvisited vertices, then $y$ is visited and finishes before $x$ finishes. (Otherwise look at the first vertex on that path not visited during the call at $x$. The vertex before it was visited during the call and would have looked at it.)
+
+If $x \in C$, it reaches all of $C$ and all of $D$ through vertices that are still unvisited. A path from $x$ to a vertex of $C \cup D$ can indeed stay inside $C \cup D$: walk inside $C$ to the start of the edge, cross it, walk inside $D$. And a path between two vertices of the same SCC never leaves it, because every vertex on it could get back. So $x$ finishes last of all.
+
+If $x \in D$, then all of $D$ finishes before $x$ does or at that moment. No vertex of $C$ is reached from $D$, since that would make $C$ and $D$ one SCC. So all of $C$ is visited after $x$ finishes.
+\end{proof}
+
+So the vertex that finishes last overall lies in an SCC with no incoming edges from others. This is the wrong end of the order: we wanted an SCC with no \emph{outgoing} edges. The fix is to turn all edges around. Reversing every edge keeps the SCCs the same, since a path there and a path back just swap roles, and it swaps incoming with outgoing.
+
+This gives the algorithm.
+\begin{enumerate}
+\item Run a DFS on the graph and write down the vertices as they finish.
+\item Go through that list from the last to the first. From each vertex that has no component yet, search along \emph{reversed} edges through vertices without a component. Everything found is one SCC.
+\end{enumerate}
+
+\begin{proof}[Proof that step 2 is correct]
+Suppose all searches so far collected exactly one SCC each, and we start a new one at $s$ in the SCC $C$. None of $C$ is taken, so all of $C$ is found. Suppose the search left $C$. It would walk backwards along some edge $B \to C$ into an SCC $B$ that is not yet taken. By the lemma, some vertex of $B$ finished after all of $C$, so it came earlier in our list, and $B$ was already taken. This is a contradiction.
+\end{proof}
+
+\begin{example}
+In the graph above, let the DFS try start vertices in increasing order and neighbours in increasing order.
+
+\textbf{Pass 1.} From 0 it goes to 1 and then 2, where it is stuck, so 2 finishes. Back at 1 it goes to 3, 4, 5. Then 5, 4, 3, 1, 0 finish in this order. The next start is 6. Its neighbour 2 is visited, so it goes to 7, and 7 and 6 finish. The list is
+\[ 2,\ 5,\ 4,\ 3,\ 1,\ 0,\ 7,\ 6. \]
+\textbf{Pass 2}, reading from the right and walking edges backwards:
+\begin{itemize}
+\item from 6: the only edge into 6 comes from 7, and the only edge into 7 from 6. Component $\{6,7\}$.
+\item 7 is taken. From 0: back to 2, and from 2 back to 1 (6 is taken). Component $\{0,1,2\}$.
+\item 1 is taken. From 3: back to 5 (1 is taken), then to 4 (7 is taken). Component $\{3,4,5\}$.
+\end{itemize}
+\end{example}
+
+\cppfile{scc/kosaraju.hpp}{Kosaraju's algorithm}
+
+As a bonus, the components come out in topological order. An edge $B \to C$ between components means that $B$ was taken first, so it has the smaller number. Many applications use this order directly.
+
+Each pass looks at every vertex once and at every edge once, so the cost is $O(n+m)$. The two passes also explain the memory: we store the graph twice.
+
+\section{Tarjan: one pass with a stack}
+
+Look again at pass 1 above. When the call at 3 returned, the vertices 3, 4, 5 had all been visited and none of them had a way back to 0, 1 or 2. At that moment we could have announced $\{3,4,5\}$ as an SCC. Tarjan's algorithm detects such moments.
+
+Number the vertices in the order in which they are visited: $\mathrm{tin}[v]$ is the number of vertices visited before $v$. The \emph{subtree} of $v$ consists of all vertices first visited during the call at $v$, including $v$. Call the first visited vertex of an SCC its \emph{head}.
+
+\begin{lemma}
+All vertices of an SCC lie in the subtree of its head.
+\end{lemma}
+\begin{proof}
+When the head $h$ is visited, the rest of its SCC is unvisited. There is a path from $h$ to each of its vertices that stays in the SCC, so by the fact in the proof of the previous lemma they are all visited during the call at $h$.
+\end{proof}
+
+So the SCC of $h$ is the subtree of $h$ minus the SCCs that have their head further down. Keep a stack of visited vertices. If each SCC is popped off when the call at its head ends, then at the end of the call at $h$ exactly the SCC of $h$ is lying on top.
+
+It remains to recognise a head. If $v$ is not a head, then some vertex of its SCC was visited earlier, and there must be a way from $v$ back to it.
+
+\begin{definition}
+A vertex is \emph{open} from the moment it is visited until its SCC is popped. The value $\mathrm{low}[v]$ is the smallest among $\mathrm{tin}[v]$ and all $\mathrm{tin}[u]$ where an edge goes from the subtree of $v$ to a vertex $u$ that is open when the edge is looked at.
+\end{definition}
+
+This resembles the low-link of \chref{bridges-articulation}, with one new condition. In a directed graph an edge can lead to a vertex that is already finished and has no way back to us. Such edges must be ignored, and ``open'' is the test that filters them out.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},done/.style={v,fill=black!12,text=black!55},n/.style={font=\scriptsize,text=ink},t/.style={thick,ink!75,-{Stealth[length=2.1mm]}},b/.style={thick,leaf,-{Stealth[length=2.1mm]}},xx/.style={thick,accent,dashed,-{Stealth[length=2.1mm]}}]
+\node[done] (0) at (0,0) {0};\node[done] (1) at (0,-1.3) {1};\node[done] (2) at (-1.2,-2.6) {2};\node[done] (3) at (1.2,-2.6) {3};\node[done] (4) at (1.2,-3.9) {4};\node[done] (5) at (1.2,-5.2) {5};
+\node[v] (6) at (4.6,0) {6};\node[v] (7) at (4.6,-1.5) {7};
+\draw[t] (0)--(1);\draw[t] (1)--(2);\draw[t] (1)--(3);\draw[t] (3)--(4);\draw[t] (4)--(5);\draw[t] (6)--(7);
+\draw[b] (2) to[bend left=30] (0);\draw[b] (5) to[bend left=45] (3);\draw[b] (7) to[bend right=38] (6);
+\draw[xx] (6) .. controls (2.8,-1) and (1,-1.6) .. (2);\draw[xx] (7) to[bend left=20] (5);
+\node[n,right=0.5mm of 0] {0/0};\node[n,right=0.5mm of 1,yshift=1mm] {1/0};\node[n,below=0.5mm of 2] {2/0};\node[n,right=1mm of 3] {3/3};\node[n,right=1mm of 4] {4/3};\node[n,below=0.5mm of 5] {5/3};\node[n,right=1mm of 6,yshift=1mm] {6/6};\node[n,right=1mm of 7,yshift=-1mm] {7/6};
+\end{tikzpicture}
+
+\small The DFS on our example, with $\mathrm{tin}$/$\mathrm{low}$ next to each vertex. Blue edges visit a new vertex and green edges lead to an open one. Dashed edges lead to closed vertices and are ignored.
+\end{center}
+
+\begin{example}[Worked example: the stack]
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xll@{}}
+\toprule
+What happens & Stack & Popped\\\midrule
+visit 0, 1, 2; edge $2\to0$ gives $\mathrm{low}[2]=0$ & 0 1 2 & \\
+back to 1, visit 3, 4, 5; edge $5\to3$ gives $\mathrm{low}[5]=3$ & 0 1 2 3 4 5 & \\
+4 gets low 3; the call at 3 ends with $\mathrm{low}[3]=\mathrm{tin}[3]=3$ & 0 1 2 & 5, 4, 3\\
+$\mathrm{low}[1]=\min(1, 0, 3)=0$; the call at 0 ends with low 0 & (empty) & 2, 1, 0\\
+visit 6; edge $6\to2$ leads to a closed vertex, ignored & 6 & \\
+visit 7; edge $7\to5$ ignored, edge $7\to6$ gives $\mathrm{low}[7]=6$ & 6 7 & \\
+the call at 6 ends with $\mathrm{low}[6]=\mathrm{tin}[6]=6$ & (empty) & 7, 6\\\bottomrule
+\end{tabularx}
+\end{center}
+If the edge $6 \to 2$ had not been ignored, $\mathrm{low}[6]$ would have become 2, and $\{6,7\}$ would never have been popped.
+\end{example}
+
+\subsection{Correctness}
+
+\begin{theorem}
+When the call at $v$ ends, $\mathrm{low}[v] = \mathrm{tin}[v]$ if and only if $v$ is the head of its SCC. In that case, popping the stack down to $v$ removes exactly this SCC.
+\end{theorem}
+\begin{proof}
+We take the calls in the order in which they end, and assume the statement for all calls that ended before the one at $v$. In particular, everything popped so far was a complete SCC, popped at the end of the call at its head.
+
+\textbf{If $v$ is a head.} Suppose $\mathrm{low}[v] < \mathrm{tin}[v]$. Then $v$ reaches an open vertex $u$ that was visited before $v$. Let $h$ be the head of the SCC of $u$. It was visited no later than $u$, and since $u$ is open, the call at $h$ has not ended. A call that began before the one at $v$ and has not ended contains it, so $h$ reaches $v$. Together, $v$ reaches $u$, $u$ reaches $h$ and $h$ reaches $v$. So $h$ is in the SCC of $v$ and was visited earlier, which contradicts that $v$ is its head. Hence $\mathrm{low}[v] = \mathrm{tin}[v]$.
+
+What gets popped is $v$ and all open vertices visited after it. These include the SCC of $v$ by the last lemma. Take any other vertex $w$ in the subtree of $v$, and let $h$ be its head. If $h$ had been visited before $v$, the call at $h$ would contain the visit to $w$ and therefore the call at $v$. Then $h$ reaches $v$, $v$ reaches $w$ and $w$ reaches $h$, which puts $w$ in the SCC of $v$. So $h$ was visited after $v$, its call has ended, and $w$ is no longer open.
+
+\textbf{If $v$ is not a head.} Let $h$ be the head of its SCC. By the lemma, the call at $h$ contains the one at $v$ and is still running, so the whole SCC is open once visited. Take a path from $v$ to $h$ and the first edge $x \to u$ on it that leaves the subtree of $v$. When the call at $x$ looked at this edge, $u$ was already visited, or it would have joined the subtree. As $u$ is not in the subtree, it was visited before $v$. It is on a path from $v$ to $h$, so it belongs to the SCC and is open. Therefore $\mathrm{low}[v] \le \mathrm{tin}[u] < \mathrm{tin}[v]$.
+\end{proof}
+
+\cppfile{scc/tarjan.hpp}{Tarjan's algorithm}
+
+A component is popped only after all the components it reaches. So Tarjan numbers them from the bottom of the condensation upwards, and the last line of the constructor flips the numbers to match the code for Kosaraju. The array \code{comp} doubles as the marker for closed vertices. Every vertex is pushed once and popped once, and every edge is looked at once: $O(n+m)$ again.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Forgetting the open test.} Without \code{comp[u] == -1}, vertices with edges into finished components get a $\mathrm{low}$ that is too small and are never popped at the right time.
+\item \textbf{Assuming an order of numbers.} Published versions differ: some number the components in topological order, others in reverse. Check which one you are using before you loop over components.
+\item \textbf{Local crashes.} A path of 200\,000 vertices makes the recursion 200\,000 calls deep. See the note on the stack limit in \chref{bridges-articulation}.
+\end{itemize}
+\end{pitfall}
+
+\section{Working on the condensation}
+
+Most uses of SCCs follow the same pattern: solve the problem for acyclic graphs first, then decide what one merged node has to remember.
+
+Take this example. Every vertex $v$ has a number $\mathrm{value}[v]$, and we want, for every $v$, the smallest value among all vertices that $v$ reaches.
+
+If the graph is acyclic, let $\mathrm{best}[v]$ be the answer for $v$. It is the minimum of $\mathrm{value}[v]$ and $\mathrm{best}[u]$ over all edges $v \to u$, computed with later vertices first. With cycles, this rule would refer to itself. But all vertices of an SCC reach the same vertices, so they share one answer. Give each component the smallest value inside it and run the same rule on the condensation. The components are numbered in topological order, so we loop from the last number down.
+
+For the example graph with $\mathrm{value}[v] = 10 - v$, the components $\{6,7\}$, $\{0,1,2\}$, $\{3,4,5\}$ have smallest values 3, 8 and 5. Working backwards, $\{3,4,5\}$ keeps 5, then $\{0,1,2\}$ gets $\min(8,5) = 5$, and $\{6,7\}$ gets $\min(3,5,5) = 3$.
+
+\cppfile{scc/condensation.hpp}{Building the condensation and running a DP on it}
+
+The function \code{condensation} removes repeated edges by sorting, which adds a factor of $\log n$ in the worst case. A DP that takes a minimum or maximum does not mind repeats, so there one can skip this step.
+
+\begin{pitfall}[Watch out: counting reachable vertices]
+The minimum can be passed upwards because hearing about the same value twice is harmless. A \emph{count} is different. Suppose component 1 has edges to 2 and 3, and both have an edge to 4. Adding up the counts of 2 and 3 counts the vertices of 4 twice.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},e/.style={thick,ink!75,-{Stealth[length=2.1mm]}}]
+\node[v] (1) at (0,0) {1};\node[v] (2) at (1.6,0.6) {2};\node[v] (3) at (1.6,-0.6) {3};\node[v,fill=warm] (4) at (3.2,0) {4};
+\draw[e] (1)--(2);\draw[e] (1)--(3);\draw[e] (2)--(4);\draw[e] (3)--(4);
+\end{tikzpicture}
+\end{center}
+
+No algorithm close to linear time is known for counting the reachable vertices of every vertex in a general graph. For moderate sizes, store the reachable set of each component as a bitset, a packed array of bits. Combining two of them takes $n/64$ word operations, so the total is about $nm/64$. With $n = m = 50\,000$ this is roughly $4\cdot10^7$ operations, but the bitsets take over 300 MB unless the work is split into batches (\chref{bitset-tricks}).
+\end{pitfall}
+
+A different kind of question asks for a path through the graph that may repeat vertices and collects each vertex's reward once. Inside an SCC we can walk around and collect everything, so a merged node gets the sum of its rewards, and what remains is a best path in an acyclic graph.
+
+\begin{problems}
+\prob{CSES}{Flight Routes Check}{https://cses.fi/problemset/task/1682}{Easy}
+\prob{CSES}{Planets and Kingdoms}{https://cses.fi/problemset/task/1683}{Easy}
+\prob{Library Checker}{Strongly Connected Components}{https://judge.yosupo.jp/problem/scc}{Easy}
+\prob{Kattis}{Dominos}{https://open.kattis.com/problems/dominos}{Medium}
+\prob{Codeforces}{Checkposts}{https://codeforces.com/problemset/problem/427/C}{1700}
+\prob{AtCoder}{Endless Walk}{https://atcoder.jp/contests/abc245/tasks/abc245_f}{Medium}
+\prob{Kattis}{Proving Equivalences}{https://open.kattis.com/problems/equivalences}{Medium}
+\prob{Codeforces}{Reachability from the Capital}{https://codeforces.com/problemset/problem/999/E}{2000}
+\prob{Codeforces}{Ralph and Mushrooms}{https://codeforces.com/problemset/problem/894/E}{2100}
+\prob{USACO}{Grass Cownoisseur}{https://usaco.org/index.php?page=viewproblem2\&cpid=516}{Hard}
+\prob{Codeforces}{Falling Sand (Easy Version)}{https://codeforces.com/problemset/problem/1534/F1}{2500}
+\prob{oj.uz}{Keys}{https://oj.uz/problem/view/IOI21_keys}{Very hard}
+\end{problems}

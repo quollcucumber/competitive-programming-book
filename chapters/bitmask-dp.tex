@@ -1,0 +1,202 @@
+\chapter{Bitmask DP}\label{ch:bitmask-dp}
+\chapterinfo{3}{\chref{dp-introduction}, \chref{bit-manipulation}}{$O(2^n n)$ or $O(2^n n^2)$ for $n \le 20$; $O(3^n)$ for $n \le 17$}
+
+Sometimes the future depends on exactly \emph{which} elements have been used, and not only on how many. Then the state has to contain a set. A set of $n$ elements has $2^n$ subsets, so this only works for small $n$. But $2^n$ is far smaller than the $n!$ possible orders. For $n = 20$ it is about a million, against $2.4 \cdot 10^{18}$. If a problem has a limit such as $n \le 20$ next to much larger limits, this chapter is a good first guess.
+
+A subset of $\{0, 1, \dots, n-1\}$ is stored as an integer, its \emph{mask}: bit $i$ is 1 exactly when $i$ is in the set. The set $\{0, 2, 3\}$ is $1101$ in binary, which is $2^0 + 2^2 + 2^3 = 13$. We will write the set and the mask with the same letter $S$.
+\begin{center}\small
+\begin{tabular}{@{}ll@{\qquad}ll@{}}
+\toprule
+is $i$ in $S$? & \code{S >{}> i \& 1} & add $i$ & \code{S | 1 <{}< i}\\
+number of elements & \code{\_\_builtin\_popcount(S)} & remove $i$, which is in $S$ & \code{S \textasciicircum{} 1 <{}< i}\\
+smallest element & \code{\_\_builtin\_ctz(S)} & everything & \code{(1 <{}< n) - 1}\\\bottomrule
+\end{tabular}
+\end{center}
+One fact settles the order of computation: if $A$ is a proper subset of $B$, then its mask is a smaller number, because some ones are missing and nothing is added. So a plain loop over the masks from $0$ to $2^n - 1$ meets every set after all of its subsets.
+
+\section{The shortest round trip}
+
+There are $n$ cities, numbered $0$ to $n-1$. The road from $u$ to $v$ has length $d(u, v)$. We start in city 0, visit every other city exactly once and return to city 0. How short can the trip be? This is the travelling salesman problem (TSP).
+
+Trying all orders takes $(n-1)!$ trips. Think of a trip that is under way. Which part of its past matters for the rest? We must know where we are, and which cities are done. The \emph{order} in which they were visited no longer matters. Two half-finished trips that visited the same cities and stand in the same place have exactly the same possible continuations, so only the shorter one is worth keeping.
+
+City 0 is always the start, so leave it out of the set. Let $S$ be a nonempty set of other cities and $v$ a city in $S$. Define $B(S, v)$ as the length of the shortest path that starts in city 0, visits exactly the cities of $S$, and ends in $v$. The city before $v$ was some $u$ in $S$ without $v$, or city 0 if $v$ is alone:
+\[ B(\{v\}, v) = d(0, v), \qquad B(S, v) = \min_{u \in S,\ u \ne v} \bigl(B(S \setminus \{v\}, u) + d(u, v)\bigr). \]
+Here $S \setminus \{v\}$ means $S$ without $v$. Let $R$ be the set of all cities except 0. The trip ends with the road home, so the answer is the minimum of $B(R, v) + d(v, 0)$ over all $v$ in $R$.
+
+\begin{example}
+Four cities. Roads have the same length in both directions.
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink!70,fill=soft,minimum size=0.7cm,inner sep=0pt},e/.style={ink!45,thick},t/.style={accent,very thick},l/.style={font=\small,fill=mint!55,inner sep=1.5pt}]
+\node[v] (0) at (0,2.4) {0};\node[v] (1) at (3.4,2.4) {1};\node[v] (2) at (3.4,0) {2};\node[v] (3) at (0,0) {3};
+\draw[t] (0)--node[l]{4}(1);\draw[t] (1)--node[l]{3}(2);\draw[t] (2)--node[l]{2}(3);\draw[t] (3)--node[l]{5}(0);
+\draw[e] (0)--node[l,pos=0.3]{6}(2);\draw[e] (1)--node[l,pos=0.3]{8}(3);
+\node[anchor=west,font=\small] at (4.4,1.2) {\begin{tabular}{@{}lccc@{}}
+\toprule $S$ & $B(S,1)$ & $B(S,2)$ & $B(S,3)$\\\midrule
+$\{1\}$ & 4 & &\\ $\{2\}$ & & 6 &\\ $\{3\}$ & & & 5\\
+$\{1,2\}$ & 9 & 7 &\\ $\{1,3\}$ & 13 & & 12\\ $\{2,3\}$ & & 7 & 8\\
+$\{1,2,3\}$ & 10 & 14 & 9\\\bottomrule\end{tabular}};
+\end{tikzpicture}
+\end{center}
+For $B(\{1,2,3\}, 3)$ the previous city is 1 or 2, and the set before was $\{1, 2\}$. That gives $9 + 8 = 17$ or $7 + 2 = 9$. Going home from the last row costs $10 + 4$, $14 + 6$ or $9 + 5$. The best is 14, for example with the trip $0, 1, 2, 3, 0$.
+\end{example}
+
+\textbf{Correctness.} The proof is by induction on the size of $S$. A best path for $(S, v)$ consists of a path for $(S \setminus \{v\}, u)$ and one more road. If the first part were not shortest, we could replace it by a shorter one. The replacement visits the same set of cities, so no city is visited twice and the result is still allowed. This is where the set in the state is needed. With only the \emph{number} of visited cities, the replacement could contain $v$ already.
+
+\textbf{Cost.} Let $k = n - 1$. There are at most $2^k k$ states with fewer than $k$ choices each, so the time is $O(2^n n^2)$ and the memory $O(2^n n)$. For $n = 20$ there are about $2^{19} \cdot 19 \approx 10^7$ states, which is 80 MB with \code{long long}. Memory is often the tighter limit.
+
+The code pushes values forward: from each finished state it tries every next city.
+
+\cppfile{bitmask-dp/tsp.hpp}{Shortest round trip with the route}
+
+Variations need only small changes. If the trip may end anywhere, take the minimum of $B(R, v)$ without the road home. If any start is allowed, begin with $B(\{v\}, v) = 0$ for all cities and keep all $n$ of them in the set. If cities may be visited several times, first replace $d$ by the shortest distances between all pairs (\chref{bellman-ford-floyd}).
+
+\section{When the size of the set tells you the rest}
+
+There are $n$ people and $n$ jobs. Person $i$ asks for the price $c(i, j)$ to do job $j$. Everyone gets exactly one job. Find the smallest total price.
+
+Giving each person in turn the cheapest free job can fail. Take the prices
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule & job 0 & job 1 & job 2\\\midrule
+person 0 & 3 & 2 & 7\\ person 1 & 6 & 3 & 9\\ person 2 & 5 & 8 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+Then the greedy choices are $2 + 6 + 4 = 12$, but $3 + 3 + 4 = 10$ is possible.
+
+Handle the people in the fixed order $0, 1, 2, \dots$. To continue we must know which jobs are taken and which person is next. But if the set of taken jobs is $S$, then $|S|$ people have been served, where $|S|$ is the number of elements of $S$. So the next person is number $|S|$, and the set alone is a complete state. Let $A(S)$ be the smallest price for giving exactly the jobs in $S$ to the first $|S|$ people. The last of them got some job $j$ in $S$:
+\[ A(\emptyset) = 0, \qquad A(S) = \min_{j \in S} \bigl(A(S \setminus \{j\}) + c(|S| - 1, j)\bigr). \]
+\begin{center}
+\begin{tikzpicture}[s/.style={draw=ink!60,fill=white,rounded corners=2pt,minimum width=1.75cm,minimum height=0.62cm,font=\small},b/.style={s,fill=mint},e/.style={-{Stealth},ink!40},g/.style={-{Stealth},accent,very thick},l/.style={font=\scriptsize,fill=white,inner sep=1pt}]
+\node[b] (0) at (0,0) {$\emptyset$: 0};
+\node[b] (a) at (3.8,1.5) {$\{0\}$: 3};\node[s] (b) at (3.8,0) {$\{1\}$: 2};\node[s] (c) at (3.8,-1.5) {$\{2\}$: 7};
+\node[b] (ab) at (7.8,1.5) {$\{0,1\}$: 6};\node[s] (ac) at (7.8,0) {$\{0,2\}$: 12};\node[s] (bc) at (7.8,-1.5) {$\{1,2\}$: 10};
+\node[b] (abc) at (11.8,0) {$\{0,1,2\}$: 10};
+\draw[g] (0)--node[l]{3}(a);\draw[e] (0)--node[l]{2}(b);\draw[e] (0)--node[l]{7}(c);
+\draw[g] (a)--node[l]{3}(ab);\draw[e] (a)--node[l,pos=0.25]{9}(ac);\draw[e] (b)--node[l,pos=0.25]{6}(ab);\draw[e] (b)--node[l,pos=0.25]{9}(bc);\draw[e] (c)--node[l,pos=0.25]{6}(ac);\draw[e] (c)--node[l]{3}(bc);
+\draw[g] (ab)--node[l]{4}(abc);\draw[e] (ac)--node[l]{8}(abc);\draw[e] (bc)--node[l]{5}(abc);
+\foreach \x/\t in {1.9/person 0,5.8/person 1,9.8/person 2}{\node[font=\small,text=gray] at (\x,2.3) {\t};}
+\end{tikzpicture}
+\end{center}
+Every order of handing out jobs is a path from left to right, and the red path is the cheapest. The time is $O(2^n n)$. The function below also allows more jobs than people.
+
+\cppfile{bitmask-dp/assignment.hpp}{Assigning jobs to people}
+
+For large $n$ there is a polynomial method, see \chref{hungarian}. The DP is still useful, because extra rules are easy to add. It can also count: replace the minimum by a sum, and it gives the number of ways to match people with jobs, for which no polynomial method is known.
+
+\section{Orders whose cost depends on what came before}
+
+You have $n$ jobs and do them one after another, without breaks. Job $i$ takes time $t_i$, has a deadline $e_i$, and costs $w_i \ge 0$ for each unit of time by which it is late. Which order is cheapest?
+
+The cost of a job depends on when it finishes. That is the sum of the times of all jobs up to and including it. The sum depends on the \emph{set} of these jobs, not on their order. So let $J(S)$ be the smallest cost if the jobs in $S$ are done first, and let $T(S)$ be the sum of $t_i$ over $S$. Choose which job $i$ of $S$ is the last:
+\[ J(\emptyset) = 0, \qquad J(S) = \min_{i \in S} \bigl(J(S \setminus \{i\}) + w_i \max(0,\ T(S) - e_i)\bigr). \]
+For times $3, 2, 4$, deadlines $3, 4, 6$ and prices $1, 3, 2$, the best order is job 1, job 2, job 0. They finish at times 2, 6 and 9, and only job 0 is late, by 6 units at price 1.
+
+\cppfile{bitmask-dp/job_order.hpp}{Cheapest order of jobs}
+
+Note how $T(S)$ is computed for all sets in $O(2^n)$: remove the lowest element, and the rest is a smaller mask that is already done. Computing it from scratch for each set would cost another factor of $n$. Many quantities can be prepared like this.
+
+The general rule: if the price of putting an element in the next place depends only on the set of elements before it, there are $2^n$ states instead of $n!$ orders. If it also depends on the element directly before, add that element to the state, as in the round trip.
+
+\section{Splitting a set into groups}
+
+Now $n$ elements are to be divided into groups. Every nonempty set $T$ has a known price $g(T)$ for being one group. Each element must be in exactly one group, and the number of groups is free. Minimise the total price.
+
+Let $M(S)$ be the smallest price for dividing the set $S$. Choose one group $T$ and divide the rest:
+\[ M(\emptyset) = 0, \qquad M(S) = \min_{\emptyset \ne T \subseteq S} \bigl(g(T) + M(S \setminus T)\bigr). \]
+So we have to go through all subsets $T$ of $S$, for every $S$.
+
+\subsection{Going through the subsets of a set}
+
+This loop visits exactly the nonempty subsets of $S$, from large to small:
+\begin{center}\code{for (int T = S; T > 0; T = (T - 1) \& S)}\end{center}
+Subtracting 1 turns the lowest 1 of $T$ into 0 and all zeros below it into ones. The \code{\& S} then deletes the ones that do not belong to $S$. The result is the largest subset of $S$ that is smaller than $T$. For $S = 1011$ the loop gives
+\[ 1011,\ 1010,\ 1001,\ 1000,\ 0011,\ 0010,\ 0001. \]
+A more detailed explanation is in \chref{bit-manipulation}.
+
+\subsection{Why the total is \texorpdfstring{$3^n$}{3\^{}n}}
+
+There are $2^n$ sets with up to $2^n$ subsets each. That suggests $4^n$, but most sets are much smaller than the full one.
+
+\begin{theorem}
+The number of pairs $(T, S)$ with $T \subseteq S \subseteq \{0, \dots, n-1\}$ is $3^n$.
+\end{theorem}
+\begin{proof}
+Look at one element. It is in both $T$ and $S$, or only in $S$, or in neither. The fourth combination, in $T$ but not in $S$, is not allowed. Every element chooses one of these three possibilities independently of the others, and the choices determine the pair. So there are $3 \cdot 3 \cdots 3 = 3^n$ pairs.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum size=0.75cm,font=\small},x=0.75cm,y=0.75cm]
+\foreach \x/\a/\b/\f in {0/1/1/leaf!30,1/0/1/soft,2/0/0/white,3/1/1/leaf!30,4/0/1/soft}{\node[c,fill=\f] at (\x,0) {\b};\node[c,fill=\f] at (\x,-1) {\a};}
+\node[left,font=\small] at (-0.7,0) {$S$};\node[left,font=\small] at (-0.7,-1) {$T$};
+\node[anchor=west,font=\small,align=left] at (5.2,-0.5) {Each column is $\binom11$, $\binom10$ or $\binom00$.\\Five columns give $3^5 = 243$ pairs.};
+\end{tikzpicture}
+\end{center}
+Here is a second way to see it. There are $\binom{n}{k}$ sets of size $k$, and each has $2^k$ subsets. By the binomial theorem the total is $\sum_{k=0}^{n} \binom nk 2^k\, 1^{n-k} = (2 + 1)^n$.
+
+For $n = 15$ this is 14 million, and for $n = 17$ it is 129 million. $4^{17}$ would be 17 billion.
+
+\subsection{Fixing one element}
+
+The recurrence does more work than necessary. The division into groups $\{0\}, \{1\}, \{2\}$ is found again and again, once for each choice of the first group. To find each division only once, decide that $T$ is the group that contains the \emph{smallest} element of $S$. There always is such a group, so nothing is lost. A set $S$ of size $k \ge 1$ now has only $2^{k-1}$ choices of $T$, half as many as before. Together this is $(3^n - 1)/2$ steps.
+
+If you want to \emph{count} divisions, this rule is not just faster but necessary. Without it, a division into $q$ groups is counted $q!$ times.
+
+\begin{example}
+Three elements with values $1, 4, 6$. A group costs $5$ plus the square of the difference between its largest and smallest value. As masks (element 0 is the lowest bit) the prices are:
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+mask & 001 & 010 & 011 & 100 & 101 & 110 & 111\\\midrule
+values & 1 & 4 & 1, 4 & 6 & 1, 6 & 4, 6 & 1, 4, 6\\
+$g$ & 5 & 5 & 14 & 5 & 30 & 9 & 30\\
+$M$ & 5 & 5 & 10 & 5 & 10 & 9 & 14\\\bottomrule
+\end{tabular}
+\end{center}
+For $S = 111$ the group with element 0 can be $111$, $101$, $011$ or $001$. The totals are $30$, $30 + 5$, $14 + 5$ and $5 + 9$. So the best is $14$: the groups are $\{1\}$ and $\{4, 6\}$.
+\end{example}
+
+\cppfile{bitmask-dp/partition.hpp}{Cheapest division into groups}
+
+If exactly $q$ groups are required, add the number of groups to the state. That multiplies the time by $q$. If only some sets are allowed as groups, give the others an infinite price, small enough that adding two of them does not overflow.
+
+When the operation is counting or summing, sums over all pairs $T \subseteq S$ can be computed even faster, see \chref{sos-dp} and \chref{walsh-hadamard}.
+
+\section{What fits into the limits}
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+State and work & Time & Realistic $n$\\\midrule
+set, choose one element & $2^n n$ & 20 to 22\\
+set and last element, choose the next & $2^n n^2$ & 18 to 20\\
+set, choose a subset & $3^n$ & 15 to 17\\
+list of all orders & $n!\,$ & 10 or 11\\\bottomrule
+\end{tabular}
+\end{center}
+These are guides for a limit of a few seconds. If $n$ is about 40, a table over all subsets is impossible, but splitting the elements into two halves may work (\chref{meet-in-the-middle}). If the elements are cells of a narrow grid, the set often only needs to describe the border between the finished part and the rest (\chref{broken-profile-dp}).
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Operator precedence.} \code{S \& 1 <{}< i == 0} is read as \code{S \& ((1 <{}< i) == 0)}. Write \code{!(S >{}> i \& 1)}.
+\item \textbf{Large masks.} \code{1 <{}< i} is an \code{int}. With more than 30 elements, use \code{1LL <{}< i}.
+\item \textbf{Memory.} $2^{20} \cdot 20$ values of type \code{long long} take 168 MB. Use \code{int} if the values allow it, or leave out the fixed start.
+\item \textbf{Unreachable states.} Skip them, or make sure that infinity plus a price does not overflow.
+\item \textbf{The empty subset.} The usual loop stops before $T = 0$. If the empty set is a valid choice, handle it separately, as the code above does.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Hamiltonian Flights}{https://cses.fi/problemset/task/1690}{Easy}
+\prob{AtCoder}{Traveling Salesman among Aerial Cities}{https://atcoder.jp/contests/abc180/tasks/abc180_e}{Easy}
+\prob{Codeforces}{Kefa and Dishes}{https://codeforces.com/problemset/problem/580/D}{1800}
+\prob{USACO}{Guard Mark}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=494}{Medium}
+\prob{Codeforces}{Shuffling Songs}{https://codeforces.com/problemset/problem/1950/G}{1900}
+\prob{Codeforces}{Fish}{https://codeforces.com/problemset/problem/16/E}{1900}
+\prob{AtCoder}{Close Group}{https://atcoder.jp/contests/abc187/tasks/abc187_f}{Medium}
+\prob{CSES}{Elevator Rides}{https://cses.fi/problemset/task/1653}{Medium}
+\prob{oj.uz}{Bank}{https://oj.uz/problem/view/IZhO14_bank}{Medium}
+\prob{Codeforces}{Keyboard Purchase}{https://codeforces.com/problemset/problem/1238/E}{2200}
+\prob{Codeforces}{Team Building}{https://codeforces.com/problemset/problem/1316/E}{2300}
+\prob{Codeforces}{Make It Ascending}{https://codeforces.com/problemset/problem/1342/F}{3000}
+\end{problems}

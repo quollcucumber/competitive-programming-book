@@ -1,0 +1,243 @@
+\chapter{Prefix Sums and Difference Arrays}\label{ch:prefix-sums}
+\chapterinfo{1}{\chref{complexity}, \chref{cpp-toolkit}}{$O(n)$ preparation, $O(1)$ per range sum, $O(1)$ per range update}
+
+You are given an array $a$ of $n$ numbers and then $q$ questions. Each question gives two positions $l$ and $r$ and asks for the sum of the elements from $l$ up to but not including $r$. The array never changes.
+
+Adding up each range from scratch costs up to $n$ steps per question. With $n = q = 200\,000$ the total could be $4 \cdot 10^{10}$ steps. Most of that is repeated work, since two long ranges usually share most of their elements. With a little preparation, every question can be answered with one subtraction.
+
+\section{Sums from the start}
+
+Think of the sums that begin at position $0$. Define
+\[ p[i] = a[0] + a[1] + \dots + a[i-1], \]
+the sum of the first $i$ elements. This is called a \emph{prefix sum}, because a prefix of an array is a piece that starts at the beginning. In particular $p[0] = 0$, the sum of no elements, and $p[n]$ is the sum of everything. The array $p$ has $n+1$ entries.
+
+\begin{idea}
+The first $r$ elements are the first $l$ elements followed by exactly the ones we want. So
+\[ a[l] + a[l+1] + \dots + a[r-1] = p[r] - p[l]. \]
+\end{idea}
+
+Computing $p$ takes one pass, because $p[i+1] = p[i] + a[i]$.
+
+\begin{example}
+Let $a = [3, -1, 4, 1, -5, 2]$.
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum width=1.1cm,minimum height=0.65cm,font=\small}]
+\foreach \v/\f [count=\i from 0] in {3/white,-1/mint,4/mint,1/mint,-5/mint,2/white}{
+ \node[c,fill=\f] at (\i*1.1+0.55,0){$\v$};\node[font=\scriptsize,text=gray] at (\i*1.1+0.55,0.5){\i};}
+\foreach \v [count=\i from 0] in {0,3,2,6,7,2,4}{
+ \draw[ink!40] (\i*1.1,-0.33)--(\i*1.1,-0.75);\node[font=\small] at (\i*1.1,-1){$\v$};\node[font=\scriptsize,text=gray] at (\i*1.1,-1.4){\i};}
+\node[anchor=east] at (-0.6,0){$a$};\node[anchor=east] at (-0.6,-1){$p$};
+\draw[accent,thick] (1.1,-1) circle (0.23);\draw[accent,thick] (5.5,-1) circle (0.23);
+\end{tikzpicture}
+\end{center}
+
+The entries of $p$ sit on the borders between cells: $p[i]$ is the total of everything to the left of border $i$. The shaded range is $l = 1$, $r = 5$, with elements $-1, 4, 1, -5$. Its sum is $p[5] - p[1] = 2 - 3 = -1$, and adding the four elements gives the same.
+\end{example}
+
+The picture is also a good way to avoid off-by-one mistakes. A range is what lies between two borders, and its length is the difference $r - l$ of the border numbers. The range $[l, r)$ is called \emph{half-open}: position $l$ belongs to it and position $r$ does not. If a problem gives both ends included and counted from $1$, say from $x$ to $y$, then the borders are $l = x - 1$ and $r = y$.
+
+\cppfile{prefix-sums/prefix1d.hpp}{Prefix sums}
+
+\subsection{Which operations allow this?}
+
+We were able to remove the first $l$ elements from $p[r]$ because subtraction undoes addition. Any operation that can be undone will do. A useful one is xor, written $\oplus$. It works on each binary digit separately: a digit of $x \oplus y$ is $1$ when the digits of $x$ and $y$ differ, and $0$ when they agree. (See \chref{bit-manipulation}.) From this rule, $x \oplus x = 0$ for every $x$, so xor undoes itself. If $p[i] = a[0] \oplus \dots \oplus a[i-1]$, then
+\[ a[l] \oplus \dots \oplus a[r-1] = p[r] \oplus p[l], \]
+since the first $l$ elements occur in both terms and cancel. For $a = [5, 3, 6, 3]$ the prefix xors are $0, 5, 6, 0, 3$, and the last three elements give $p[4] \oplus p[1] = 3 \oplus 5 = 6$. Checking, $3 \oplus 6 \oplus 3 = 6$.
+
+The maximum cannot be undone. If the largest of the first $r$ elements is $9$, and so is the largest of the first $l$, we learn nothing about the elements between them. For range maximum you need a different tool, such as the sparse table in \chref{sparse-table}. Products can be undone by division as long as nothing is zero, and modulo a prime you can divide using \chref{modular-arithmetic}.
+
+\section{Counting subarrays with a given sum}
+
+Here is a question with no query list at all. How many non-empty subarrays (ranges of neighbouring elements) have a sum of exactly $S$? Elements may be negative, so the sliding window of \chref{two-pointers} does not apply.
+
+There are about $n^2/2$ subarrays, and prefix sums alone let us check each in $O(1)$, which is still $O(n^2)$. But look at what we are asking. The subarray $[l, r)$ has sum $S$ exactly when $p[r] - p[l] = S$, that is, when
+\[ p[l] = p[r] - S. \]
+Fix $r$. The right side is now a known number. So the question is how often that number occurs among $p[0], p[1], \dots, p[r-1]$. If we go through $r$ from left to right and keep a table that counts how often each prefix sum has appeared so far, one lookup answers it.
+
+\begin{example}
+Let $a = [2, 1, -1, 2, 1, -3]$ and $S = 3$. The prefix sum $p[0] = 0$ goes into the table before we start.
+
+\begin{center}\small
+\begin{tabular}{@{}cccccl@{}}
+\toprule
+$r$ & $a[r-1]$ & $p[r]$ & needed: $p[r]-3$ & found & subarrays ending here\\\midrule
+1 & $2$ & 2 & $-1$ & 0 & \\
+2 & $1$ & 3 & $0$ & 1 (at $l=0$) & $[2, 1]$\\
+3 & $-1$ & 2 & $-1$ & 0 & \\
+4 & $2$ & 4 & $1$ & 0 & \\
+5 & $1$ & 5 & $2$ & 2 (at $l=1$ and $l=3$) & $[1,-1,2,1]$ and $[2,1]$\\
+6 & $-3$ & 2 & $-1$ & 0 & \\\bottomrule
+\end{tabular}
+\end{center}
+The answer is 3.
+\end{example}
+
+\cppfile{prefix-sums/count_sum.hpp}{Counting subarrays with a given sum}
+
+Every pair $l < r$ is considered once, at the step for its right end, so nothing is missed and nothing is counted twice. The order of the last two actions in the loop matters: we look up first and insert $p[r]$ afterwards. If we inserted first, then for $S = 0$ each $r$ would find itself and we would count empty subarrays. Each step costs one or two operations on a \code{map}, so the total is $O(n \log n)$.
+
+This is worth remembering as a general move. \emph{Turn a condition on a subarray into a condition on two prefix values, fix the right one, and ask a data structure about the left one.} Only the question to the structure changes:
+
+\begin{itemize}
+\item For the \emph{longest} subarray with sum $S$, the table stores the earliest position where each prefix sum occurs.
+\item For subarrays whose xor is $S$, we need $p[l] = p[r] \oplus S$, and the rest of the code is the same.
+\item For the number of subarrays with sum \emph{at least} $S$, we need to know how many earlier values are at most $p[r] - S$. A table of exact values cannot tell us that, but a Fenwick tree can (\chref{fenwick-tree}).
+\end{itemize}
+
+\section{Two dimensions}
+
+Now let $a$ be a grid of numbers with $R$ rows and $C$ columns, and let each question ask for the sum of a rectangle. Rows and columns are numbered from $0$. The rectangle has rows $r_1, \dots, r_2 - 1$ and columns $c_1, \dots, c_2 - 1$, so again we name it by its borders.
+
+Define $p[i][j]$ as the sum of all cells in the first $i$ rows and the first $j$ columns. It is the total of the rectangle between the top left corner of the grid and the point where row border $i$ meets column border $j$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.55,font=\small]
+\foreach \x/\op in {0/,6.6/$-$,13.2/$-$,19.8/$+$}{\node at (\x-0.8,-1.8){\op};}
+\foreach \x/\w/\h/\l in {0/4/3/{$p[r_2][c_2]$},6.6/4/1/{$p[r_1][c_2]$},13.2/1.5/3/{$p[r_2][c_1]$},19.8/1.5/1/{$p[r_1][c_1]$}}{
+ \fill[soft] (\x,0) rectangle (\x+\w,-\h);
+ \draw[ink!50] (\x,0) rectangle (\x+5,-3.8);
+ \draw[accent,thick] (\x+1.5,-1) rectangle (\x+4,-3);
+ \fill[ink] (\x+\w,-\h) circle (0.12);
+ \node at (\x+2.5,-4.5){\l};}
+\end{tikzpicture}
+\end{center}
+
+The wanted rectangle is outlined, and each shaded area is one prefix sum. Begin with the big area ending at the lower right corner. It contains the wanted cells, a strip above them and a strip to the left. Subtract both strips together with the corner area they share. That corner has now been removed twice, so add it back once:
+\[ \text{sum} = p[r_2][c_2] - p[r_1][c_2] - p[r_2][c_1] + p[r_1][c_1]. \]
+
+To compute $p$, use the same picture for a single cell. The area up to $(i+1, j+1)$ is the cell $a[i][j]$, plus the area above it, plus the area to its left, minus the part these two share:
+\[ p[i+1][j+1] = a[i][j] + p[i][j+1] + p[i+1][j] - p[i][j]. \]
+
+\begin{example}[Worked example in two dimensions]
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum size=0.7cm,font=\small}]
+\foreach \r [count=\i from 0] in {{2,1,3,1},{0,4,1,2},{5,1,2,0}}{\foreach \v [count=\j from 0] in \r {
+ \node[c,fill=white] at (\j*0.7,-\i*0.7){\v};}}
+\foreach \x/\y/\v in {1/1/4,2/1/1,1/2/1,2/2/2}{\node[c,fill=mint] at (\x*0.7,-\y*0.7){\v};}
+\node at (1.05,0.7){grid $a$};
+\foreach \r [count=\i from 0] in {{0,0,0,0,0},{0,2,3,6,7},{0,2,7,11,14},{0,7,13,19,22}}{\foreach \v [count=\j from 0] in \r {
+ \node[c,fill=white] at (5+\j*0.7,0.35-\i*0.7){\v};}}
+\foreach \x/\y/\v in {1/1/2,3/1/6,1/3/7,3/3/19}{\node[c,fill=warm] at (5+\x*0.7,0.35-\y*0.7){\v};}
+\node at (6.4,1.05){table $p$};
+\end{tikzpicture}
+\end{center}
+The shaded cells of the grid have $r_1 = c_1 = 1$ and $r_2 = c_2 = 3$. The four shaded table entries give $19 - 6 - 7 + 2 = 8$, and $4 + 1 + 1 + 2 = 8$. For the table itself, take $p[2][2]$: it is the cell $a[1][1] = 4$, plus $p[1][2] = 3$, plus $p[2][1] = 2$, minus $p[1][1] = 2$, which is $7$.
+\end{example}
+
+\cppfile{prefix-sums/prefix2d.hpp}{Rectangle sums}
+
+Preparation costs $O(RC)$, the number of cells, and each question costs $O(1)$.
+
+\section{Three dimensions and more}
+
+The formula for the 2D table can be extended to 3D, but it grows to eight terms and is unpleasant to write down. There is a tidier way that works in any number of dimensions $k$: handle one axis at a time.
+
+In 2D, first replace every cell by the sum of the cells to its left in the same row, itself included. Then go through each column from top to bottom and replace every entry by the sum of the entries above it, itself included. The second pass adds up row sums, so the entry at a cell becomes the sum over the whole area above and to the left. In 3D we add a third pass along the third axis, for the same reason. If the grid has $N$ cells in total, the cost is $O(kN)$ instead of the $O(2^k N)$ that comes from using all corners.
+
+For a question, treat the axes one at a time as well. On one axis, ``from $lo$ to $hi$'' equals ``first $hi$'' minus ``first $lo$''. Doing this on each of the $k$ axes turns the box into $2^k$ prefix boxes, one for every way to choose $hi$ or $lo$ on each axis. Each choice of $lo$ contributes one minus sign, so a corner with an odd number of $lo$'s is subtracted and the others are added. For $k = 2$ this gives back the four terms from the picture.
+
+\cppfile{prefix-sums/prefix3d.hpp}{Three dimensions, one axis at a time}
+
+The number of cells is the practical limit: a box of $200 \times 200 \times 200$ already has 8 million of them. The same one-axis-at-a-time pass, on axes of length 2, is the heart of \chref{sos-dp}.
+
+\section{Difference arrays: updates instead of questions}
+
+Turn the problem around. The array starts with $n$ zeros. We get many updates of the form ``add $v$ to all elements in $[l, r)$'', and only after the last one do we need the final values. Doing each update directly costs up to $n$ steps.
+
+Look at what an update does to the \emph{jumps} between neighbours. Define $d[0] = a[0]$ and $d[i] = a[i] - a[i-1]$ for $i \ge 1$. Inside the range every element rises by $v$, so the jumps between them stay as they were. Outside nothing happens. Only two jumps change: the one onto the range, at position $l$, goes up by $v$, and the one off the range, at position $r$, goes down by $v$.
+
+\begin{idea}
+Adding $v$ to $a[l..r)$ changes only two entries of the difference array: $d[l]$ increases by $v$ and $d[r]$ decreases by $v$. To recover $a$ at the end, take running sums, because
+\[ d[0] + d[1] + \dots + d[i] = a[0] + (a[1] - a[0]) + \dots + (a[i] - a[i-1]) = a[i]. \]
+\end{idea}
+
+If $r = n$ there is no element after the range. We give $d$ one spare entry $d[n]$ so that no special case is needed.
+
+\begin{example}[Three updates on an array of 6 zeros]
+Add $3$ to $[1, 4)$, add $2$ to $[3, 6)$, add $-1$ to $[0, 2)$.
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+position & 0 & 1 & 2 & 3 & 4 & 5 & 6 (spare)\\\midrule
+first update & & $+3$ & & & $-3$ & &\\
+second update & & & & $+2$ & & & $-2$\\
+third update & $-1$ & & $+1$ & & & &\\\midrule
+$d$ & $-1$ & $3$ & $1$ & $2$ & $-3$ & $0$ & $-2$\\
+running sum $= a$ & $-1$ & $2$ & $3$ & $5$ & $2$ & $2$ &\\\bottomrule
+\end{tabular}
+\end{center}
+Check position 3: it was inside the first two updates, and $3 + 2 = 5$.
+\end{example}
+
+\cppfile{prefix-sums/difference1d.hpp}{Range updates, then all values}
+
+Each update costs $O(1)$ and the final pass costs $O(n)$. Differences and prefix sums are opposites: taking one and then the other brings the array back. If you need to mix updates and questions in any order, neither is enough alone, and \chref{fenwick-tree} is the next step.
+
+\subsection{Rectangles}
+
+In 2D we want to add $v$ to every cell of a rectangle, using a grid $d$ whose two-dimensional prefix sums give the final values. Putting $v$ at the single cell $(r_1, c_1)$ of $d$ raises every cell that is below and to the right of it, all the way to the edges of the grid. That is too much, so we cancel the part to the right with $-v$ at $(r_1, c_2)$ and the part below with $-v$ at $(r_2, c_1)$. The area in the lower right corner is now cancelled twice, and $+v$ at $(r_2, c_2)$ repairs it.
+
+Here is one update with $v = 1$ on rows 1 and 2 and columns 1 and 2 of a $4 \times 4$ grid, so $r_1 = c_1 = 1$ and $r_2 = c_2 = 3$:
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!40,minimum size=0.68cm,font=\small}]
+\foreach \x/\t in {0/marks in $d$,4.4/after summing rows,8.8/after summing columns}{
+ \node[font=\small] at (\x+1.02,0.7){\t};
+ \foreach \i in {0,...,3}\foreach \j in {0,...,3}{\node[c] at (\x+\j*0.68,-\i*0.68){\textcolor{black!30}{0}};}}
+\foreach \x/\y/\v/\f in {1/1/1/mint,3/1/-1/warm,1/3/-1/warm,3/3/1/mint}\node[c,fill=\f] at (\x*0.68,-\y*0.68){$\v$};
+\foreach \x/\y/\v/\f in {1/1/1/mint,2/1/1/mint,1/3/-1/warm,2/3/-1/warm}\node[c,fill=\f] at (4.4+\x*0.68,-\y*0.68){$\v$};
+\foreach \x/\y in {1/1,2/1,1/2,2/2}\node[c,fill=mint] at (8.8+\x*0.68,-\y*0.68){$1$};
+\draw[-{Stealth},ink] (2.55,-1.02)--(3.9,-1.02);\draw[-{Stealth},ink] (6.95,-1.02)--(8.3,-1.02);
+\end{tikzpicture}
+\end{center}
+
+Summing along a row spreads the $+1$ to the right until the $-1$ stops it. Summing down the columns then carries the positive row downwards until the negative row stops it. Updates simply add up in $d$, and taking sums respects addition, so with many updates the final grid is the sum of what each would give alone. In $k$ dimensions an update touches $2^k$ corners with the same signs as before.
+
+\cppfile{prefix-sums/difference2d.hpp}{Rectangle updates, then the whole grid}
+
+\section{Taking differences twice}
+
+What if an update adds $1, 2, 3, \dots$ to the elements of $[l, r)$? The changes are no longer equal, so many jumps change. But they change in a regular way. Take $n = 6$, $l = 2$, $r = 5$. The values added are in the first row, and each further row holds the differences of the row above:
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+position & 0 & 1 & 2 & 3 & 4 & 5 & 6\\\midrule
+added to $a$ & 0 & 0 & 1 & 2 & 3 & 0 & 0\\
+differences & 0 & 0 & 1 & 1 & 1 & $-3$ & 0\\
+differences of the differences & 0 & 0 & 1 & 0 & 0 & $-4$ & 3\\\bottomrule
+\end{tabular}
+\end{center}
+
+The last row has only three nonzero entries, however long the range is. In general, let $m = r - l$ be the length. The first differences are $1$ on the whole range and $-m$ at position $r$. Taking differences again gives $+1$ at $l$, then $-m - 1$ at $r$, then $+m$ at $r+1$. So each update is three additions, and at the end we take running sums twice.
+
+\cppfile{prefix-sums/ramp.hpp}{Adding $1, 2, 3, \dots$ to a range}
+
+Each round of differences lowers the degree of a polynomial by one. A pattern given by a formula like $x^2$ needs three rounds, and so on. When you meet an unusual update, write out one example, take differences until the rows are nearly empty, and read off which entries to change.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Overflow.} A sum of $200\,000$ values of size $10^9$ is about $2 \cdot 10^{14}$. Store prefix sums in \code{long long} even when the input fits in \code{int}.
+\item \textbf{Forgetting $p[0]$.} In the counting method the empty prefix must be in the table from the start. Without it, subarrays that begin at position $0$ are missed.
+\item \textbf{Mixing up inclusive and half-open ends.} Convert the input once, when you read it, and use borders everywhere after that.
+\item \textbf{Too few spare cells.} The difference array writes to position $r$, which may equal $n$. The double version writes to $r + 1$.
+\item \textbf{Real numbers.} Subtracting two large \code{double} prefix sums that are nearly equal loses precision. Use integers if the input allows it.
+\item \textbf{An array that changes.} One changed element affects every later prefix sum, so an update costs $O(n)$. Prefix sums are for data that stays still.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Romantic Glasses}{https://codeforces.com/problemset/problem/1915/E}{1300}
+\prob{Codeforces}{Karen and Coffee}{https://codeforces.com/problemset/problem/816/B}{1400}
+\prob{Codeforces}{Greg and Array}{https://codeforces.com/problemset/problem/295/A}{1400}
+\prob{Kattis}{Divisible Subsequences}{https://open.kattis.com/problems/divisible}{Easy}
+\prob{Kattis}{Radio Commercials}{https://open.kattis.com/problems/commercials}{Easy}
+\prob{Codeforces}{Good Subarrays}{https://codeforces.com/problemset/problem/1398/C}{1600}
+\prob{AtCoder}{AtCoder Express 2}{https://atcoder.jp/contests/abc106/tasks/abc106_d}{Medium}
+\prob{USACO}{Painting the Barn}{https://usaco.org/index.php?page=viewproblem2\&cpid=919}{Medium}
+\prob{Codeforces}{Number of Ways}{https://codeforces.com/problemset/problem/466/C}{1700}
+\prob{oj.uz}{Divide and conquer}{https://oj.uz/problem/view/IZhO14_divide}{Medium}
+\prob{Codeforces}{Equal XOR Segments}{https://codeforces.com/problemset/problem/1968/F}{1800}
+\prob{Codeforces}{White Lines}{https://codeforces.com/problemset/problem/1200/D}{1900}
+\end{problems}

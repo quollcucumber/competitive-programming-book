@@ -1,0 +1,248 @@
+\chapter{Constructive Ideas, Invariants and Parity}\label{ch:constructive-invariants}
+\chapterinfo{2}{\chref{complete-search}, \chref{greedy}}{usually linear in the size of the output}
+
+Some tasks ask you to \emph{produce} an object: a sequence of moves, a tiling, a schedule. Others ask whether something can be done at all. The code is often ten lines long, and no data structure is involved. The difficulty is in finding the idea and in being sure of it.
+
+Such a task usually has two halves. One half shows that certain inputs are impossible, or that no answer can be better than some bound. The other half builds an answer for all the remaining inputs. This chapter collects tools for both halves.
+
+\section{Invariants}
+
+Write the numbers $1, 2, \dots, 10$ on a board. In one move, erase two numbers $a$ and $b$ and write $|a - b|$ instead. After nine moves one number is left. Can it be 0?
+
+There are far too many move sequences to try. Look for something that no move can change. The sum of the numbers does change: $a + b$ is replaced by $|a - b|$. But the change is even. If $a \ge b$, the sum falls by $(a + b) - (a - b) = 2b$, and the other case is the same with $a$ and $b$ exchanged. So the \emph{parity} of the sum, that is, whether it is odd or even, never changes. At the start the sum is 55, which is odd. The last number is therefore odd, and it cannot be 0.
+
+A quantity that every allowed move leaves unchanged is an \emph{invariant}. If two states have different values of an invariant, no sequence of moves leads from one to the other.
+
+The reverse is not automatic. Equal values only mean that this invariant does not forbid the journey. Here the invariant permits 1 as the last number, and to know that 1 is possible we must show moves. Pair up $(1,2), (3,4), \dots, (9,10)$ to get five ones. Two pairs of ones become two zeros, the zeros combine into one zero, and the last one with this zero gives 1.
+
+\subsection{Where to look for one}
+
+\begin{itemize}
+\item Write down what one move does to simple quantities: the sum, the sum modulo 2 or modulo the size of the move, the xor, the number of items of each type.
+\item Try sums with weights. If a move adds the same number $x$ to two neighbouring entries $a_i$ and $a_{i+1}$, the sum changes, but $a_0 - a_1 + a_2 - a_3 + \cdots$ does not: $x$ is counted once with $+$ and once with $-$.
+\item Colour the positions so that every move or tile meets the colours in a fixed way.
+\item Let a program do it. For small inputs, find all states reachable from the start with a BFS, group the states, and compare the groups. The sizes of the groups alone often reveal the invariant: two groups of equal size suggest a parity.
+\end{itemize}
+
+\section{Colourings}
+
+Remove two opposite corners from an $8 \times 8$ board. Can the other 62 cells be covered by 31 dominoes, each covering two cells with a common side?
+
+Colour cell $(r, c)$, in row $r$ and column $c$ counted from 0, by the parity of $r + c$, as on a chessboard. A step to a neighbouring cell changes $r + c$ by 1, so every domino covers one cell of each colour, and any set of dominoes covers equally many cells of both colours. The corners $(0,0)$ and $(7,7)$ have $r + c = 0$ and $14$, the same colour. Without them, 30 cells of one colour and 32 of the other are left. No tiling exists.
+
+Two colours are not always enough. Can a $10 \times 10$ board be covered by straight tiles of $1 \times 4$ cells? With two colours each tile covers two of each, and the board has 50 of each, so there is no contradiction. Use four colours, $(r + c) \bmod 4$. Along a tile $r + c$ takes four consecutive values, so every tile covers each colour once. A tiling with 25 tiles needs 25 cells of each colour. To count the colours, cut the board into rows 0 to 7, the last two rows with columns 0 to 7, and the $2 \times 2$ corner at the end. The first two parts consist of straight strips of length 4, so they have equally many cells of every colour. In the corner, $r + c$ is $16, 17, 17, 18$, giving colours $0, 1, 1, 2$. Colour 1 occurs twice there and colour 3 never. So the counts are not equal, and no tiling exists.
+
+\subsection{From a condition to a construction}
+
+Now remove \emph{any} two cells of different colours from an $R \times C$ board, where $R$ is even and $C \ge 2$. The colour count no longer forbids a tiling. It turns out that one always exists, and we can build it.
+
+First forget the holes. Walk through all cells in one closed loop, always stepping to a neighbour: up the first column, then along the rows of the remaining board, in alternating directions. Because $R$ is even, the last row is walked from right to left, and the walk ends next to where it began.
+
+\begin{center}
+\begin{tikzpicture}[x=0.72cm,y=0.72cm,font=\small]
+\draw[ink!40] (0,0) grid (4,4);
+\draw[accent,thick,rounded corners=2pt] (0.5,0.5)--(0.5,3.5)--(3.5,3.5)--(3.5,2.5)--(1.5,2.5)--(1.5,1.5)--(3.5,1.5)--(3.5,0.5)--cycle;
+\draw[-{Stealth},accent,thick] (0.5,1.6)--(0.5,2.1);
+\node at (2,-0.5){a loop through all cells};
+\begin{scope}[shift={(6,0)}]
+\draw[ink!40] (0,0) grid (4,4);
+\fill[ink] (2,2) rectangle (3,3) (1,0) rectangle (2,1);
+\foreach \x/\y/\w/\h in {0/0/1/2,0/2/1/2,1/3/2/1,3/2/1/2}\filldraw[fill=soft,draw=ink,thick,rounded corners=2pt] (\x+0.1,\y+0.1) rectangle (\x+\w-0.1,\y+\h-0.1);
+\foreach \x/\y/\w/\h in {1/1/1/2,2/1/2/1,2/0/2/1}\filldraw[fill=mint,draw=ink,thick,rounded corners=2pt] (\x+0.1,\y+0.1) rectangle (\x+\w-0.1,\y+\h-0.1);
+\node at (2,-0.5){holes at $(1,2)$ and $(3,1)$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{example}
+In the right picture the holes are black. They cut the loop into two paths. One runs from $(1,1)$ to $(3,2)$ and has 6 cells (green dominoes). The other runs from $(3,0)$ to $(1,3)$ and has 8 cells (blue dominoes). Both numbers are even, so we can cut each path into dominoes from its beginning to its end.
+\end{example}
+
+Were we lucky that the numbers were even? Colours alternate along the loop. If the holes have different colours, then between them there must be an even number of cells: after an odd number of alternating cells the colour would be the same again. This holds for both paths. (If the holes are neighbours on the loop, one path is empty.) Consecutive cells on a path are neighbours on the board, so each pair is a legal domino.
+
+So the invariant gave the exact condition: two holes can be tiled around if and only if they have different colours. The cost is $O(RC)$. If $R$ is odd and $C$ is even, exchange rows and columns.
+
+\cppfile{constructive-invariants/two_holes.hpp}{Domino tiling of a board with two holes}
+
+\section{Parity of a permutation}
+
+An array holds the numbers $0, \dots, n-1$, each exactly once, in some order $p_0, \dots, p_{n-1}$. In one move you choose three positions $i, j, k$ and rotate their values: the value at $i$ goes to $j$, the one at $j$ to $k$, and the one at $k$ to $i$. Which orders can be sorted?
+
+Three numbers in the order $1, 0, 2$ cannot: the only results are $1,0,2$, then $2,1,0$ and $0,2,1$, and back. We need an invariant that separates these three orders from the sorted one.
+
+An \emph{inversion} is a pair of positions $x < y$ with $p_x > p_y$. A permutation is called \emph{even} or \emph{odd} according to its number of inversions.
+
+\textbf{Swapping any two values changes the parity.} If the two are neighbours, only their own pair changes its order, so the number of inversions changes by exactly 1. If they are $d$ positions apart, we can perform the swap with neighbour swaps: $d$ of them carry the left value to the right place, and $d - 1$ carry the other value back. That is $2d - 1$ changes of parity, an odd number.
+
+\textbf{A rotation of three keeps the parity.} It equals two swaps: exchange the values at $i$ and $j$, and then the values at $i$ and $k$. The first swap puts the value from $i$ at $j$, where it belongs, and the value from $j$ at $i$. The second puts that one at $k$ and the value from $k$ at $i$.
+
+The sorted order has 0 inversions, so an odd permutation can never be sorted. Every even one can. Go through the positions $i = 0, 1, \dots, n - 3$. If the value $i$ is at another position $j$, then $j > i$, because the earlier positions are already correct. Pick any third position $k > i$ and rotate so that the value at $j$ goes to $i$. Position $i$ is now correct for good. After position $n - 3$, only the last two values are left. If they were in the wrong order, the array would have exactly one inversion and would be odd. But we started with an even permutation and kept the parity, so they are in the right order.
+
+\begin{example}
+$p = 3, 0, 2, 1$ has the inversions $(3,0), (3,2), (3,1), (2,1)$. That is 4, an even number.
+\begin{itemize}
+\item $i = 0$: the value 0 is at $j = 1$. With $k = 2$, 0 goes to position 0, 3 goes from position 0 to 2, and 2 goes from position 2 to 1. Now we have $0, 2, 3, 1$.
+\item $i = 1$: the value 1 is at $j = 3$. With $k = 2$, 1 goes to position 1, 2 to position 2, and 3 to position 3. Now we have $0, 1, 2, 3$.
+\end{itemize}
+The last two values came out right without our doing anything for them.
+\end{example}
+
+\cppfile{constructive-invariants/rotations.hpp}{Sorting by rotations of three positions}
+
+There are at most $n - 2$ moves. The search for $j$ makes this version $O(n^2)$. If you store the current position of every value, it becomes $O(n)$. To find only the parity of a permutation, count inversions with merge sort (\chref{divide-and-conquer}).
+
+\subsection{Counting something twice}
+
+Another common use of parity needs no moves at all. Add up the degrees of all vertices of a graph, where the degree is the number of edges at a vertex. Each edge is counted at both of its ends, so the total is twice the number of edges and is even. Therefore the number of vertices with odd degree is even. If a task asks for a graph with 5 vertices, all of degree 3, you can answer ``impossible'' at once.
+
+\section{Monovariants}
+
+A \emph{monovariant} is a quantity that every move changes in the same direction. If it also cannot go beyond some limit and changes by at least a fixed amount each time, the process must stop. This proves that a very simple program finishes, and it bounds the number of steps.
+
+You are given a table of integers with $R$ rows and $C$ columns. A move changes the sign of every number in one row or one column. Make every row sum and every column sum at least 0.
+
+The simplest idea is to look for a row or column with a negative sum and flip it. That may spoil others which were fine, so it is not obvious that we ever finish. Watch the total $M$ of the whole table. Flipping a line whose sum is $s < 0$ replaces $s$ by $-s$, so $M$ grows by $-2s$. As $s$ is a negative integer, this is at least 2.
+
+Let $T$ be the sum of the absolute values in the table. Flips do not change $T$, and $M$ always lies between $-T$ and $T$. So there are at most $2T / 2 = T$ flips. When no more flip is possible, there is no line with a negative sum, which is what we wanted.
+
+\begin{example}
+\[
+\begin{pmatrix} 1 & -4\\ -2 & 3\end{pmatrix}
+\xrightarrow{\text{row 0}}
+\begin{pmatrix} -1 & 4\\ -2 & 3\end{pmatrix}
+\xrightarrow{\text{column 0}}
+\begin{pmatrix} 1 & 4\\ 2 & 3\end{pmatrix}
+\]
+Row 0 has sum $-3$, so we flip it, and $M$ goes from $-2$ to $4$. Now column 0 has sum $-3$. After flipping it, $M = 10$ and all sums are positive.
+\end{example}
+
+\cppfile{constructive-invariants/sign_flips.hpp}{Making all row and column sums non-negative}
+
+Every pass over the table except the last makes at least one flip, so there are at most $T + 1$ passes. Each costs $O(RC)$, plus the flips themselves. This bound is pessimistic. In a test with a random $300 \times 300$ table with values from $-100$ to 100, 363 flips were enough. Do not rely on such luck when the limits are large and the tests may be hostile.
+
+Look again at the argument. It proves that a good table \emph{exists}: take a choice of flips for which $M$ is as large as possible. If some line still had a negative sum, flipping it would make $M$ larger. Choosing the extreme object and showing that any defect could be used to improve it is called the \emph{extremal principle}. It is the same reasoning as in the exchange arguments of \chref{greedy}.
+
+A monovariant can also give the exact number of moves. If only neighbours may be swapped, each swap changes the number of inversions by 1. An array with $I$ inversions therefore needs at least $I$ swaps to be sorted. And $I$ are enough: while the array is not sorted, some value is larger than its right neighbour, and swapping the two removes one inversion.
+
+\section{The pigeonhole principle}
+
+If more than $m$ objects are put into $m$ boxes, some box receives at least two. If it did not, there would be at most $m$ objects. The principle is simple. The skill is in choosing the objects and the boxes.
+
+Given $n \ge 1$ integers $a_0, \dots, a_{n-1}$, find a nonempty block of consecutive elements whose sum is divisible by $n$. Does one always exist?
+
+Let $P_i = a_0 + \dots + a_{i-1}$ be the sum of the first $i$ elements, with $P_0 = 0$. The block $a_l, \dots, a_{r-1}$ has the sum $P_r - P_l$. This is divisible by $n$ exactly when $P_l$ and $P_r$ leave the same remainder. There are $n + 1$ prefix sums $P_0, \dots, P_n$ (the objects) and only $n$ remainders (the boxes). Two prefix sums share a remainder, and the block between them is an answer.
+
+\begin{example}
+For $3, 4, 1, 6, 2$ we have $n = 5$. The prefix sums are $0, 3, 7, 8, \dots$ with remainders $0, 3, 2, 3$. The remainder 3 occurs for $P_1$ and $P_3$, so the block is $a_1, a_2 = 4, 1$, with sum 5.
+\end{example}
+
+The proof is also an algorithm: remember for each remainder where it first occurred, and stop at the first repetition. It takes $O(n)$ time.
+
+\cppfile{constructive-invariants/divisible_block.hpp}{A block whose sum is divisible by its array's length}
+
+\subsection{Boxes made of pairs}
+
+Sometimes each object gets a label with two parts. Let $r$ and $s$ be positive integers and take a sequence of $rs + 1$ different numbers. Then it has an increasing subsequence of length $r + 1$ or a decreasing one of length $s + 1$. (A subsequence keeps the order but may skip elements.)
+
+Label each element with the pair $(u, v)$: $u$ is the length of the longest increasing subsequence that ends there, and $v$ the same for decreasing ones. No two elements have the same label. Of two elements, if the later one is larger, it extends the best increasing subsequence of the earlier one, so its $u$ is larger. If it is smaller, its $v$ is larger. Now suppose $u \le r$ and $v \le s$ for all elements. Then there are only $rs$ possible labels for $rs + 1$ elements, which must all be different. This is a contradiction.
+
+When a statement promises that an answer always exists under a strange bound, such as ``at least $n + 1$ numbers, all at most $n$'', try to find the boxes behind it.
+
+\section{Building in blocks}
+
+Give each of the squares $1^2, 2^2, \dots, n^2$ a sign $+$ or $-$ so that the absolute value of the total is as small as possible.
+
+Start with a bound. A sign change alters the total by an even number, so its parity is fixed. The total can be 0 only if the number of odd squares is even. Otherwise the best we can hope for is 1. Next, let a program try all signs for small $n$:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccccccccccc@{}}\toprule
+$n$ & 1&2&3&4&5&6&7&8&9&10&11&12&13&14&15\\\midrule
+best & 1&3&4&2&3&1&0&0&1&1&0&0&1&1&0\\
+bound & 1&1&0&0&1&1&0&0&1&1&0&0&1&1&0\\\bottomrule
+\end{tabular}
+\end{center}
+
+From $n = 6$ on, the bound seems to be reached every time. To prove this for all $n$, we want a block of consecutive squares whose signed sum is always the same. Take four squares that start at $k^2$, where $k$ is any positive integer:
+\[ k^2 - (k+1)^2 - (k+2)^2 + (k+3)^2 = (-2k - 1) + (-4k - 4) + (6k + 9) = 4. \]
+The result does not depend on $k$. So put four squares with these signs next to four squares with the opposite signs. The eight together give $4 - 4 = 0$. This holds for \emph{any} eight consecutive squares.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,font=\small]
+\foreach \i/\s in {0/+,1/-,2/-,3/+}\node[draw=ink,fill=soft,minimum width=0.95cm,minimum height=0.6cm] at (\i,0){$\s$};
+\foreach \i/\s in {4/-,5/+,6/+,7/-}\node[draw=ink,fill=mint,minimum width=0.95cm,minimum height=0.6cm] at (\i,0){$\s$};
+\node[below] at (0,-0.35){$k^2$};\node[below] at (7,-0.35){$(k+7)^2$};
+\node[above] at (1.5,0.35){sum $4$};\node[above] at (5.5,0.35){sum $-4$};
+\end{tikzpicture}
+\end{center}
+
+A solution for $n$ is therefore also a solution for $n + 8$ with the same total. The parity bound for $n + 8$ is the same too, since four of the eight new squares are odd. The table shows that the bound is reached for $n = 8, 9, \dots, 15$. Adding blocks of eight reaches every larger $n$, so the best total is 0 or 1 for all of them.
+
+\cppfile{constructive-invariants/square_signs.hpp}{Signs that balance the squares}
+
+The base part tries at most $2^{15}$ sign choices, and the rest takes $O(n)$.
+
+The base cases need care. The block step works from any starting point, but starting from $n = 2$, where the total is 3, would give $n = 10$ the total 3, which is not optimal. That is why the code solves 8 to 15 by brute force and not only 0 to 7.
+
+\subsection{Building with a formula}
+
+Sometimes arithmetic arranges everything at once. Let $n$ be even. Each of $n$ players must play every other player once, in rounds in which everybody plays exactly one match. Each round has $n/2$ matches and there are $n(n-1)/2$ pairs, so at least $n - 1$ rounds are needed.
+
+Let $m = n - 1$, which is odd. Number the players $0, \dots, m$ and the rounds $0, \dots, m - 1$. For now, leave out player $m$. In round $r$, let players $i$ and $j$ meet if $i + j \equiv r \pmod m$.
+\begin{itemize}
+\item Each player $i < m$ has exactly one partner in round $r$, the remainder of $r - i$ modulo $m$.
+\item Two different players $i, j < m$ meet in exactly one round, the remainder of $i + j$.
+\item The rule may pair a player with themselves. This happens when $2i \equiv r$. As $m$ is odd, 2 has an inverse modulo $m$ (\chref{modular-arithmetic}), so there is exactly one such $i$ in each round. That player meets player $m$ instead. For each $i$ this happens in one round only, namely $2i \bmod m$, so player $m$ also meets everybody once.
+\end{itemize}
+
+For $n = 6$ we place players 0 to 4 on a circle and player 5 in the centre. Each next round is the same pattern in a rotated position.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,p/.style={circle,draw=ink,fill=soft,inner sep=1.5pt,minimum size=0.5cm}]
+\foreach \r/\sx/\a/\ea/\eb/\ec/\ed in {0/0/0/1/4/2/3,1/3.8/3/0/1/2/4,2/7.6/1/0/2/3/4}{
+\begin{scope}[shift={(\sx,0)}]
+\foreach \i in {0,...,4}\node[p] (n\i) at ({90-72*\i}:1.5){\i};
+\node[p,fill=warm] (c) at (0,0){5};
+\draw[accent,thick] (n\a)--(c) (n\ea)--(n\eb) (n\ec)--(n\ed);
+\node at (0,-2){round \r};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+\cppfile{constructive-invariants/round_robin.hpp}{A tournament schedule in the fewest rounds}
+
+The time is $O(n^2)$, the size of the output.
+
+\section{How to work on a constructive task}
+
+\begin{enumerate}
+\item Solve the smallest cases by hand, and then with a brute force that prints \emph{which} inputs are possible and what the optimum is. A table like the one for the squares is worth more than an hour of guessing.
+\item Look for a bound that explains the table: a parity, a count by colours, a sum. If the bound and the table disagree, there is another obstacle that you have not understood.
+\item Look for a step that makes the problem smaller and keeps its form. Fix one element for good, as with the rotations. Remove a block, as with the squares. Fix the last row, or a leaf of the tree.
+\item If the brute force finds many solutions, demand more structure: symmetry, a periodic pattern, a formula in $i$ and $j$. A restricted search has fewer results, and they are easier to describe.
+\item Write a checker that verifies your output from the definition, and run it for all small inputs.
+\end{enumerate}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A necessary condition is not yet a sufficient one.} An invariant rules cases out. Before you print ``possible'', you need a construction, or at least a brute force that agrees on all small inputs.
+\item \textbf{Small exceptions.} Block constructions often fail for a few small sizes. Compare every $n$ up to 10 or so with the brute force.
+\item \textbf{Remainders of negative numbers.} In C++ $-3$ \code{\%} $2$ is $-1$. A parity test written as \code{x \% 2 == 1} fails for negative odd $x$. Use \code{x \% 2 != 0} or \code{x \& 1}.
+\item \textbf{A process that stops, but too late.} A monovariant with a limit of $10^{14}$ proves that the loop ends. It does not prove that it ends within the time limit.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{Codeforces}{Almost Equal}{https://codeforces.com/problemset/problem/1205/A}{1200}
+\prob{Kattis}{Hoppers}{https://open.kattis.com/problems/hoppers}{Easy}
+\prob{Codeforces}{Ehab and Path-etic MEXs}{https://codeforces.com/problemset/problem/1325/C}{1500}
+\prob{AtCoder}{Boxes}{https://atcoder.jp/contests/agc010/tasks/agc010_b}{Medium}
+\prob{AtCoder}{ABC Supremacy}{https://atcoder.jp/contests/agc055/tasks/agc055_b}{Medium}
+\prob{oj.uz (IOI 2020)}{Connecting Supertrees}{https://oj.uz/problem/view/IOI20_supertrees}{Medium}
+\prob{Codeforces}{Swaps Again}{https://codeforces.com/problemset/problem/1365/F}{2100}
+\prob{AtCoder}{Domino Quality}{https://atcoder.jp/contests/agc041/tasks/agc041_c}{Hard}
+\prob{AtCoder}{Modulo Matrix}{https://atcoder.jp/contests/agc027/tasks/agc027_d}{Hard}
+\prob{Codeforces}{Divide Points}{https://codeforces.com/problemset/problem/1270/E}{2300}
+\prob{oj.uz (IOI 2021)}{Fountain Parks}{https://oj.uz/problem/view/IOI21_parks}{Very hard}
+\prob{Codeforces}{Double Knapsack}{https://codeforces.com/problemset/problem/618/F}{3000}
+\end{problems}

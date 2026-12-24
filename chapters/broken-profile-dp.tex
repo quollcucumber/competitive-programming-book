@@ -1,0 +1,287 @@
+\chapter{Broken Profile and Connectivity DP}\label{ch:broken-profile-dp}
+\chapterinfo{4}{\chref{bitmask-dp}, \chref{counting-dp}}{$O(nm2^m)$ for an $n\times m$ grid with one bit per column, more when connections must be remembered}
+
+Many grid problems ask us to fill, colour or draw on a grid of $n$ rows and $m$ columns under rules that only involve neighbouring cells. Trying everything takes exponential time in the number of cells $nm$. But suppose one side is small, say $m\le 12$. Then we can sweep over the grid and remember only a thin line between the finished part and the unfinished part. The work is exponential in $m$ alone.
+
+The thin line is called the \emph{profile} or \emph{frontier}. This chapter begins with rules that need one bit per column. It ends with rules like ``the drawing must be one single loop'', where the line must also remember which parts are connected to each other.
+
+\section{Domino tilings, one cell at a time}
+
+A \emph{domino} covers two cells that share a side. Some cells of an $n\times m$ grid are blocked. In how many ways can dominoes cover every free cell exactly once, without covering a blocked cell or sticking out?
+
+Visit the cells in reading order: row 0 from left to right, then row 1, and so on. Write $(i,j)$ for the cell in row $i$ and column $j$, counting from $0$. When we visit a free cell that is not yet covered, a domino must cover it now. The cells above and to the left are finished, so there are two choices: the domino goes to the right or down.
+
+\begin{idea}[What the future needs to know]
+Take the moment just before $(i,j)$ is visited. For the rest of the tiling it does not matter how the earlier dominoes lie. It only matters which unvisited cells they already cover. A domino reaches at most one cell to the right or one row down, so in every column only the \emph{first unvisited} cell can be covered. That is one bit per column.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[x=0.72cm,y=0.72cm]
+\foreach \r in {0,...,3}\foreach \c in {0,...,5}{
+ \pgfmathtruncatemacro{\d}{(\r<1)||(\r==1&&\c<3)}
+ \ifnum\d=1 \fill[soft] (\c,-\r) rectangle ++(1,-1);\fi
+ \draw[ink!35] (\c,-\r) rectangle ++(1,-1);}
+\fill[warm] (3,-1) rectangle ++(1,-1);\node[font=\small] at (3.5,-1.5) {$i,j$};
+\draw[accent,line width=1.6pt] (0,-2)--(3,-2)--(3,-1)--(6,-1);
+\foreach \c/\y in {0/2,1/2,2/2,4/1,5/1}\node[font=\scriptsize,text=accent] at (\c+0.5,-\y-0.5) {bit \c};
+\node[anchor=west,font=\small,align=left] at (6.6,-0.5) {shaded: already visited};
+\node[anchor=west,font=\small,align=left,text=accent] at (6.6,-1.5) {thick line: the broken profile};
+\node[anchor=west,font=\small,align=left] at (6.6,-2.5) {bit $j$ belongs to the cell $(i,j)$ itself};
+\end{tikzpicture}
+\end{center}
+
+The line has a step in it, which gives the name \emph{broken} profile. A profile is stored as a mask $p$ whose bit $c$ says whether the first unvisited cell of column $c$ is covered. For $c<j$ that cell is in row $i+1$, and for $c\ge j$ it is in row $i$.
+
+Let $f[p]$ be the number of ways to fill the visited part so that the profile is $p$. Visiting $(i,j)$ sends each profile to new ones:
+\begin{itemize}
+\item If $(i,j)$ is blocked or bit $j$ is $1$, no domino starts here. Bit $j$ becomes $0$, since it now describes the cell below, which nothing covers yet.
+\item Otherwise we may place a vertical domino, if $(i+1,j)$ exists and is free. Bit $j$ becomes $1$.
+\item Or we may place a horizontal domino, if $(i,j+1)$ exists, is free and is not covered (bit $j+1$ is $0$). Bit $j+1$ becomes $1$, and bit $j$ stays $0$.
+\end{itemize}
+
+We begin with $f[0]=1$. After the last cell the answer is $f[0]$, because nothing may stick out. Every tiling gives exactly one sequence of choices, since each domino is placed when its first cell is visited, so the count has no repeats. There are $nm$ cells, $2^m$ profiles and constant work for each, so the cost is $O(nm2^m)$. If $m>n$, turn the grid on its side first.
+
+\begin{example}[Worked example: $2$ rows, $3$ columns, nothing blocked]
+Profiles are written with column 0 first. Profiles that are missing have count 0.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}clX@{}}
+\toprule
+Visited & Profiles and counts & What happened\\\midrule
+$(0,0)$ & 100: 1,\ \ 010: 1 & vertical, or horizontal\\
+$(0,1)$ & 110: 1,\ \ 101: 1,\ \ 000: 1 & 100 had two choices, 010 was covered\\
+$(0,2)$ & 111: 1,\ \ 100: 1,\ \ 001: 1 & 110 and 000 can only go down, 101 was covered\\
+$(1,0)$ & 011: 2,\ \ 000: 1 & 111 and 001 meet in the same profile\\
+$(1,1)$ & 001: 3 & 000 places a horizontal domino\\
+$(1,2)$ & 000: 3 & the answer is 3\\\bottomrule
+\end{tabularx}
+\end{center}
+In row $(1,0)$, two different histories lead to the profile 011. From then on they have exactly the same future, so we carry them together. This is where the time is saved.
+\end{example}
+
+\cppfile{broken-profile-dp/domino.hpp}{Counting domino tilings with blocked cells}
+
+You may meet another version that handles a whole row at once, with a transition for each pair of row masks that fit together. For dominoes that gives $3^m$ or $4^m$ work per row. Going cell by cell splits one big transition into $m$ small ones, for the same reason that \chref{sos-dp} handles one bit at a time.
+
+\section{Designing a profile for other rules}
+
+To adapt the method, ask what a new cell must be compared with. Suppose we choose any number of free cells such that no two chosen cells touch, even at a corner (kings on a chessboard that do not attack each other). When $(i,j)$ is visited, four of its neighbours are already decided: the left one, the one above, and the two above it at the corners.
+
+\begin{center}
+\begin{tikzpicture}[x=0.8cm,y=0.8cm,every node/.style={font=\scriptsize}]
+\foreach \r in {0,1}\foreach \c in {0,...,5}{
+ \pgfmathtruncatemacro{\d}{(\r<1)||(\c<3)}
+ \ifnum\d=1 \fill[soft!60] (\c,-\r) rectangle ++(1,-1);\fi
+ \draw[ink!35] (\c,-\r) rectangle ++(1,-1);}
+\fill[warm] (3,-1) rectangle ++(1,-1);
+\node at (3.5,-1.5) {$i,j$};
+\foreach \c/\y in {0/1,1/1,2/1,3/0,4/0,5/0}\node at (\c+0.5,-\y-0.5) {bit \c};
+\node[text=accent] at (2.5,-0.5) {bit $m$};
+\draw[accent,very thick] (0,-1) rectangle (3,-2);
+\draw[accent,very thick] (3,0) rectangle (6,-1);
+\draw[accent,very thick,dashed] (2,0) rectangle (3,-1);
+\end{tikzpicture}
+\end{center}
+
+For every column we keep the most recently decided cell. The corner cell $(i-1,j-1)$ is a problem: its place in column $j-1$ was just taken over by $(i,j-1)$. We keep it in one extra bit, number $m$. After $(i,j)$ is decided, the cell above it becomes the corner cell for column $j+1$, so its bit moves to position $m$. At the start of a row, the bit is ignored.
+
+\cppfile{broken-profile-dp/kings.hpp}{Counting placements of non-attacking kings}
+
+The same recipe covers other rules. With $k$ colours per cell, use base $k$ digits in place of bits, for about $k^m$ profiles. For pieces that reach two cells down, store the state of the two most recent rows. To maximise a score in place of counting, replace addition by $\max$.
+
+If the rules allow few profiles, store them in a hash map and not in an array of all masks. Dominoes and kings are fine with arrays. The next problems are not.
+
+\section{One single loop}
+
+Now draw a closed loop that moves between the centres of neighbouring free cells, never uses a cell twice, and visits \emph{every} free cell. How many such loops are there? In a $4\times 4$ grid there are 6, and in an $8\times 8$ grid there are already $4\,638\,576$.
+
+Look at the drawing locally. The loop passes through every free cell, so in each free cell exactly two of the four sides are crossed by it. We will call a side that the loop crosses a \emph{plug}. Since plugs lie on the sides of cells, the profile should now describe sides. The broken line consists of $m$ horizontal sides and one vertical side, which makes $m+1$ sides in all. Number them $0,\dots,m$ from left to right.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.95cm,every node/.style={font=\scriptsize}]
+\newcommand{\gridpart}{\foreach \r in {0,1}\foreach \c in {0,...,4}{\draw[ink!25] (\c,-\r) rectangle ++(1,-1);}}
+\begin{scope}
+\fill[soft!60] (0,0) rectangle (5,-1);\fill[soft!60] (0,-1) rectangle (2,-2);\fill[warm] (2,-1) rectangle ++(1,-1);
+\gridpart
+\draw[accent,very thick] (0,-2)--(2,-2)--(2,-1)--(5,-1);
+\foreach \x/\y/\k in {0.5/-2.25/0,1.5/-2.25/1,1.8/-1.5/2,2.5/-0.75/3,3.5/-0.75/4,4.5/-0.75/5}\node[text=accent] at (\x,\y) {\k};
+\node at (2.5,-1.5) {$i,j$};
+\node[font=\small] at (2.5,-2.9) {before: sides 2 (left) and 3 (above)};
+\end{scope}
+\begin{scope}[shift={(7,0)}]
+\fill[soft!60] (0,0) rectangle (5,-1);\fill[soft!60] (0,-1) rectangle (3,-2);
+\gridpart
+\draw[accent,very thick] (0,-2)--(3,-2)--(3,-1)--(5,-1);
+\foreach \x/\y/\k in {0.5/-2.25/0,1.5/-2.25/1,2.5/-2.25/2,3.2/-1.5/3,3.5/-0.75/4,4.5/-0.75/5}\node[text=accent] at (\x,\y) {\k};
+\node at (2.5,-1.5) {$i,j$};
+\node[font=\small] at (2.5,-2.9) {after: sides 2 (below) and 3 (right)};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+When $(i,j)$ is visited, sides $j$ and $j+1$ are its left and upper sides. Afterwards the same two numbers mean its lower and right sides. All other sides keep their meaning. This is why it is convenient to number them this way.
+
+If we stored only one bit per side, plug or no plug, we would count drawings where every free cell has degree two. Such a drawing may consist of several separate loops. To insist on one loop, the profile must know when joining two plugs would close a loop too early.
+
+\subsection{Plugs come in pairs, like brackets}
+
+Above the broken line, the drawing consists of pieces of paths. Nothing has been closed yet, so each piece has two ends, and both ends are plugs on the line. (An end cannot be inside a visited cell, because every visited free cell has two crossed sides.) So the plugs are matched in pairs.
+
+\begin{claim}
+The pairs never cross. That is, there are no plugs at positions $a<b<c<d$ with $a$ matched to $c$ and $b$ matched to $d$.
+\end{claim}
+\begin{proof}
+The visited part lies on one side of the broken line. The piece from $a$ to $c$, together with the stretch of the line between $a$ and $c$, forms a closed curve. The plug $b$ is on that stretch, so the piece that begins at $b$ starts inside the curve. The plug $d$ is outside the stretch, so the piece ends outside. To get out it must cross the piece from $a$ to $c$, since it cannot pass through the line into the unvisited part. But two pieces never share a cell. (I am relying here on the Jordan curve theorem, the fact that a closed curve separates its inside from its outside.)
+\end{proof}
+
+Pairs that never cross are exactly what brackets describe. Write the left plug of a pair as \code{(}, the right plug as \code{)}, and a side without a plug as a dot. The matching can be recovered from the string by the usual bracket rule, so nothing more has to be stored. For example, \code{(.())} has a pair at positions 2 and 3 inside a pair at positions 0 and 4.
+
+\subsection{The cases}
+
+Let $L$ be the symbol on the left side of $(i,j)$ and $U$ the symbol on its upper side, as given by the profile. The cell may add plugs to its lower and right sides. A plug may only be added towards a cell that exists and is free.
+
+\textbf{Blocked cell.} Both $L$ and $U$ must be dots. Nothing is added.
+
+\textbf{No plugs arrive.} The cell still needs two crossed sides, so it must use the lower and the right one. This starts a new piece. Its ends are at positions $j$ and $j+1$, so we write \code{()} there.
+
+\textbf{One plug arrives.} The path continues either down or to the right. The symbol keeps its type, because its partner is unchanged and nothing crosses over it.
+
+\textbf{Two plugs arrive.} The cell has its two crossed sides, so nothing is added and two pieces get joined. There are four combinations.
+
+\begin{center}
+\begin{tikzpicture}[x=0.62cm,y=0.62cm,every node/.style={font=\small}]
+\newcommand{\arcp}[3]{\draw[#3,thick] (#1,0) .. controls +(0,1.1) and +(0,1.1) .. (#2,0);}
+\begin{scope}
+\arcp{0}{5}{ink}\arcp{1}{3}{accent}
+\draw[ink,very thick] (0,0)--(0,-0.5)--(1,-0.5)--(1,0);
+\foreach \x/\t in {0/(,1/(,3/),5/)}\node at (\x,-0.95) {\texttt{\t}};
+\node at (3,-1.75) {$\downarrow$};\node at (3,-2.45) {\texttt{(}};\node at (5,-2.45) {\texttt{)}};
+\node[align=center] at (2.5,-3.7) {\texttt{((}\ \ partner of the second\\becomes \texttt{(}};
+\end{scope}
+\begin{scope}[shift={(8,0)}]
+\arcp{0}{5}{ink}\arcp{2}{4}{accent}
+\draw[ink,very thick] (4,0)--(4,-0.5)--(5,-0.5)--(5,0);
+\foreach \x/\t in {0/(,2/(,4/),5/)}\node at (\x,-0.95) {\texttt{\t}};
+\node at (2,-1.75) {$\downarrow$};\node at (2,-2.45) {\texttt{)}};\node at (0,-2.45) {\texttt{(}};
+\node[align=center] at (2.5,-3.7) {\texttt{))}\ \ partner of the first\\becomes \texttt{)}};
+\end{scope}
+\begin{scope}[shift={(15.5,0)}]
+\arcp{0}{2}{ink}\arcp{3}{5}{accent}
+\draw[ink,very thick] (2,0)--(2,-0.5)--(3,-0.5)--(3,0);
+\foreach \x/\t in {0/(,2/),3/(,5/)}\node at (\x,-0.95) {\texttt{\t}};
+\node at (0,-2.45) {\texttt{(}};\node at (5,-2.45) {\texttt{)}};
+\node[align=center] at (2.5,-3.7) {\texttt{)(}\ \ the outer two\\are already right};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item \code{((}: the partner of $U$ was a \code{)}. The two remaining ends are now partners, and the partner of $U$ is the left one of them, so it becomes \code{(}.
+\item \code{))}: the mirror image. The partner of $L$ was a \code{(} and becomes \code{)}.
+\item \code{)(}: the remaining ends are a \code{(} on the left and a \code{)} on the right. They need no change.
+\item \code{()}: these two symbols are next to each other, so they are partners, and joining them closes a loop. This is allowed only if $(i,j)$ is the last free cell and no other plugs exist. In that case the drawing is complete, and we add its count to the answer.
+\end{itemize}
+
+At the end of a row, side $m$ is the right border of the grid and carries no plug. The next row starts with a new side $0$, the left border, also without a plug, and what were sides $0,\dots,m-1$ become sides $1,\dots,m$. So the string moves over by one place.
+
+\begin{example}[Worked example: $2$ rows, $3$ columns]
+There are sides $0,1,2,3$, so a profile has 4 symbols. We start with \code{....}.
+\begin{center}
+\begin{tikzpicture}[x=0.6cm,y=0.6cm]
+\newcommand{\g}[2]{\begin{scope}[shift={(#1,0)}]\foreach \r in {0,1}\foreach \c in {0,1,2}{\draw[ink!30] (\c,-\r) rectangle ++(1,-1);}\draw[accent,very thick] #2;\end{scope}}
+\g{0}{(1.15,-0.5)--(0.5,-0.5)--(0.5,-1.15)}
+\g{4.4}{(2.15,-0.5)--(0.5,-0.5)--(0.5,-1.15)}
+\g{8.8}{(2.5,-1.15)--(2.5,-0.5)--(0.5,-0.5)--(0.5,-1.15)}
+\g{13.2}{(2.5,-1.15)--(2.5,-0.5)--(0.5,-0.5)--(0.5,-1.5)--(2.15,-1.5)}
+\g{17.6}{(2.5,-1.5)--(2.5,-0.5)--(0.5,-0.5)--(0.5,-1.5)--cycle}
+\foreach \x/\a/\b in {0/{after $(0,0)$}/{()..},4.4/{after $(0,1)$}/{(.).},8.8/{after $(0,2)$}/{(.).},13.2/{after $(1,1)$}/{..()},17.6/{after $(1,2)$}/{closed}}{
+ \node[font=\scriptsize] at (\x+1.5,-2.5) {\a};\node[font=\small\ttfamily] at (\x+1.5,-3.2) {\b};}
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}
+\item $(0,0)$: no plugs arrive, so a new piece starts: \code{()..}.
+\item $(0,1)$: the left plug is \code{)} at position 1. Going down keeps it there, \code{()..}. Going right moves it to position 2, \code{(.).}.
+\item $(0,2)$: from \code{()..} no plug arrives and there is no cell to the right, so this branch dies. From \code{(.).} the plug must go down, which gives \code{(.).} again. At the end of the row it moves over to \code{.(.)}.
+\item $(1,0)$: the plug from above goes right and stays at position 1: \code{.(.)}.
+\item $(1,1)$: it goes right again: \code{..()}.
+\item $(1,2)$: the symbols \code{()} arrive. This is the last free cell and nothing else is left, so the loop closes. The answer is 1.
+\end{enumerate}
+\end{example}
+
+\subsection{How many profiles are there?}
+
+The profiles are strings of length $m+1$ made of balanced brackets with dots in between. Their number is known as a \emph{Motzkin number}. For $m=8$ it is 835, and for $m=12$ it is $41\,835$. That is far below the $3^{13}\approx 1.6$ million strings of three symbols, so a hash map holding only the profiles that occur is a good choice. Each profile is stored in an integer with 2 bits per side.
+
+Finding a partner scans at most $m+1$ sides. The total cost is $O(nm\cdot M\cdot m)$, where $M$ is the number of profiles. The code below counts the loops of a $12\times 12$ grid in well under a second.
+
+\cppfile{broken-profile-dp/single_loop.hpp}{Counting loops through every free cell}
+
+\subsection{Variations}
+
+Small changes to the cases solve related questions.
+\begin{itemize}
+\item \textbf{Not every cell has to be visited.} When no plugs arrive at a free cell, also allow leaving it empty. The loop may now close at any cell, as long as no other plug is left. From that point on only empty cells may follow, so add to the answer immediately.
+\item \textbf{A path in place of a loop.} A path has two loose ends, which are cells with only one crossed side. Add a fourth symbol for a plug whose piece has a loose end at the other side. At most two pieces may have loose ends.
+\item \textbf{Cheapest loop.} If each step has a cost, store the smallest cost for each profile and add the cost of a plug when it is created.
+\item \textbf{Remembering the drawing.} Keep the profile tables for all cells, or a pointer back for every entry, and walk backwards at the end.
+\end{itemize}
+
+\section{Connected sets of cells}
+
+Bracket strings worked because every piece had exactly two ends. When we choose \emph{cells} that must form a connected region, a piece may touch the profile in many places. Then we label the columns with component numbers.
+
+We want the number of non-empty sets of free cells that are connected through shared sides. For each column, let its label be $0$ if its most recently visited cell is not chosen. Otherwise the label is the number of the component containing that cell, where components are formed using visited cells only. Two columns have the same positive label exactly when their cells are already connected.
+
+The names of the components carry no meaning: $1\,0\,2$ and $2\,0\,1$ describe the same situation. To avoid storing it twice, rename the components $1,2,3,\dots$ in order of first appearance from left to right. This is called the \emph{canonical form}.
+
+At cell $(i,j)$, let $u$ be the label of column $j$ (the cell above) and $\ell$ the label of column $j-1$ (the cell to the left, or $0$ if $j=0$).
+\begin{itemize}
+\item \textbf{Choose the cell.} If $u$ and $\ell$ are both $0$, it starts a new component. If one is positive, the cell joins it. If both are positive and different, the cell connects two components, so every label $\ell$ is renamed to $u$.
+\item \textbf{Leave the cell out.} Column $j$ becomes $0$. If $u>0$ and no other column has the label $u$, that component can never be extended again. This is fine only if it is the \emph{only} component, and then nothing more may be chosen. So we add the count to the answer and drop the profile. If other components exist, the set can never become connected, and we drop the profile without counting it.
+\end{itemize}
+
+At the end, every profile with exactly one component is counted as well. A set is counted exactly once: at the first moment when its component leaves the profile, or at the very end.
+
+\begin{example}[Worked example: a $2\times2$ grid]
+Each profile is written as the labels of the two columns.
+\begin{center}\small
+\begin{tabular}{@{}clc@{}}
+\toprule
+Visited & Profiles and counts & Added to the answer\\\midrule
+$(0,0)$ & 00: 1,\ \ 10: 1 & \\
+$(0,1)$ & 00: 1,\ \ 01: 1,\ \ 10: 1,\ \ 11: 1 & \\
+$(1,0)$ & 00: 1,\ \ 10: 2,\ \ 01: 2,\ \ 11: 1,\ \ 12: 1 & 1\\
+$(1,1)$ & 00: 1,\ \ 01: 3,\ \ 10: 3,\ \ 11: 4 & 2\\\bottomrule
+\end{tabular}
+\end{center}
+The profile $12$ after $(1,0)$ comes from choosing the top right and bottom left cells, which touch only at a corner. If $(1,1)$ is then chosen, the two components merge into $11$. If it is not, the profile is dropped.
+
+The answer is $1+2+(3+3+4)=13$. Of the 15 non-empty sets, only the two diagonal pairs are not connected.
+\end{example}
+
+\cppfile{broken-profile-dp/connected_sets.hpp}{Counting connected sets of cells}
+
+Because the grid is flat, components in the profile are nested or side by side, as with brackets, so there are again far fewer profiles than arbitrary labellings. The same labelling idea also counts spanning trees and other connected subgraphs of small-width grids: there, a choice is made for each edge and the profile labels the vertices on the line. For graphs that are not grids but still ``thin'', see \chref{tree-decomposition}.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Sweeping along the short side.} The exponent is the number of columns in the profile. Turn the grid if $m>n$.
+\item \textbf{Mixing old and new sides.} In the plug version, read $L$ and $U$ and clear both positions before writing anything new.
+\item \textbf{Closing too early.} Adding to the answer at every \code{()} counts drawings that leave free cells unvisited. Compute the last free cell in advance.
+\item \textbf{Modifying a map while reading it.} Write into a second map and then swap.
+\item \textbf{Labels that are not canonical.} The result stays correct, but the number of stored profiles grows quickly and the program becomes slow.
+\item \textbf{Forgetting the row change.} The move by one position at the end of a row is easy to leave out, and grids with one row will not reveal it.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{CSES}{Counting Towers}{https://cses.fi/problemset/task/2413}{Easy}
+\prob{AtCoder}{Keep Connect}{https://atcoder.jp/contests/abc248/tasks/abc248_f}{Medium}
+\prob{Codeforces}{Xenia and Dominoes}{https://codeforces.com/problemset/problem/342/D}{2100}
+\prob{Codeforces}{Clear The Matrix}{https://codeforces.com/problemset/problem/903/F}{2200}
+\prob{Codeforces}{Guards In The Storehouse}{https://codeforces.com/problemset/problem/845/F}{2500}
+\prob{HDU}{Eat the Trees}{https://acm.hdu.edu.cn/showproblem.php?pid=1693}{Hard}
+\prob{POJ}{Tony's Tour}{http://poj.org/problem?id=1739}{Very hard}
+\prob{HDU}{Pipes}{https://acm.hdu.edu.cn/showproblem.php?pid=1964}{Very hard}
+\prob{POJ}{Manhattan Wiring}{http://poj.org/problem?id=3133}{Very hard}
+\end{problems}

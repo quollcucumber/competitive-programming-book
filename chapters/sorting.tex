@@ -1,0 +1,325 @@
+\chapter{Sorting and Inversions}\label{ch:sorting}
+\chapterinfo{1}{\chref{complexity}, \chref{cpp-toolkit}}{$O(n \log n)$ by comparing, $O(n + K)$ for integers from $0$ to $K-1$}
+
+We have an array $a$ of $n$ values, and we want to rearrange them so that $a[0] \le a[1] \le \dots \le a[n-1]$. That is \emph{sorting} in increasing order.
+
+In a contest you will nearly always call \code{std::sort} and move on. This chapter is still worth your time, for three reasons. The algorithms inside are the first good examples of two ideas that return all through this book, splitting in half and choosing at random. Merge sort can also count things while it sorts. And many problems that never mention sorting become easy once you process the elements in the right order, so the second half of the chapter is about choosing an order and proving that it is a good one.
+
+\section{The slow way}
+
+Look for the smallest value, move it to the front, then do the same for the remaining $n-1$ values, and so on. Finding the smallest of $k$ values takes $k-1$ comparisons, so the total is
+\[ (n-1) + (n-2) + \dots + 1 = \frac{n(n-1)}{2}. \]
+For $n = 200\,000$ that is about $2 \cdot 10^{10}$ comparisons. The waste is easy to name: each search looks at almost the same values as the one before, and forgets everything it learned about which is smaller than which.
+
+\section{Merge sort}
+
+Start with a task that is much easier than sorting. Suppose somebody hands you two lists that are \emph{already} sorted, and you must combine them into one sorted list. The smallest value overall has to be at the front of one of the two lists, because everything else in a list is at least as large as its front. So compare the two fronts, move the smaller one to the output, and repeat. When one list runs out, copy the rest of the other. This is called \emph{merging}. Every comparison sends one element to the output, so merging lists with $k$ elements in total costs $O(k)$.
+
+\begin{idea}
+Cut the array in half, sort each half by the same method, and merge the two results. A piece with one element is already sorted, so that is where the cutting stops.
+\end{idea}
+
+\begin{example}
+Let $a = [5, 2, 7, 1, 6, 3, 8, 4]$. The method cuts until every piece has one element (top row), and then merges its way back down.
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,fill=white,minimum width=0.72cm,minimum height=0.6cm,font=\small},ar/.style={-{Stealth[length=2mm]},ink!60}]
+\newcommand{\blk}[3]{\foreach \v [count=\i from 0] in {#3}{\node[c] at (#1+\i*0.72,#2){\v};}}
+\blk{0}{0}{5}\blk{1.5}{0}{2}\blk{3}{0}{7}\blk{4.5}{0}{1}\blk{6}{0}{6}\blk{7.5}{0}{3}\blk{9}{0}{8}\blk{10.5}{0}{4}
+\blk{0.39}{-1.5}{2,5}\blk{3.39}{-1.5}{1,7}\blk{6.39}{-1.5}{3,6}\blk{9.39}{-1.5}{4,8}
+\blk{1.17}{-3}{1,2,5,7}\blk{7.17}{-3}{3,4,6,8}
+\blk{2.73}{-4.5}{1,2,3,4,5,6,7,8}
+\foreach \x/\y in {0/0.6,1.5/0.9,3/3.6,4.5/3.9,6/6.6,7.5/6.9,9/9.6,10.5/9.9} \draw[ar] (\x,-0.35)--(\y,-1.13);
+\foreach \x/\y in {0.75/1.9,3.75/2.6,6.75/7.9,9.75/8.6} \draw[ar] (\x,-1.85)--(\y,-2.63);
+\foreach \x/\y in {2.25/4.7,8.25/5.8} \draw[ar] (\x,-3.35)--(\y,-4.13);
+\end{tikzpicture}
+\end{center}
+
+Here is the last merge in detail, with the fronts compared at each step:
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Left list & Right list & Moved & Output so far\\\midrule
+$[\mathbf{1},2,5,7]$ & $[\mathbf{3},4,6,8]$ & 1 (left) & 1\\
+$[\mathbf{2},5,7]$ & $[\mathbf{3},4,6,8]$ & 2 (left) & 1 2\\
+$[\mathbf{5},7]$ & $[\mathbf{3},4,6,8]$ & 3 (right) & 1 2 3\\
+$[\mathbf{5},7]$ & $[\mathbf{4},6,8]$ & 4 (right) & 1 2 3 4\\
+$[\mathbf{5},7]$ & $[\mathbf{6},8]$ & 5 (left) & 1 2 3 4 5\\
+$[\mathbf{7}]$ & $[\mathbf{6},8]$ & 6 (right) & 1 2 3 4 5 6\\
+$[\mathbf{7}]$ & $[\mathbf{8}]$ & 7 (left) & 1 2 3 4 5 6 7\\
+$[\,]$ & $[\mathbf{8}]$ & 8 (the rest) & 1 2 3 4 5 6 7 8\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+The code uses \emph{half-open} ranges: $[l, r)$ means the positions $l, l+1, \dots, r-1$. It has $r - l$ elements, and cutting it at $m$ gives $[l, m)$ and $[m, r)$ with nothing to add or subtract.
+
+\cppfile{sorting/merge_sort.hpp}{Merge sort}
+
+\subsection{Why it works and what it costs}
+
+\begin{claim}
+\code{mergeSort} leaves $a[l..r)$ sorted and holding the same values as before.
+\end{claim}
+\begin{proof}
+Use induction on the number of elements $k = r - l$. For $k \le 1$ there is nothing to do. For $k \ge 2$ both halves have at least one element, so both are shorter than $k$, and by induction the two recursive calls sort them. The merge then outputs, at every step, the smallest value that has not been output yet, as explained above. So the values come out in increasing order, and each one comes out exactly once.
+\end{proof}
+
+For the cost, look at the picture row by row. In one row the pieces together contain all $n$ elements once, so all the merging in that row costs $O(n)$. Going down a row doubles the piece length, from $1$ to $2$ to $4$ and so on up to $n$, so there are about $\log_2 n$ rows of merging. The total is $O(n \log n)$. For $n = 200\,000$ that is about $18 \cdot 200\,000 = 3.6$ million steps instead of 20 billion.
+
+A sort is \emph{stable} if elements that compare equal keep the order they had before. Our merge is stable because when the two fronts are equal it takes the left one. Stability will matter for radix sort below. In the C++ library, \code{stable\_sort} promises it and \code{sort} does not.
+
+\section{The quicksort idea}
+
+Merge sort splits blindly and does its work while joining. Quicksort does its work while splitting, and then there is nothing left to join.
+
+Pick one element of the array and call its value the \emph{pivot}. Move the smaller values to the left, the larger ones to the right, and the values equal to the pivot in between. The equal ones are now exactly where they belong in the final order. Sort the left part and the right part in the same way.
+
+The rearranging, called \emph{partitioning}, takes one pass. While it runs, the range $[l, r)$ is divided into four zones by three positions \code{lt}, \code{i} and \code{gt}:
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\draw[fill=mint] (0,0) rectangle (3,0.7) node[midway]{smaller};
+\draw[fill=soft] (3,0) rectangle (5.4,0.7) node[midway]{equal};
+\draw[fill=white] (5.4,0) rectangle (9,0.7) node[midway]{not looked at yet};
+\draw[fill=warm] (9,0) rectangle (11.6,0.7) node[midway]{larger};
+\foreach \x/\n in {0/l,3/lt,5.4/i,9/gt,11.6/r} {\draw[accent] (\x,0)--(\x,-0.15);\node[below,font=\ttfamily\small,text=accent] at (\x,-0.12){\n};}
+\end{tikzpicture}
+\end{center}
+
+Each step looks at \code{a[i]}, the first unknown element. If it is smaller than the pivot, swap it with the first equal element, which moves both borders of the equal zone one step right. If it is larger, swap it with the last unknown element and move \code{gt} one step left; \code{i} stays, because the element that arrived has not been looked at. If it is equal, just move \code{i}. Every case shrinks the unknown zone by one, so partitioning $k$ elements takes $k$ steps.
+
+\cppfile{sorting/quick_sort.hpp}{Quicksort with a random pivot and a zone for equal values}
+
+\subsection{How long it takes}
+
+A bad pivot is one near the end of the sorted order. If the pivot is always the smallest value, each pass removes only one element and the time is $O(n^2)$. This is why ``always take the first element'' is dangerous: an already sorted array triggers it. With a random pivot no fixed input is bad, and the average time is good.
+
+\begin{claim}
+With random pivots, the expected number of pairs of elements that are ever compared is less than $2n \ln n$ when all $n \ge 2$ values are different.
+\end{claim}
+\begin{proof}
+Let $z_1 < z_2 < \dots < z_n$ be the values in sorted order, and take two of them, $z_i$ and $z_j$ with $i < j$. They are compared only if one of them is the pivot while the other is still in the same part.
+
+Consider the values $z_i, z_{i+1}, \dots, z_j$, of which there are $j - i + 1$. A pivot outside this group sends the whole group to one side, so the group stays together until the first time one of its own members is chosen as pivot. If that member is $z_i$ or $z_j$, the two are compared, once. If it is one of the values in between, $z_i$ goes left, $z_j$ goes right, and they never meet. Each of the $j-i+1$ members is equally likely to be the first one chosen, so the probability that $z_i$ and $z_j$ are compared is $\frac{2}{j-i+1}$.
+
+The expected number of comparisons is the sum of these probabilities over all pairs. (Expectations can be added even when the events depend on each other, see \chref{probability-expectation-dp}.) For a fixed $i$, the gap $d = j - i$ runs through at most $1, 2, \dots, n-1$, so the total is at most
+\[ n \left( \frac{2}{2} + \frac{2}{3} + \dots + \frac{2}{n} \right) = 2n \left(\frac12 + \frac13 + \dots + \frac1n\right) < 2n \ln n. \]
+The last step uses $\frac12 + \frac13 + \dots + \frac1n < \ln n$, which holds because $\frac1k$ is less than the area under the curve $\frac1x$ between $k-1$ and $k$.
+\end{proof}
+
+Equal values only help. They all leave the game together as soon as one of them is the pivot, so an array with two different values is sorted after at most two rounds of partitioning.
+
+The function calls itself only on the smaller side and handles the larger one in its own loop. The smaller side has at most half the elements, so calls are nested at most $\log_2 n$ deep, even if the pivots are unlucky.
+
+\begin{idea}[What the library does]
+\code{std::sort} is a mixture: quicksort at first, insertion sort for tiny pieces, and heapsort (\chref{heaps}) if the pivots turn out badly. The C++ standard guarantees $O(n \log n)$ comparisons in every case, so a plain call to \code{sort} cannot be made slow by a nasty input. Write your own quicksort for the idea, not for a contest.
+\end{idea}
+
+\section{Can we beat \texorpdfstring{$n \log n$}{n log n}?}
+
+Not if all we may do is compare two elements. There are $n! = n \cdot (n-1) \cdots 2 \cdot 1$ orders the input might be in, and the algorithm must be able to tell all of them apart, since each needs a different rearrangement. One comparison has two outcomes, so after $c$ comparisons there are at most $2^c$ different histories. We therefore need $2^c \ge n!$. At least $n/2$ of the factors of $n!$ are $n/2$ or more, so $n! \ge (n/2)^{n/2}$, which gives
+\[ c \ge \frac{n}{2} \log_2 \frac{n}{2}. \]
+Up to a constant factor, merge sort is as good as a comparison sort can be.
+
+Integers can do more than be compared, though. They can be used as array positions.
+
+\subsection{Counting sort}
+
+Suppose every element has a \emph{key}, which is an integer from $0$ to $K-1$, and we sort by key. Count how many elements have each key. Then we know where each group goes: the group for key $k$ starts at position ``number of elements with key less than $k$''. Walk through the input once more and put each element in the next free place of its group.
+
+For the keys $[2, 0, 2, 1, 0]$ with $K = 3$ the counts are $2, 1, 2$, so the groups start at positions $0$, $2$ and $3$. The five elements go to positions $3, 0, 4, 2, 1$ in turn, which gives $[0,0,1,2,2]$. Elements with equal keys are placed in the order they arrive, so counting sort is stable. The cost is $O(n + K)$ time and memory.
+
+\subsection{Radix sort}
+
+If the keys go up to $2^{32} - 1$, an array with one counter per key is too big. Look at a number as a sequence of digits instead, and sort by one digit at a time, starting from the \emph{last} digit. Here is $[42, 17, 45, 12, 47, 15]$ in base 10:
+
+\begin{center}\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Input & 42 & 17 & 45 & 12 & 47 & 15\\
+After sorting by the ones digit & 4\textbf{2} & 1\textbf{2} & 4\textbf{5} & 1\textbf{5} & 1\textbf{7} & 4\textbf{7}\\
+After sorting by the tens digit & \textbf{1}2 & \textbf{1}5 & \textbf{1}7 & \textbf{4}2 & \textbf{4}5 & \textbf{4}7\\\bottomrule
+\end{tabular}
+\end{center}
+
+It looks odd to begin with the least important digit. Stability is what makes it work.
+
+\begin{claim}
+After sorting stably by the last $d$ digits, one after another, the numbers are sorted by the value formed by those $d$ digits.
+\end{claim}
+\begin{proof}
+Induction on $d$. For $d = 1$ this is what the counting sort does. For larger $d$, take two numbers $x$ and $y$ after the final pass, which sorted by digit $d$ from the right. If they differ in that digit, the pass put them in the right order. If they agree in it, the stable pass kept them in the order given by the earlier passes, and by induction that is the order of their last $d - 1$ digits, which decides.
+\end{proof}
+
+Nothing forces us to use base 10. With base $2^{16} = 65\,536$, a 32-bit number has only two digits. Two passes, each costing $n + 65\,536$, sort a million integers several times faster than the comparison sorts above. In most problems \code{sort} is fast enough. Radix sort earns its place inside other algorithms, such as the construction in \chref{suffix-array}.
+
+\cppfile{sorting/radix_sort.hpp}{Counting sort and radix sort}
+
+\section{Telling the computer what ``smaller'' means}
+
+\code{sort(begin, end, cmp)} accepts a \emph{comparator}, a function where \code{cmp(x, y)} answers ``must $x$ come before $y$?''. Two very common uses are below: comparing fractions without rounding, and sorting positions so that the array itself is left alone.
+
+\cppfile{sorting/comparators.hpp}{Exact comparison of fractions, and sorting positions}
+
+A comparator has to describe a consistent order. For all $x$, $y$ and $z$:
+\begin{itemize}
+\item \code{cmp(x, x)} is false. Nothing comes before itself.
+\item If \code{cmp(x, y)} and \code{cmp(y, z)} are true, so is \code{cmp(x, z)}.
+\item Call $x$ and $y$ \emph{tied} if neither has to come before the other. If $x$ is tied with $y$ and $y$ with $z$, then $x$ is tied with $z$.
+\end{itemize}
+The standard calls this a \emph{strict weak ordering}. If you break the rules the program may crash or loop, because the library relies on them when it decides how far a scan can run.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Writing \code{<=} in a comparator.} Then \code{cmp(x, x)} is true, which breaks the first rule. This often works on small tests and crashes on large ones with many equal values.
+\item \textbf{Comparing with a tolerance.} ``Tied if closer than $0.1$'' breaks the third rule: $0$ is tied with $0.06$, and $0.06$ with $0.12$, but $0$ is not tied with $0.12$. Use exact integers whenever you can.
+\item \textbf{Subtracting to compare.} \code{x - y < 0} can overflow. Write \code{x < y}.
+\item \textbf{Fractions with negative denominators.} Multiplying an inequality by a negative number flips it. Make the denominators positive first.
+\item \textbf{Losing the positions.} If the output must follow the input order, sort positions or (value, position) pairs.
+\end{itemize}
+\end{pitfall}
+
+\section{Inversions}
+
+How far from sorted is an array? One natural measure counts the pairs that are in the wrong order. An \emph{inversion} is a pair of positions $i < j$ with $a[i] > a[j]$. A sorted array has none. A strictly decreasing array has all $\frac{n(n-1)}{2}$ of them, the most possible.
+
+This number has a second meaning. Say that you may only swap two \emph{neighbouring} elements. How many swaps does it take to sort the array?
+
+\begin{claim}\label{sorting:adjacent}
+The smallest number of neighbour swaps that sorts an array equals its number of inversions.
+\end{claim}
+\begin{proof}
+Swap the neighbours $x = a[i]$ and $y = a[i+1]$. Every other element still has $x$ and $y$ on the same side of it as before, so the only pair whose order changes is $(x, y)$ itself. The number of inversions therefore changes by at most $1$. To get from $I$ inversions to $0$ we need at least $I$ swaps.
+
+For the other direction, suppose the array is not sorted. Then some two neighbours have $a[i] > a[i+1]$, since otherwise $a[0] \le a[1] \le \dots \le a[n-1]$ would hold. Swapping them removes exactly one inversion. Repeating this reaches $0$ after exactly $I$ swaps, and an array without inversions is sorted.
+\end{proof}
+
+\subsection{Counting them during merge sort}
+
+Checking all pairs is $O(n^2)$. Split the pairs by where the two positions lie instead: both in the left half, both in the right half, or one in each. The first two kinds are the same problem on a smaller array. The third kind is counted during the merge.
+
+Look at the moment when an element $y$ is taken from the right list while the left list still has elements waiting. All the waiting ones are bigger than $y$: the front is bigger, since otherwise it would have been taken first, and the rest are at least as big as the front. The left elements that have already left are not bigger than $y$. So $y$ forms an inversion with exactly the waiting elements, and we add their number.
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum size=0.62cm,font=\small,fill=white}]
+\node[anchor=east,font=\small] at (-0.5,0){left half};
+\foreach \v/\f [count=\i from 0] in {1/black!12,2/black!12,5/warm,7/warm} \node[c,fill=\f] at (\i*0.62,0){\v};
+\node[anchor=east,font=\small] at (5.2,0){right half};
+\foreach \v/\f [count=\i from 0] in {3/mint,4/white,6/white,8/white} \node[c,fill=\f] at (5.7+\i*0.62,0){\v};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt},accent] (0.95,-0.42)--(2.15,-0.42) node[midway,below=5pt,font=\small]{2 still waiting};
+\draw[-{Stealth[length=2mm]},leaf,thick] (5.7,-0.35)--(5.7,-0.95) node[below,font=\small]{taken: $+2$ inversions};
+\end{tikzpicture}
+\end{center}
+
+This works although the halves have been rearranged. Sorting the left half changes which of its elements stands where, but every one of them is still left of every element in the right half, so the pairs across the middle are the same pairs.
+
+\begin{example}
+Take $a = [5, 2, 7, 1, 6, 3, 8, 4]$ again and follow the merges in the first picture. We list the elements taken from a right list while the left list was not empty.
+
+\begin{center}\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+Merge & Taken early, and the elements it jumped over & Inversions\\\midrule
+$[5]$ and $[2]$ & 2 over 5 & 1\\
+$[7]$ and $[1]$ & 1 over 7 & 1\\
+$[6]$ and $[3]$ & 3 over 6 & 1\\
+$[8]$ and $[4]$ & 4 over 8 & 1\\
+$[2,5]$ and $[1,7]$ & 1 over 2, 5 & 2\\
+$[3,6]$ and $[4,8]$ & 4 over 6 & 1\\
+$[1,2,5,7]$ and $[3,4,6,8]$ & 3 over 5, 7; \ 4 over 5, 7; \ 6 over 7 & 5\\\midrule
+&Total & 12\\\bottomrule
+\end{tabular}
+\end{center}
+
+Counting directly gives the same: $5$ has four smaller elements to its right, $2$ has one, $7$ has four, $1$ has none, $6$ has two, $3$ has none, $8$ has one. Together $4+1+4+0+2+0+1 = 12$.
+\end{example}
+
+\cppfile{sorting/inversions.hpp}{Counting inversions}
+
+The code is merge sort with one extra line, so the time stays $O(n \log n)$. The count can reach $\frac{n(n-1)}{2}$, which does not fit in an \code{int} once $n$ is about $65\,000$, so use \code{long long}. Equal elements do not form inversions, and the comparison \code{a[j] < a[i]} is strict for that reason. Fenwick trees (\chref{fenwick-tree}) give another way to count, one that can also answer how many inversions each single element is part of.
+
+\subsection{When any two positions may be swapped}
+
+If a swap may exchange \emph{any} two positions, fewer swaps are enough, and a different picture answers the question. Suppose the array is a \emph{permutation} $p$ of $0, \dots, n-1$, meaning that each of these numbers appears exactly once. When sorted, value $v$ sits at position $v$. Draw an arrow from each position $i$ to position $p[i]$, where the value now at $i$ belongs. Exactly one arrow leaves and one arrow enters each position, so following arrows always leads back to the start, and the arrows form separate \emph{cycles}.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink!60,fill=soft!60,minimum size=0.75cm,inner sep=0pt,font=\small},ar/.style={-{Stealth[length=2mm]},ink!80,thick}]
+\node[v](a) at (0,0.65){0};\node[v](b) at (1.5,0.65){2};\node[v](c) at (0.75,-0.6){1};
+\draw[ar](a) to[bend left=20](b);\draw[ar](b) to[bend left=20](c);\draw[ar](c) to[bend left=20](a);
+\node[v](d) at (3.6,0){3};\node[v](e) at (5.1,0){4};\draw[ar](d) to[bend left=30](e);\draw[ar](e) to[bend left=30](d);
+\node[v](f) at (7.2,0){5};\draw[ar](f) to[out=60,in=120,looseness=6](f);
+\end{tikzpicture}
+
+{\small The permutation $p = [2, 0, 1, 4, 3, 5]$. The numbers in the circles are positions. There are 3 cycles.}
+\end{center}
+
+The sorted array has $n$ cycles, each with a single position. Swapping two entries that lie on the same cycle cuts that cycle in two, because the two arrows exchange their targets. Swapping entries on different cycles joins them into one, for the same reason. So one swap adds at most one cycle, and we need at least $n - (\text{number of cycles})$ swaps. That many are enough: as long as some cycle has two or more positions, swap two of its entries and gain a cycle. In the picture, $6 - 3 = 3$ swaps suffice.
+
+\cppfile{sorting/min_swaps.hpp}{Fewest swaps of arbitrary positions}
+
+\section{Choosing an order and proving it is best}
+
+Sorting is often a step on the way to something else. Two patterns come up constantly.
+
+\subsection{Sort so that a condition disappears}
+
+Suppose we want the sum of $|a[i] - a[j]|$ over all pairs of positions. The formula does not care in which order the values are listed, so we are free to sort them. Afterwards the absolute value signs can go: for $i < j$ we know $a[j] \ge a[i]$, so the pair contributes $a[j] - a[i]$.
+
+Now count how often each element is used. In the sorted array, $a[i]$ is the larger one in the pairs with the $i$ elements before it, and the smaller one in the pairs with the $n - 1 - i$ elements after it. Its total contribution is $a[i] \cdot (i - (n-1-i))$. For $[4, 1, 6]$, sorting gives $[1, 4, 6]$, and the sum is $1 \cdot (0-2) + 4 \cdot (1 - 1) + 6 \cdot (2 - 0) = 10$. Directly, $3 + 2 + 5 = 10$.
+
+\cppfile{sorting/pair_differences.hpp}{Sum of all pairwise differences after sorting}
+
+Before you sort, check that the question really does not depend on the original order. ``All pairs'' and ``any subset'' are safe. ``Subarray'' is not, because sorting changes which elements are next to each other.
+
+\subsection{Swap two neighbours in the answer}
+
+Other problems ask for the best order itself. Here is a small one. A machine has $n$ jobs to do, one after another. Job $i$ takes $t_i > 0$ minutes, and each of its $w_i > 0$ customers waits from minute $0$ until job $i$ is finished. In which order should the jobs run so that the total waiting time of all customers is as small as possible?
+
+Trying all $n!$ orders is hopeless. Instead, take any order and look at two neighbouring jobs $i$ and $j$, with $i$ directly before $j$. Let $T$ be the time when the first of them starts. What happens if we exchange the two? All other jobs finish at the same time as before, because $i$ and $j$ together still occupy the time from $T$ to $T + t_i + t_j$. So only the customers of $i$ and $j$ matter.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\foreach \y/\a/\b/\la/\lb/\fa/\fb in {0/2.2/3.6/$i$/$j$/mint/warm,-1.5/3.6/2.2/$j$/$i$/warm/mint}{
+ \draw[fill=black!6] (0,\y) rectangle (2.5,\y+0.65) node[midway]{earlier jobs};
+ \draw[fill=\fa] (2.5,\y) rectangle (2.5+\a,\y+0.65) node[midway]{job \la};
+ \draw[fill=\fb] (2.5+\a,\y) rectangle (8.3,\y+0.65) node[midway]{job \lb};
+ \draw[fill=black!6] (8.3,\y) rectangle (10.8,\y+0.65) node[midway]{later jobs};}
+\draw[dashed,accent] (2.5,0.85)--(2.5,-1.75) node[below]{$T$};
+\draw[dashed,accent] (8.3,0.85)--(8.3,-1.75) node[below]{$T+t_i+t_j$};
+\end{tikzpicture}
+\end{center}
+
+Together, the $w_i$ customers of job $i$ and the $w_j$ customers of job $j$ wait
+\begin{align*}
+\text{$i$ first:}\quad & w_i (T + t_i) + w_j (T + t_i + t_j)\\
+\text{$j$ first:}\quad & w_j (T + t_j) + w_i (T + t_i + t_j)
+\end{align*}
+Subtract the second line from the first. Nearly everything cancels, and what is left is $w_j t_i - w_i t_j$. So having $i$ first is at least as good exactly when $w_j t_i \le w_i t_j$, which is the same as $\frac{t_i}{w_i} \le \frac{t_j}{w_j}$.
+
+\begin{claim}
+Running the jobs in increasing order of $t_i / w_i$ is optimal.
+\end{claim}
+\begin{proof}
+There are finitely many orders, so a best one exists. Start from it. If it is not sorted by $t/w$, some two neighbours $i, j$ have $\frac{t_i}{w_i} > \frac{t_j}{w_j}$. By the calculation above, exchanging them makes the total strictly smaller, which is impossible for a best order. So every best order is sorted by the ratio. Two sorted orders can differ only in how they arrange jobs with equal ratios, and exchanging neighbours with equal ratios changes nothing. So all sorted orders have the same total, and it is the best one.
+\end{proof}
+
+With jobs $(t, w) = (3, 1), (2, 2), (4, 3)$, the ratios are $3$, $1$ and $\frac43$. The order is second, third, first, and the total is $2 \cdot 2 + 3 \cdot 6 + 1 \cdot 9 = 31$. The input order would cost $1 \cdot 3 + 2 \cdot 5 + 3 \cdot 9 = 40$. To sort by the ratio, use the exact fraction comparison from the listing above.
+
+This is called an \emph{exchange argument}, and \chref{greedy} develops it further. The proof needed the rule for neighbours to be a consistent order in the sense of the comparator section. Here it is, because it compares one number per job. If your own calculation gives a condition mixing $i$ and $j$ that does not reduce to one number each, check the comparator rules before you trust it.
+
+\begin{problems}
+\prob{Codeforces}{Sort the Array}{https://codeforces.com/problemset/problem/451/B}{1300}
+\prob{Kattis}{Frosh Week}{https://open.kattis.com/problems/froshweek}{Easy}
+\prob{AtCoder}{"redocta".swap(i,i+1)}{https://atcoder.jp/contests/abc264/tasks/abc264_d}{Easy}
+\prob{Codeforces}{Eastern Exhibition}{https://codeforces.com/problemset/problem/1486/B}{1500}
+\prob{Codeforces}{Maximum Crossings (Hard Version)}{https://codeforces.com/problemset/problem/1676/H2}{1500}
+\prob{AtCoder}{Shift and Inversions}{https://atcoder.jp/contests/abc190/tasks/abc190_f}{Medium}
+\prob{USACO}{Out of Sorts}{https://usaco.org/index.php?page=viewproblem2\&cpid=834}{Medium}
+\prob{Codeforces}{The Smallest String Concatenation}{https://codeforces.com/problemset/problem/632/C}{1700}
+\prob{Codeforces}{Inversion Counting}{https://codeforces.com/problemset/problem/911/D}{1800}
+\prob{Codeforces}{String Reversal}{https://codeforces.com/problemset/problem/1430/E}{1900}
+\prob{oj.uz}{Sorting}{https://oj.uz/problem/view/IOI15_sorting}{Hard}
+\prob{oj.uz}{Bubble Sort 2}{https://oj.uz/problem/view/JOI18_bubblesort2}{Very hard}
+\end{problems}

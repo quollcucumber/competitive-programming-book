@@ -1,0 +1,165 @@
+\chapter{Digit DP}\label{ch:digit-dp}
+\chapterinfo{3}{\chref{dp-introduction}}{number of digits $\times$ number of states $\times$ 10}
+
+How many integers from 0 to $N$ have digit sum 5? For $N = 327$ you can test all of them. For $N = 10^{18}$ you cannot. But a number of that size has only 19 digits, and the condition looks only at the digits. Digit DP builds the number one digit at a time and never touches the numbers themselves.
+
+It applies to questions of this form: count (or add up) all integers $x$ in a range $[L, R]$ whose decimal digits have some property. The range is far too long for a loop, and the property can be checked by reading the digits once while remembering only a little.
+
+If $C(N)$ is the answer for the range $[0, N]$, then the answer for $[L, R]$ with $L \ge 1$ is $C(R) - C(L - 1)$. So we only need ranges that start at 0.
+
+\section{Counting without a limit}\label{digit-dp-free}
+
+First forget about $N$. Take all strings of $r$ digits, where leading zeros are allowed. How many of them have digit sum $s$? Call this number $W(r, s)$. The first digit $d$ is anything from 0 to 9, and the other $r - 1$ digits must have the sum $s - d$:
+\[ W(0, 0) = 1, \qquad W(0, s) = 0 \text{ for } s > 0, \qquad W(r, s) = \sum_{d=0}^{\min(9, s)} W(r - 1, s - d). \]
+For example, $W(1, s) = 1$ for $s \le 9$. And $W(2, 5) = 6$, for the strings 05, 14, 23, 32, 41 and 50.
+
+This is an ordinary counting DP. The state is short because digits that were already placed matter in only one way: they have used up a part of the sum. Two beginnings with the same digit sum and the same length can be completed in exactly the same ways.
+
+\section{Staying at or below \texorpdfstring{$N$}{N}}
+
+Now bring back the limit. Let $N$ have $m$ digits $n_0 n_1 \dots n_{m-1}$, with $n_0$ the leading one. Write every $x \le N$ with exactly $m$ digits as well, putting zeros in front if it is shorter. This does not change the digit sum. For strings of equal length, comparing the numbers is the same as comparing the first position where they differ.
+
+So choose the digits of $x$ from left to right and look at the beginning chosen so far. There are three possibilities.
+\begin{itemize}
+\item It is equal to the beginning of $N$. We call $x$ \emph{tight}. The next digit may be at most the next digit of $N$, otherwise $x$ becomes larger than $N$.
+\item It is smaller than the beginning of $N$. We call $x$ \emph{free}. Whatever follows, $x < N$. The next digit may be anything from 0 to 9, and $x$ stays free forever.
+\item It is larger. We never enter this case.
+\end{itemize}
+A tight number stays tight only if the next digit is \emph{equal} to the digit of $N$. With a smaller digit it becomes free. One bit, the \emph{tight flag}, is therefore all we have to remember about $N$.
+
+\begin{example}
+$N = 327$, digit sum 5. The red path is the tight one. At each step it can continue, or leave with a smaller digit into a group of free numbers. The size of such a group is a value of $W$.
+\begin{center}
+\begin{tikzpicture}[t/.style={draw=accent,very thick,fill=white,rounded corners=2pt,minimum height=0.65cm,minimum width=1.3cm,font=\small},f/.style={draw=ink!60,fill=mint,rounded corners=2pt,font=\small,align=center,inner sep=4pt},g/.style={-{Stealth},accent,very thick},e/.style={-{Stealth},ink!50},l/.style={font=\scriptsize,fill=white,inner sep=1pt}]
+\node[t] (a) at (0,0) {start};\node[t] (b) at (4.2,0) {3\,\_\,\_};\node[t] (c) at (8.4,0) {3\,2\,\_};\node[t] (d) at (12.2,0) {3\,2\,7};
+\draw[g] (a)--node[l]{3}(b);\draw[g] (b)--node[l]{2}(c);\draw[g] (c)--node[l]{7}(d);
+\node[f] (a1) at (1.4,-2.2) {0\,\_\,\_: $W(2,5) = 6$\\1\,\_\,\_: $W(2,4) = 5$\\2\,\_\,\_: $W(2,3) = 4$};
+\node[f] (b1) at (5.8,-2.2) {3\,0\,\_: $W(1,2) = 1$\\3\,1\,\_: $W(1,1) = 1$};
+\node[f] (c1) at (10.1,-2.2) {3\,2\,0: $W(0,0) = 1$\\3\,2\,1 to 3\,2\,6: 0};
+\draw[e] (a)--node[l]{0, 1, 2}(a1);\draw[e] (b)--node[l]{0, 1}(b1);\draw[e] (c)--node[l]{0 to 6}(c1);
+\end{tikzpicture}
+\end{center}
+The number 327 itself has digit sum 12 and does not count. The total is $6 + 5 + 4 + 1 + 1 + 1 = 18$. The last three numbers are 302, 311 and 320.
+\end{example}
+
+\subsection{As a recursion}
+
+Let $f(i, \mathit{left}, \mathit{tight})$ be the number of ways to choose the digits at positions $i, i + 1, \dots, m - 1$ such that their sum is $\mathit{left}$. If $\mathit{tight}$ is true, these digits must also form a string that is not larger than $n_i \dots n_{m-1}$. Let $\mathit{top}$ be $n_i$ if tight and 9 otherwise. Then
+\[ f(i, \mathit{left}, \mathit{tight}) = \sum_{d=0}^{\mathit{top}} f\bigl(i + 1,\ \mathit{left} - d,\ \mathit{tight} \text{ and } d = \mathit{top}\bigr). \]
+At $i = m$ no digit is left, so the value is 1 if $\mathit{left} = 0$ and 0 otherwise. A negative $\mathit{left}$ gives 0. The answer is $f(0, s, \text{true})$.
+
+\textbf{Correctness.} We use induction on the number of remaining digits. With none remaining, the only string is the empty one, and its sum is 0. Otherwise split the allowed strings by their first digit $d$. A free string has no restriction. A tight string is allowed exactly if $d < n_i$ and the rest is arbitrary, or $d = n_i$ and the rest is allowed for the shorter tight problem. The recursion counts these cases, and no string belongs to two of them because its first digit is unique.
+
+\textbf{Cost.} There are $m(s + 1)$ free states, and each looks at 10 digits. The tight states need no memo: there is only one tight beginning of each length, so each of them is reached only once. For $N$ near $10^{18}$ this is about $19 \cdot 172 \cdot 10 \approx 33\,000$ steps, since the digit sum is at most $19 \cdot 9 = 171$.
+
+\cppfile{digit-dp/digit_sum_count.hpp}{Counting numbers with a given digit sum}
+
+The memo is used only for free states. You could give it a third index for the flag, but leaving the tight states out has an advantage that we will use in Section~\ref{digit-dp-many}.
+
+\section{When leading zeros are not harmless}
+
+New question: how many $x$ with $1 \le x \le N$ are written with exactly $z$ zeros? For $N = 105$ and $z = 1$ these are the 9 numbers $10, 20, \dots, 90$ and the 5 numbers from 101 to 105. That makes 14.
+
+If we pad with zeros as before, the number 7 becomes 007, and the program believes that it has two zeros. The padding is not part of the number. So the state needs a second bit, the \emph{started flag}: has a nonzero digit been placed already? A digit 0 counts as a real zero only if the number has started. The number starts with its first nonzero digit and then stays started.
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum size=0.7cm,font=\small},x=0.7cm,y=0.7cm]
+\foreach \x/\a/\f in {0/0/white,1/0/white,2/4/leaf!30,3/0/soft,4/7/leaf!30,5/0/soft}{\node[c,fill=\f] at (\x,0) {\a};}
+\draw[decorate,decoration={brace,amplitude=4pt}] (-0.45,0.65)--node[above=4pt,font=\small]{not started}(1.45,0.65);
+\draw[decorate,decoration={brace,amplitude=4pt}] (1.55,0.65)--node[above=4pt,font=\small]{started}(5.45,0.65);
+\node[anchor=west,font=\small,align=left] at (6.4,0) {The number 4070 with six positions.\\It has two real zeros (blue).};
+\end{tikzpicture}
+\end{center}
+The two flags are independent of each other. The beginning ``00'' of a six-digit limit is free but not started, and the beginning ``4'' of the limit 4100 is tight and started.
+
+What about $x = 0$? It never starts. Its usual written form is one zero, which the program does not know. It is safest to leave 0 out, as the code below does by asking for \code{started} at the end, and to treat it by hand when a problem includes it.
+
+\cppfile{digit-dp/zero_count.hpp}{Counting numbers with a given number of zeros}
+
+When is the flag needed? Ask whether zeros in front can change the property. They do not change a digit sum or a remainder. They do change the number of zeros, the number of digits, the first digit, and any comparison between a digit and the one before it.
+
+\section{Choosing the state}
+
+Everything besides position, tight and started depends on the property. The question is always the same: what must I know about the digits so far to judge the finished number? Some generic cases:
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Property of $x$ & Remember & When digit $d$ is added\\\midrule
+digit sum is $s$ & sum still missing & subtract $d$\\
+$x$ is divisible by $q$ & remainder $\rho$ of the beginning & $\rho \to (10 \rho + d) \bmod q$\\
+digits never decrease & last digit $\ell$ & require $d \ge \ell$, then $\ell \to d$\\
+contains the block 13 & found already? last digit 1? & update both\\\bottomrule
+\end{tabular}
+\end{center}
+The remainder rule holds because adding a digit $d$ behind a number $y$ gives $10y + d$. Combined properties need all of their memories together, and the number of states is the product. For a longer forbidden or required block, the right memory is the state of a matching automaton (\chref{prefix-function}, \chref{aho-corasick}). In general, any property that a finite automaton can check works, see \chref{dp-automata-matrix}.
+
+The method is also not tied to base 10. Replace 9 by $b - 1$ and use the digits of $N$ in base $b$. With two unknown numbers $x \le X$ and $y \le Y$, choose one digit of each at every position. Each number then has its own tight flag.
+
+\section{Adding the numbers instead of counting them}
+
+Now we want the \emph{sum} of all $x \le N$ with digit sum $s$. Suppose the digit $d$ is placed at a position with $r$ digits after it. It is worth $d \cdot 10^r$ in every number that is completed from here. If there are $c$ completions, these together receive $c \cdot d \cdot 10^r$ from this digit.
+
+So a state has to return two results: the number $c$ of completions and the sum $\sigma$ of the values of the completions, where a completion is read as a number on its own. If the state after digit $d$ returns $(c_d, \sigma_d)$, then the state itself returns
+\[ c = \sum_d c_d, \qquad \sigma = \sum_d \bigl(d \cdot 10^r \cdot c_d + \sigma_d\bigr). \]
+With no digits left, the pair is $(1, 0)$ if the condition is met and $(0, 0)$ if not.
+
+\begin{example}
+Take the numbers from 200 to 299 with digit sum 5. After the digit 2, two free digits must have the sum 3. The completions are 03, 12, 21 and 30, so $c = 4$ and $\sigma = 3 + 12 + 21 + 30 = 66$. The digit 2 has $r = 2$ digits after it. Together we get $2 \cdot 100 \cdot 4 + 66 = 866$, and indeed $203 + 212 + 221 + 230 = 866$.
+\end{example}
+
+These sums become huge, so problems usually ask for them modulo a prime. The code takes $N$ as a string, since nothing in the method needs $N$ to fit into a \code{long long}.
+
+\cppfile{digit-dp/digit_sum_total.hpp}{Sum of the numbers with a given digit sum}
+
+The same idea goes one step further. For the sum of the \emph{squares}, let the digit be worth $a = d \cdot 10^r$ and let $v$ be the value of a completion. Then $(a + v)^2 = a^2 + 2av + v^2$. Return the count, the sum and the sum of squares, and combine them with this formula.
+
+\section{Many queries}\label{digit-dp-many}
+
+Suppose there are $10^5$ or more questions, each with its own $N$ and $s$. Clearing the memo and filling it again for each of them is wasteful. Look at what a free state depends on: how many digits remain, and how much sum is missing. $N$ does not appear. These are the numbers $W(r, s)$ from Section~\ref{digit-dp-free}, the same for all queries. Compute them once.
+
+A query then only follows the tight path, as in the picture for 327. At the position with $r$ digits after it, let $\mathit{digit}$ be the digit of $N$ there. For each smaller digit $d$ add $W(r, s - d)$. Then subtract $\mathit{digit}$ from $s$ and go on. This costs at most 10 steps per digit, so about 180 additions for a query.
+
+The sum over the smaller digits counts all $x < N$. In the code this is the definition of the function, which makes intervals simple: the half-open range $[L, R)$ has the answer \code{countBelow(R, s) - countBelow(L, s)}.
+
+If you prefer the recursion, keep the memo between queries, but obey two rules:
+\begin{itemize}
+\item Index it by the number of \emph{remaining} digits, not by the position from the left. Position 1 means two remaining digits for 327, but three for 4100.
+\item Never store tight states, because they belong to one particular $N$.
+\end{itemize}
+Also store what is still \emph{missing}, not what has been collected. ``5 more needed'' means the same for every target $s$, while ``collected 5 so far'' is only useful together with $s$, which would have to be another index.
+
+\subsection{Finding the \texorpdfstring{$k$}{k}-th number}
+
+The table answers another question: which is the $k$-th smallest number with digit sum $s$? One could binary search with \code{countBelow}, but walking down the digits is direct. At each position try $d = 0, 1, 2, \dots$. The number of results that begin with the digits chosen so far and then $d$ is $W(r, s - d)$. If this is at least $k$, the wanted number is in this group, so fix $d$. Otherwise the whole group comes before the wanted number: subtract its size from $k$ and try the next $d$.
+
+\begin{example}
+The 17th number with digit sum 5, written with three digits. First digit 0: the group has 6 numbers, so $k = 11$ remain. First digit 1: 5 numbers, $k = 6$. First digit 2: 4 numbers, $k = 2$. First digit 3 has $W(2, 2) = 3 \ge 2$, so fix it, with sum 2 missing. Second digit 0: $W(1, 2) = 1 < 2$, so $k = 1$. Second digit 1: $W(1, 1) = 1$, fix it. The last digit must be 1. The answer is 311, which agrees with the list 302, 311, 320 of numbers 16 to 18 above.
+\end{example}
+
+\cppfile{digit-dp/digit_sum_queries.hpp}{One table for all queries}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Memo and tight.} A memo that is read or written for tight states without having the flag as an index gives wrong answers. They may show up only for some $N$.
+\item \textbf{Losing tight.} The new flag is \code{tight \&\& d == top}. With only \code{d == top}, a free number becomes tight again after a 9.
+\item \textbf{The number 0.} Decide whether it is in the range, and what the property means for it. Test $L = 0$ and $L = 1$.
+\item \textbf{Subtracting modulo a prime.} $C(R) - C(L - 1)$ can be negative after reduction. Add the modulus.
+\item \textbf{Very long limits.} If $L$ is a string, computing $L - 1$ is a nuisance. Use $C(R) - C(L)$ and test $L$ itself directly.
+\item \textbf{The value 0 as ``unknown''.} Many states really have the answer 0. Use $-1$ for unknown, or they are computed again and again.
+\end{itemize}
+\end{pitfall}
+
+A brute force is easy to write here: loop over all $x$ up to a few thousand and test the property directly. Compare for \emph{every} $N$ in that range, since mistakes with the flags often depend on particular digits of $N$.
+
+\begin{problems}
+\prob{AtCoder}{Almost Everywhere Zero}{https://atcoder.jp/contests/abc154/tasks/abc154_e}{Easy}
+\prob{AtCoder}{Digit Sum}{https://atcoder.jp/contests/dp/tasks/dp_s}{Easy}
+\prob{CSES}{Counting Numbers}{https://cses.fi/problemset/task/2220}{Medium}
+\prob{Codeforces}{Classy Numbers}{https://codeforces.com/problemset/problem/1036/C}{1900}
+\prob{oj.uz}{Palindrome-Free Numbers}{https://oj.uz/problem/view/BOI13_numbers}{Medium}
+\prob{USACO}{Odometer}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=435}{Medium}
+\prob{Codeforces}{Magic Numbers}{https://codeforces.com/problemset/problem/628/D}{2200}
+\prob{Codeforces}{Salazar Slytherin's Locket}{https://codeforces.com/problemset/problem/855/E}{2200}
+\prob{Codeforces}{Segment Sum}{https://codeforces.com/problemset/problem/1073/E}{2300}
+\prob{Codeforces}{Beautiful numbers}{https://codeforces.com/problemset/problem/55/D}{2500}
+\prob{Codeforces}{New Year and Original Order}{https://codeforces.com/problemset/problem/908/G}{2800}
+\end{problems}

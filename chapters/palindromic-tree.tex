@@ -1,0 +1,207 @@
+\chapter{Palindromic Trees}\label{ch:palindromic-tree}
+\chapterinfo{4}{\chref{manacher}, \chref{prefix-function}, \chref{tries}}{$O(n)$ to build, $O(n \log n)$ for the smallest number of palindromes}
+
+A \emph{palindrome} is a string that reads the same in both directions, such as \code{abba} or \code{level}. Manacher's algorithm (\chref{manacher}) tells us how far a palindrome reaches around every centre. It works with places, though, and not with the palindromes as strings. If we want to know which different palindromes a string contains and how often each one occurs, the answer has to be collected from the centres somehow, and equal strings at different places have to be recognised.
+
+The \emph{palindromic tree}, or \emph{eertree} (Rubinchik and Shur, 2015), stores every different palindrome once. It is built letter by letter, in linear time, with code shorter than that of a suffix automaton.
+
+\section{There are few palindromes}
+
+Let $s$ be a string of length $n$ with positions $0, \dots, n-1$, and write $s[i..j)$ for the letters at positions $i, \dots, j-1$. There can be about $n^2/2$ places where a palindrome occurs, for example in \code{aaaa...a}. The number of \emph{different} non-empty palindromes is much smaller.
+
+\begin{claim}\label{palindromic-tree:few}
+Appending one letter to a string creates at most one palindrome that did not occur before. So a string of length $n$ contains at most $n$ different non-empty palindromes.
+\end{claim}
+\begin{proof}
+A palindrome that uses the new letter is a suffix of the new string. Let $P$ be the longest palindromic suffix and $Q$ a shorter one. $Q$ is a suffix of $P$. Reflect $P$ about its middle: $P$ does not change, and the $Q$ at its end lands at its front, still reading $Q$ because $Q$ is a palindrome. That copy of $Q$ ends before the new letter, so $Q$ occurred before. Only $P$ can be new.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[x=0.6cm,y=0.6cm,font=\small]
+\foreach \c [count=\i from 0] in {c,a,b,a,a,b,a}{\node[draw=ink!50,minimum size=0.6cm,inner sep=0pt] at (\i,0){\code{\c}};}
+\draw[ink,thick] (0.5,-0.8)--(6.5,-0.8) node[midway,below]{$P$};
+\draw[accent,thick] (3.5,0.8)--(6.5,0.8) node[midway,above]{$Q$};
+\draw[accent,thick,dashed] (0.5,0.8)--(3.5,0.8) node[midway,above]{$Q$ again};
+\draw[ink!50,dashed] (3.5,-0.7)--(3.5,0.7);
+\end{tikzpicture}
+\end{center}
+
+This suggests the plan: append letters one at a time, always know the longest palindromic suffix, and store it if it is new.
+
+\section{The tree}
+
+Take a palindrome of length at least $3$ and remove its first and last letter. The rest is a palindrome again. So every palindrome is $cPc$, a smaller palindrome $P$ with the same letter $c$ added on both sides. We make one node for each different palindrome and an edge with letter $c$ from $P$ to $cPc$.
+
+The smallest ones need two special nodes.
+\begin{itemize}
+\item The \emph{even root} stands for the empty string, with length $0$. Its edge $c$ leads to $cc$.
+\item The \emph{odd root} has length $-1$. Its edge $c$ leads to the single letter $c$. Adding a letter on both sides adds $2$ to the length, and $-1 + 2 = 1$ comes out right.
+\end{itemize}
+
+\begin{definition}
+For a node $v$ with a non-empty palindrome, the \emph{suffix link} $\mathrm{link}(v)$ is the node of the longest palindrome that is a proper suffix of $v$'s palindrome (proper means shorter than the whole). If there is none, it is the even root. The link of the even root is the odd root.
+\end{definition}
+
+Here is the tree for \code{abaaba}. Black arrows are edges, dashed red ones are links. The numbers are the order of creation in the code below, where the odd root is node 0 and the even root is node 1.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,nd/.style={draw=ink,rounded corners=3pt,fill=mint,minimum height=0.6cm,inner sep=4pt},e/.style={-{Stealth},ink,thick},l/.style={-{Stealth},accent,dashed,thick},x=1cm,y=1.25cm]
+\node[nd] (0) at (-2.2,0){\textbf{0} \ length $-1$};\node[nd] (1) at (4,0){\textbf{1} \ length $0$};
+\node[nd] (2) at (-3.8,-1.3){\textbf{2} \ \code{a}};\node[nd] (3) at (-0.6,-1.3){\textbf{3} \ \code{b}};\node[nd] (5) at (4,-1.3){\textbf{5} \ \code{aa}};
+\node[nd] (4) at (-0.6,-2.6){\textbf{4} \ \code{aba}};\node[nd] (6) at (4,-2.6){\textbf{6} \ \code{baab}};\node[nd] (7) at (4,-3.9){\textbf{7} \ \code{abaaba}};
+\draw[e] (0)--node[left]{\code{a}}(2);\draw[e] (0)--node[right]{\code{b}}(3);\draw[e] (3)--node[left]{\code{a}}(4);
+\draw[e] (1)--node[right]{\code{a}}(5);\draw[e] (5)--node[right]{\code{b}}(6);\draw[e] (6)--node[right]{\code{a}}(7);
+\draw[l] (1)--(0);\draw[l] (4)--(2);\draw[l] (6)--(3);\draw[l] (7)--(4);
+\draw[l] (3)--(1);\draw[l] (5) to[bend left=14] (2);
+\end{tikzpicture}
+\end{center}
+
+The link from 2 (\code{a}) to the even root 1 is not drawn, to keep the picture readable. The edges form two trees and spell palindromes from the middle outwards. The links form another tree. If we start at any node and follow the links, we meet \emph{all} palindromic suffixes of its palindrome, from long to short: a shorter palindromic suffix is a suffix of the next longer one, so none is skipped.
+
+\section{Appending a letter}
+
+Let $P$ be the longest palindromic suffix of the current string, stored in \emph{last}. We append the letter $c$ at position $i$. What is the new longest palindromic suffix? It is either the single letter $c$, or it has the form $cQc$, where $Q$ is a palindrome that ends at position $i-1$. So $Q$ is a palindromic suffix of the old string, and $Q$ is on the chain of links from \emph{last}.
+
+To check a candidate $Q$ of length $q$, look at the letter in front of it, at position $i - q - 1$. If it exists and equals $c$, then $cQc$ is a palindromic suffix. Follow the links from \emph{last} until the check succeeds. As the candidates come from long to short, the first success gives the longest. The odd root always succeeds: its length is $-1$, so the position to look at is $i - (-1) - 1 = i$, the new letter itself. That is the case of the single letter, and no special code is needed.
+
+Let $v$ be the node where the search stops. If $v$ already has an edge $c$, the palindrome is known and we move \emph{last} there. Otherwise create a node of length $\mathrm{len}(v) + 2$.
+
+The new node needs its link, the next shorter palindromic suffix. The same search finds it. Continue along the chain from $\mathrm{link}(v)$ to the next $Q'$ that has $c$ in front of it. The palindrome $cQ'c$ is shorter than the new one, so by Claim~\ref{palindromic-tree:few} it occurred before and its node exists. If $v$ was the odd root, the new palindrome is a single letter and its link is the even root.
+
+\begin{example}[Building the tree of \code{abaaba}]
+``Tried'' lists the lengths of the candidates until one fits.
+\begin{center}\small
+\begin{tabular}{@{}cclllll@{}}
+\toprule
+$i$ & letter & \emph{last} before & tried & new node & tried for the link & link\\\midrule
+0 & \code{a} & even root & $0, -1$ & 2: \code{a} & & even root\\
+1 & \code{b} & \code{a} & $1, 0, -1$ & 3: \code{b} & & even root\\
+2 & \code{a} & \code{b} & $1$ & 4: \code{aba} & $0, -1$ & \code{a}\\
+3 & \code{a} & \code{aba} & $3, 1, 0$ & 5: \code{aa} & $-1$ & \code{a}\\
+4 & \code{b} & \code{aa} & $2$ & 6: \code{baab} & $1, 0, -1$ & \code{b}\\
+5 & \code{a} & \code{baab} & $4$ & 7: \code{abaaba} & $1$ & \code{aba}\\\bottomrule
+\end{tabular}
+\end{center}
+Look at $i = 3$. The candidate \code{aba} has nothing in front of it. The candidate \code{a} at position 2 has \code{b} in front, not \code{a}. The empty string has the \code{a} of position 2 in front, so the new palindrome is \code{aa}.
+\end{example}
+
+\cppfile{palindromic-tree/eertree.hpp}{Palindromic tree}
+
+\subsection{Why this is linear}
+
+Both searches can take many steps for one letter. For the first, watch the position where the longest palindromic suffix \emph{starts}. Each failed candidate moves the start to the right by at least one. At the end, the letter $c$ in front is included, which moves it to the left by one. The start is never beyond $n + 1$, so over the whole string the number of moves to the right is at most $n + 1$ plus the number of moves to the left, about $2n$.
+
+For the second search, watch the start of the \emph{second longest} palindromic suffix, that is, of $\mathrm{link}(\mathit{last})$. The search begins at $\mathrm{link}(v)$. As $v$ is on the chain from \emph{last}, the palindrome $\mathrm{link}(v)$ is no longer than $\mathrm{link}(\mathit{last})$, so it starts at the same place or further right. Each failed candidate moves the start further right, and the final result starts one further left. The same count gives at most about $2n$ steps. (If the node exists already, no search is made, but the start moves by the same rule.)
+
+So the time is $O(n)$, plus the cost of creating the arrays: with $k$ possible letters, $k$ integers per node. For large alphabets use a \code{map} per node.
+
+\section{How often each palindrome occurs}
+
+The code counts in \code{cnt[v]} how many times $v$ was the \emph{longest} palindromic suffix. Every occurrence of a palindrome $Q$ ends at some position. There, $Q$ is on the chain of links that starts at the longest palindromic suffix. So the number of occurrences of $Q$ is the sum of \code{cnt} over $Q$ and all nodes below it in the tree of links.
+
+A node is always created after the node its link leads to, so going through the nodes in reverse order of creation and adding each value to its link does the whole sum. For \code{abaaba} every \code{cnt} is $1$. In reverse order, \code{abaaba} gives $1$ to \code{aba}, \code{baab} gives $1$ to \code{b}, \code{aa} gives $1$ to \code{a}, and \code{aba}, now $2$, gives $2$ to \code{a}. The results are \code{abaaba}: 1, \code{baab}: 1, \code{aa}: 1, \code{aba}: 2, \code{b}: 2, \code{a}: 4. Together there are $11$ places where a palindrome occurs.
+
+Another value on the same tree is the number of links from a node to the even root. It is the number of non-empty palindromic suffixes of that node, and for \emph{last} it is the number of palindromes that end at the current position. Compute it when a node is created: one more than the value of its link.
+
+\section{Cutting a string into palindromes}\label{palindromic-tree:cut}
+
+What is the smallest number of palindromes that $s$ can be cut into? Let $\mathit{best}[i]$ be the answer for the first $i$ letters, with $\mathit{best}[0] = 0$. The last piece is a palindromic suffix of $s[0..i)$, so
+\[ \mathit{best}[i] = 1 + \min_{Q} \mathit{best}[i - |Q|], \qquad Q \text{ a non-empty palindromic suffix of } s[0..i). \]
+The chain of links lists all $Q$. For \code{aaaa...a} the chain has length $i$, so this is $O(n^2)$ in the worst case. The way out is that long chains are very regular.
+
+\subsection{Palindromes and periods}
+
+A \emph{border} of a string is a proper prefix that is also a suffix. A string of length $m$ has \emph{period} $p$ if letters at distance $p$ are always equal. As in \chref{prefix-function}, a border of length $m - p$ is the same thing as a period $p$ with $1 \le p \le m$, where the empty border belongs to $p = m$.
+
+\begin{lemma}\label{palindromic-tree:border}
+Let $v$ be a palindrome. Its borders are exactly its proper palindromic suffixes, with the empty string included.
+\end{lemma}
+\begin{proof}
+Reading $v$ backwards turns its suffix $Q$ into a prefix, which reads $Q$ backwards. Since $v$ reads the same backwards, the prefix of $v$ of length $|Q|$ is $Q$ reversed. It equals $Q$ exactly when $Q$ is a palindrome.
+\end{proof}
+
+We write $v$ for a node and also for its palindrome. Define
+\[ \mathrm{diff}(v) = \mathrm{len}(v) - \mathrm{len}(\mathrm{link}(v)). \]
+Since $\mathrm{link}(v)$ is the longest border, $\mathrm{diff}(v)$ is the \emph{smallest period} of $v$. Now cut the chain of links into \emph{groups} of consecutive nodes with equal $\mathrm{diff}$. The lengths within a group go down in equal steps. The \emph{series link} $\mathrm{series}(v)$ jumps out of the group: it is the first node on the chain from $v$ whose $\mathrm{diff}$ differs from $\mathrm{diff}(v)$.
+
+For \code{abababa} the palindromic suffixes have lengths $7, 5, 3, 1$, with differences $2, 2, 2, 1$. There are two groups, $\{7,5,3\}$ and $\{1\}$.
+
+\begin{claim}\label{palindromic-tree:groups}
+A chain that starts at a node of length $m$ has $O(\log m)$ groups.
+\end{claim}
+\begin{proof}
+First, $\mathrm{diff}$ never grows along the chain. Let $u = \mathrm{link}(v)$ be non-empty, $d = \mathrm{diff}(v)$ and $d' = \mathrm{diff}(u)$. If $\mathrm{len}(u) < d$, then $d' \le \mathrm{len}(u) < d$. Otherwise $u$, being part of $v$, has the period $d$, and its smallest period $d'$ is at most $d$.
+
+Second, we show: if $d' < d$, then $\mathrm{len}(\mathrm{link}(u)) < d$. As $\mathrm{len}(\mathrm{link}(u)) = \mathrm{len}(u) - d'$, suppose for a contradiction that $\mathrm{len}(u) \ge d + d'$. Then $u$ has the periods $d$ and $d'$ and is at least as long as their sum. By the theorem of Fine and Wilf (a string with periods $p$ and $q$ and length at least $p + q$ also has period $\gcd(p, q)$; see \chref{prefix-function} for periods), $u$ has the period $\gcd(d, d')$. The smallest period is $d'$, so $\gcd(d,d') = d'$ and $d'$ divides $d$. Now look at $v$. Its first $d$ letters lie inside $u$, so they repeat with period $d'$. As $d'$ divides $d$, and $v$ repeats those $d$ letters over and over, all of $v$ has the period $d' < d$. That contradicts the choice of $d$.
+
+Now let $x$ be the last node of a group with difference $d$, so $u = \mathrm{link}(x)$ starts the next group. The group after that starts at $\mathrm{link}(u)$ or later, so with a length $\ell < d$, and also $\ell \le \mathrm{len}(u)$. The first group contains a node of length $\mathrm{len}(x) = \mathrm{len}(u) + d > 2\ell$. So every two groups the length falls to less than half, and there are at most about $2 \log_2 m$ groups.
+\end{proof}
+
+The proof of Fine and Wilf for this weaker length condition is short. Let $p > q$ be the periods and $k$ any position that has a letter at $k + p - q$. If $k \ge q$, step back by $q$ and forward by $p$. Otherwise step forward by $p$ and back by $q$. As the length is at least $p + q$, the position in the middle is inside the string, and so the letters at $k$ and $k + (p - q)$ are equal. So $p - q$ is a period as well, and repeating this (as in Euclid's algorithm, where the pairs only get smaller) ends at the gcd.
+
+\subsection{Handling a whole group at once}
+
+Consider position $i$ and a group with difference $d$. Let $v$ be its longest member that is a suffix of $s[0..i)$, and let $w = \mathrm{series}(v)$. The members have lengths $\mathrm{len}(v), \mathrm{len}(v) - d, \dots, \mathrm{len}(w) + d$. We need the minimum of $\mathit{best}$ over the places where they start,
+\[ i - \mathrm{len}(v),\;\; i - \mathrm{len}(v) + d,\;\; \dots,\;\; i - \mathrm{len}(w) - d. \]
+Now go back to position $i - d$. If the group has a second member $u = \mathrm{link}(v)$, then $u$ is also a prefix of $v$, so it ends at $i - \mathrm{len}(v) + \mathrm{len}(u) = i - d$. The group of $u$ at position $i - d$ has starts
+\[ (i - d) - \mathrm{len}(u) = i - \mathrm{len}(v),\;\; \dots,\;\; (i-d) - \mathrm{len}(w) - d. \]
+This is the same list without its last entry.
+
+\begin{center}
+\begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\small]
+\foreach \c [count=\i from 0] in {a,b,a,b,a,b,a}{\node[draw=ink!50,minimum width=0.75cm,minimum height=0.5cm,inner sep=0pt] at (\i+0.5,0){\code{\c}};\node[font=\scriptsize,text=ink!70] at (\i,0.95){\i};}
+\node[font=\scriptsize,text=ink!70] at (7,0.95){7};
+\foreach \a/\y in {0/-1.2,2/-1.9}\draw[ink,very thick,|-|] (\a,\y)--(5,\y);
+\node[anchor=west] at (7.4,-1.5){group at $i - d = 5$: starts $0, 2$};
+\foreach \a/\y in {0/-3,2/-3.7,4/-4.4}\draw[accent,very thick,|-|] (\a,\y)--(7,\y);
+\node[anchor=west] at (7.4,-3.7){group at $i = 7$: starts $0, 2, 4$};
+\end{tikzpicture}
+\end{center}
+
+\begin{idea}
+Store in $\mathit{via}(v)$ the minimum of $\mathit{best}$ over the starts of $v$'s group, computed the last time $v$ was the longest member of its group at some position. Then
+\[ \mathit{via}(v) = \min\bigl(\mathit{best}[i - \mathrm{len}(w) - d],\; \mathit{via}(u)\bigr) \]
+with the second part only if $u = \mathrm{link}(v)$ belongs to the same group. Each group costs $O(1)$.
+\end{idea}
+
+For this to be right, the stored $\mathit{via}(u)$ must be the value from position $i - d$. We need two things.
+
+\textbf{$u$ was the longest of its group at $i-d$.} If not, some palindrome $y$ with $\mathrm{link}(y) = u$ and $\mathrm{diff}(y) = d$ ended there. It has length $\mathrm{len}(u) + d = \mathrm{len}(v)$, the suffix $u$ and the period $d$. As $u$ has at least $d$ letters, these facts determine every letter, so $y = v$. Then $v$ ends at $i - d$ and also at $i$. The two copies overlap in $\mathrm{len}(v) - d = \mathrm{len}(u) \ge d$ letters, so the string $z$ that they cover together has the period $d$. $z$ begins and ends with $v$. Read backwards, it also begins with $v$ and has the period $d$, so it is the same string: $z$ is a palindrome. Its smallest period is $d$, since a smaller one would be a period of $v$ too. So $z$ ends at $i$, belongs to the group and is longer than $v$, against the choice of $v$.
+
+\textbf{$\mathit{via}(u)$ was not overwritten later.} That would need $u$ to end at $i - e$ with $0 < e < d$. $u$ also ends at $i$, and two copies of $u$ shifted by $e < \mathrm{len}(u)$ give $u$ the period $e$. But the smallest period of $u$ is $d$. At position $i$ itself, $u$ is not the longest of its group, so it is not updated there.
+
+\begin{example}[The last step for \code{abababa}]
+The values so far are $\mathit{best}[0..6] = 0, 1, 2, 1, 2, 1, 2$. At $i = 7$ the longest palindromic suffix is $v = \code{abababa}$, with $d = 2$, $u = \code{ababa}$ and $w = \code{a}$.
+\begin{itemize}
+\item $\mathit{via}(\code{ababa})$ was computed at $i = 5$ as $\min(\mathit{best}[2], \mathit{best}[0]) = 0$.
+\item $\mathit{via}(\code{abababa}) = \min(\mathit{best}[7 - 1 - 2],\, 0) = \min(\mathit{best}[4], 0) = 0$, which offers $\mathit{best}[7] = 1$.
+\item Next group: $\mathrm{series}(v) = \code{a}$ with difference $1$, alone in its group. $\mathit{via}(\code{a}) = \mathit{best}[7 - 0 - 1] = \mathit{best}[6] = 2$ offers $3$.
+\end{itemize}
+So $\mathit{best}[7] = 1$, as it should be for a palindrome.
+\end{example}
+
+\cppfile{palindromic-tree/factorisation.hpp}{Smallest number of palindromic pieces in $O(n \log n)$}
+
+The minimum can be replaced by a sum, which counts the ways to cut $s$ into palindromes. It can also be combined with conditions on the start, by setting $\mathit{best}[i]$ to infinity wherever a cut is not allowed. The method needs only that each group's value can be obtained from an earlier one by adding a single new start.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Setting the new edge too early.} Look up the link before storing the edge from $v$ to the new node. For a single letter the two would otherwise be confused, and the node could link to itself.
+\item \textbf{The left border.} Position $i - q - 1$ may be $-1$. Either test it, as here, or put a letter that never occurs in front of $s$.
+\item \textbf{Forgetting the roots.} The two roots are not palindromes of the string. The number of different palindromes is the number of nodes minus $2$.
+\item \textbf{Using \code{cnt} directly.} Before the values are passed along the links, \code{cnt} counts only the positions where a palindrome is the longest.
+\item \textbf{Updating nodes inside a group.} $\mathit{via}$ may be written only for the longest member of each group. If you also update the others at position $i$, the value from $i - d$ is lost.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Palindrome Substring}{https://open.kattis.com/problems/palindromesubstring}{Medium}
+\prob{Library Checker}{Eertree}{https://judge.yosupo.jp/problem/eertree}{Medium}
+\prob{oj.uz}{Palindromes}{https://oj.uz/problem/view/APIO14_palindrome}{Medium}
+\prob{Library Checker}{Palindromes in Deque}{https://judge.yosupo.jp/problem/palindromes_in_deque}{Hard}
+\prob{Codeforces}{Palisection}{https://codeforces.com/problemset/problem/17/E}{2900}
+\prob{Codeforces}{Palindrome Partition}{https://codeforces.com/problemset/problem/932/G}{2900}
+\prob{Kattis}{Virus Synthesis}{https://open.kattis.com/problems/virussynthesis}{Very hard}
+\prob{Codeforces}{Reverses}{https://codeforces.com/problemset/problem/906/E}{3300}
+\prob{Codeforces}{Palindrome Addicts}{https://codeforces.com/problemset/problem/1738/H}{3300}
+\end{problems}
