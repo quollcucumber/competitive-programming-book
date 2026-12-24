@@ -1,0 +1,276 @@
+\chapter{Circles}\label{ch:circles}
+\chapterinfo{4}{\chref{geometry-primitives}, \chref{complexity}, a little trigonometry}{$O(1)$ per intersection or tangent, expected $O(n)$ for the smallest enclosing circle, $O(n^2\log n)$ for the area of a union}
+
+A circle is stored as its centre $c$ (a point) and its radius $r \ge 0$ (a number). A point $p$ is on the circle when its distance to $c$ is exactly $r$, inside when the distance is smaller, outside when it is larger. Everything in this chapter grows out of that one sentence and right-angled triangles.
+
+You could write the circle as an equation, $(x-c_x)^2+(y-c_y)^2=r^2$, and solve systems of equations. That works, but it is long, it needs special cases for vertical lines, and you will not remember it. Drawing the right triangle first gives shorter formulas with fewer cases.
+
+\section{The tools}
+
+The whole chapter uses the small point type below. Two products do most of the work, and \chref{geometry-primitives} explains them in full. For vectors $a=(a_x,a_y)$ and $b=(b_x,b_y)$:
+\begin{itemize}
+\item the \emph{dot product} is $a\cdot b = a_xb_x+a_yb_y$. If $b$ has length 1, then $a \cdot b$ is how far $a$ reaches in the direction of $b$. It is $0$ when the two are perpendicular.
+\item the \emph{cross product} is $a\times b = a_xb_y-a_yb_x$. It is positive when $b$ points to the left of $a$, and $0$ when they are parallel.
+\end{itemize}
+We write $|a|=\sqrt{a\cdot a}$ for the length of $a$. A vector of length 1 is called a \emph{unit} vector. Turning $a$ left by $90^\circ$ gives $(-a_y,a_x)$.
+
+\cppfile{circles/point.hpp}{Points and circles, used by all geometry code in this part}
+
+Coordinates here are real numbers, so a comparison with $0$ has to allow for rounding. The constant \code{EPS} is that allowance. Its use is explained in the box at the end of the chapter.
+
+\section{A line and a circle}
+
+We are given the infinite line through two different points $a$ and $b$, and a circle with centre $c$ and radius $r$. Where do they meet?
+
+Let $f$ be the point of the line that is closest to $c$. The segment from $c$ to $f$ is perpendicular to the line. If $s$ is a meeting point, then $c$, $f$, $s$ form a triangle with a right angle at $f$, and its longest side $cs$ has length $r$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62]
+\coordinate (c) at (1,2);\coordinate (f) at (2.8,4.4);\coordinate (s) at (6,2);\coordinate (t) at (-0.4,6.8);
+\draw[thick,ink] (c) circle (5);
+\draw[thick,accent] (-2.4,8.3)--(7.6,0.8);
+\draw[leaf,thick] (c)--(f) node[midway,left=1pt]{$h$};
+\draw[dashed] (c)--(s) node[midway,below]{$r$};\draw[dashed] (c)--(t) node[midway,left]{$r$};
+\path (f)--(s) node[midway,above right=-1pt]{$w$};\path (f)--(t) node[midway,above right=-1pt]{$w$};
+\draw ($(f)!0.35cm!(s)$)--($(f)!0.35cm!(s)+(-0.34,-0.45)$)--($(f)!0.35cm!(c)$);
+\foreach \p/\n/\d in {c/c/below left,f/f/above right,s/s_2/right,t/s_1/above right}{\fill (\p) circle(2.6pt);\node[\d] at (\p){$\n$};}
+\end{tikzpicture}
+\end{center}
+
+So with $h=|c-f|$ and $w$ the distance from $f$ to $s$, Pythagoras gives $w^2=r^2-h^2$. There are three cases. If $r^2-h^2<0$, the line misses the circle. If it is $0$, the line touches the circle at $f$. If it is positive, the meeting points are $f$ moved by $w$ in both directions along the line.
+
+It remains to find $f$. Let $u=(b-a)/|b-a|$ be the unit vector along the line. The vector $c-a$ reaches $(c-a)\cdot u$ in that direction, so $f=a+\big((c-a)\cdot u\big)\,u$.
+
+\begin{example}
+Take $c=(1,2)$, $r=5$, and the line through $a=(2,5)$ and $b=(-2,8)$, which is the picture above.
+\begin{enumerate}
+\item $b-a=(-4,3)$ has length 5, so $u=(-0.8,\,0.6)$.
+\item $c-a=(-1,-3)$, and $(c-a)\cdot u=0.8-1.8=-1$.
+\item $f=(2,5)-1\cdot(-0.8,\,0.6)=(2.8,\,4.4)$.
+\item $f-c=(1.8,\,2.4)$ has length $h=3$, so $w=\sqrt{25-9}=4$.
+\item The meeting points are $f\pm4u$, which are $(-0.4,\,6.8)$ and $(6,2)$.
+\end{enumerate}
+Check the second: $(6-1)^2+(2-2)^2=25=r^2$.
+\end{example}
+
+For a \emph{segment} from $a$ to $b$ instead of a line, compute both points and keep those with $0\le (s-a)\cdot(b-a)\le |b-a|^2$. For a ray, only the left inequality is needed.
+
+\section{Two circles}
+
+Circle $A$ has centre $c_1$ and radius $r_1$, circle $B$ has centre $c_2$ and radius $r_2$, and $d=|c_2-c_1|>0$ is the distance between the centres. Let $s$ be a common point. The triangle $c_1c_2s$ has sides $r_1$, $r_2$ and $d$, all known. Drop the perpendicular from $s$ to the line of centres, and let it land at $m$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.19]
+\coordinate (a) at (0,0);\coordinate (b) at (14,0);\coordinate (m) at (5,0);\coordinate (s) at (5,12);
+\begin{scope}\clip (-15,-6) rectangle (31,17);\draw[thick,ink] (a) circle (13);\draw[thick,accent] (b) circle (15);\end{scope}
+\draw (a)--(b);\draw[dashed] (a)--(s) node[midway,left]{$r_1$};\draw[dashed] (b)--(s) node[midway,right]{$r_2$};
+\draw[leaf,thick] (m)--(s) node[pos=0.4,right]{$y$};
+\path (a)--(m) node[midway,below]{$x$};\path (m)--(b) node[midway,below]{$d-x$};
+\draw (5.9,0)--(5.9,0.9)--(5,0.9);
+\foreach \p/\n/\q in {a/c_1/left,b/c_2/right,m/m/below,s/s/above}{\fill (\p) circle(9pt);\node[\q] at (\p){$\n$};}
+\end{tikzpicture}
+\end{center}
+
+Let $x$ be the distance from $c_1$ to $m$, counted as positive towards $c_2$, and let $y$ be the height of $s$ above the line. The two right triangles say
+\[ x^2+y^2=r_1^2,\qquad (d-x)^2+y^2=r_2^2. \]
+Subtract the second from the first. The $y^2$ disappears and so does $x^2$, leaving $2dx-d^2=r_1^2-r_2^2$. Therefore
+\[ x=\frac{r_1^2-r_2^2+d^2}{2d},\qquad y^2=r_1^2-x^2. \]
+As before, $y^2<0$ means no common point, $y^2=0$ means one (the circles touch), and $y^2>0$ means two, one on each side of the line of centres. In the picture $r_1=13$, $r_2=15$ and $d=14$, so $x=(169-225+196)/28=5$ and $y=\sqrt{169-25}=12$.
+
+If $d=0$ the circles are concentric. They have no common point, or, if also $r_1=r_2$, infinitely many. The code returns an empty list for both, so test for equal circles yourself if they can occur.
+
+\cppfile{circles/intersections.hpp}{Line with circle, circle with circle}
+
+\subsection{The area two circles share}
+
+The overlap of two circles is a lens. The chord joining the two common points splits it into two pieces, and each piece is a slice of pie minus a triangle.
+
+In circle $A$, let $\alpha$ be the angle at $c_1$ between the direction to $c_2$ and the direction to $s$. Then $\cos\alpha=x/r_1$. The full slice has angle $2\alpha$ and area $\alpha r_1^2$, because a whole circle has angle $2\pi$ and area $\pi r_1^2$. The triangle to remove has two sides of length $r_1$ with angle $2\alpha$ between them, so its area is $\frac12 r_1^2\sin 2\alpha$. With $\beta$ defined the same way at $c_2$, the shared area is
+\[ r_1^2\left(\alpha-\tfrac12\sin2\alpha\right)+r_2^2\left(\beta-\tfrac12\sin2\beta\right). \]
+This also works when $\alpha>90^\circ$. Then $\sin2\alpha$ is negative and the triangle is added instead of removed, which is what the picture demands. The formula needs circles that really cross. If $d\ge r_1+r_2$ the shared area is $0$, and if $d\le|r_1-r_2|$ one circle lies inside the other and the answer is the area of the smaller one.
+
+\section{Tangent lines}\label{circles:tangents}
+
+A tangent of a circle is a line touching it in exactly one point. Its distance from the centre is exactly $r$, and the radius drawn to the touching point is perpendicular to it. We want all lines tangent to two given circles at once. Two circles that lie apart have four.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.55]
+\draw[thick,fill=soft] (0,0) circle (2);\draw[thick,fill=warm] (7,0) circle (1);
+% outer: q = r2-r1=-1, D=49,h=sqrt48=6.9282
+\foreach \s in {1,-1}{
+ \coordinate (n) at ({(-1*7)/49},{\s*6.9282*7/49});
+ \coordinate (o1) at ({0+2*7/49},{-\s*2*6.9282*7/49});\coordinate (o2) at ({7+7/49},{-\s*6.9282*7/49});
+ \draw[ink,thick] ($(o1)!-0.25!(o2)$)--($(o1)!1.25!(o2)$);\fill (o1) circle(2.5pt);\fill (o2) circle(2.5pt);
+ % inner: q=-3, h=sqrt40=6.3246
+ \coordinate (i1) at ({2*21/49},{-\s*2*6.3246*7/49});\coordinate (i2) at ({7-21/49},{\s*6.3246*7/49});
+ \draw[accent,thick,dashed] ($(i1)!-0.25!(i2)$)--($(i1)!1.25!(i2)$);\fill (i1) circle(2.5pt);\fill (i2) circle(2.5pt);}
+\fill (0,0) circle(2.5pt) node[left]{$c_1$};\fill (7,0) circle(2.5pt) node[right]{$c_2$};
+\node[ink,font=\small] at (3.4,2.25){outer};\node[accent,font=\small] at (4.67,-0.8){inner};
+\end{tikzpicture}
+\end{center}
+
+The two solid lines are the \emph{outer} tangents: both circles are on the same side. The two dashed ones are the \emph{inner} tangents, with the circles on opposite sides.
+
+Describe a line by a unit vector $n$ perpendicular to it and a number $k$: the line is the set of points $p$ with $n\cdot p=k$. For any point $p$, the value $n\cdot p-k$ is its distance from the line, positive on the side $n$ points to and negative on the other. Choose the direction of $n$ so that $c_1$ is on the positive side. Tangency then means
+\[ n\cdot c_1-k=r_1,\qquad n\cdot c_2-k=\sigma r_2, \]
+where $\sigma=1$ for an outer tangent and $\sigma=-1$ for an inner one. We do not know $n$ or $k$. Subtracting the equations removes $k$. Writing $v=c_2-c_1$ and $q=\sigma r_2-r_1$,
+\[ n\cdot v=q. \]
+So we know how far the unit vector $n$ reaches in the direction of $v$. Split $n$ into a part along $v$ and a part along $v^\perp$, the vector $v$ turned left by $90^\circ$, which has the same length $|v|$. The part along $v$ must be $qv/|v|^2$, since its dot product with $v$ is $q$. Its length is $|q|/|v|$. The total length must be 1, so the other part has length $\sqrt{1-q^2/|v|^2}$, in either direction:
+\[ n=\frac{q\,v\pm\sqrt{|v|^2-q^2}\;v^\perp}{|v|^2}. \]
+The touching points are found by walking from each centre to the line against $n$: they are $c_1-r_1n$ and $c_2-\sigma r_2n$.
+
+The number under the root tells how many lines there are. If $|v|^2<q^2$ there are none of this kind. If the two are equal, there is one. For $\sigma=1$ the critical distance is $|r_1-r_2|$, when one circle touches the other from inside; for $\sigma=-1$ it is $r_1+r_2$, when they touch from outside. The tangents from a \emph{point} to a circle need no separate code: a point is a circle of radius $0$.
+
+\begin{example}[Example: tangents from a point]
+Let $c_1=(0,0)$, $r_1=3$ and let the point be $c_2=(5,0)$ with $r_2=0$. Then $v=(5,0)$, $v^\perp=(0,5)$, $q=-3$ and $\sqrt{|v|^2-q^2}=\sqrt{25-9}=4$. We get
+\[ n=\frac{-3\,(5,0)\pm4\,(0,5)}{25}=(-0.6,\,\pm0.8), \]
+and the touching points are $c_1-3n=(1.8,\,\mp2.4)$. To check one of them, the vector from $(1.8,2.4)$ to $(5,0)$ is $(3.2,-2.4)$. Its dot product with $(1.8,2.4)$ is $5.76-5.76=0$, so it is perpendicular to the radius.
+\end{example}
+
+\cppfile{circles/tangents.hpp}{Common tangents of two circles}
+
+\section{The smallest enclosing circle}
+
+Given $n$ points $p_1,\dots,p_n$, find the circle of smallest radius that has all of them inside or on it. Think of placing one siren so that the farthest house is as near as possible.
+
+Two or three of the points already determine the answer. If only one point were on the boundary, we could move the circle a little towards it and then shrink the circle. If two are on the boundary and are not at opposite ends of a diameter, we can move the centre towards the middle of their segment and shrink until some third point stops us. So the answer is either a circle with two of the points as a diameter, or the circle through three of them. Trying every pair and triple against every point costs $O(n^4)$, which is fine for $n=50$ and hopeless for $n=10^5$.
+
+\subsection{The fact that makes it fast}
+
+For a finite set $S$ of points, write $D(S)$ for its smallest enclosing circle, including the inside.
+
+\begin{lemma}\label{circles:key}
+$D(S)$ is unique. If a point $p$ is not in $D(S)$, then $p$ is on the boundary of $D(S\cup\{p\})$.
+\end{lemma}
+\begin{proof}
+For a circle with centre $c$ and radius $r$ let $g(x)=|x-c|^2-r^2$. A point $x$ is in the circle exactly when $g(x)\le0$. Take a second circle with centre $c'$, radius $r'$ and function $g'$, and choose a number $t$ between $0$ and $1$. Consider the mixture $g_t(x)=(1-t)g(x)+t\,g'(x)$. Multiplying out,
+\[ g_t(x)=|x-c_t|^2-r_t^2,\qquad c_t=(1-t)c+tc',\qquad r_t^2=(1-t)r^2+t\,r'^2-t(1-t)|c-c'|^2. \]
+So the mixture is again the function of a circle, and any point that is in both original circles is in this one, because $g_t$ is then a sum of two terms that are at most $0$.
+
+\emph{Uniqueness.} If two different smallest circles existed, they would have equal radii $r=r'$ and different centres. Taking $t=\frac12$ gives a circle containing $S$ with $r_t^2=r^2-\frac14|c-c'|^2<r^2$, which contradicts that $r$ is smallest.
+
+\emph{Boundary.} Let the first circle be $D(S)$ and the second be $D(S\cup\{p\})$. Suppose $p$ is strictly inside the second, so $g'(p)<0$. The second circle contains $S$, so $r\le r'$. The centres differ: if $c'=c$, then the circle around $c$ with radius $|p-c|$ would already contain $S$ and $p$, because $|p-c|>r$. Since $p$ is strictly inside the second circle, $|p-c|<r'$, so that circle would be smaller than the smallest one. Now choose $t$ just below 1. Then $g_t(p)$ is still negative, since $g_t(p)$ changes continuously with $t$, so the mixed circle contains $S$ and $p$. Its squared radius is less than $(1-t)r^2+t\,r'^2\le r'^2$. That contradicts that $r'$ is smallest.
+\end{proof}
+
+The same proof works if we only allow circles that pass through one or two fixed points $q$ (as long as such an enclosing circle exists): if $g(q)=0$ and $g'(q)=0$ then $g_t(q)=0$ too, so the mixture also passes through $q$.
+
+\subsection{The algorithm}
+
+Add the points one at a time and keep the smallest circle for those seen so far.
+
+\begin{idea}
+If the next point is already in the circle, nothing changes. If it is not, Lemma~\ref{circles:key} says it lies \emph{on} the new circle. We then restart on the earlier points, now with one point of the circle known. In that second pass the same reasoning gives a second known point, and in the third pass a third one, which fixes the circle.
+\end{idea}
+
+\begin{example}
+Points in this order: $p_1=(0,0)$, $p_2=(4,0)$, $p_3=(1,3)$, $p_4=(2,-1)$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.52]
+\foreach \xo/\cx/\cy/\r/\t in {0/2/0/2/{after $p_2$},7/0.5/1.5/1.5811/{$p_3$, $p_1$ fixed},14/2.5/1.5/2.1213/{$p_3$, $p_2$ fixed},21/2/1/2.2361/{after $p_3$ and $p_4$}}{
+ \begin{scope}[xshift=\xo cm]
+ \draw[ink,thick,fill=soft!50] (\cx,\cy) circle (\r);
+ \foreach \x/\y/\n/\q in {0/0/1/below left,4/0/2/below right,1/3/3/above,2/-1/4/above}{\fill (\x,\y) circle(3pt);\node[\q,font=\scriptsize,inner sep=2pt] at (\x,\y){$p_\n$};}
+ \node[font=\small] at (2,-3.1){\t};\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+\begin{enumerate}
+\item Start with $p_1$ and radius 0. Point $p_2$ is outside, so it is on the circle, and the second pass finds the circle with diameter $p_1p_2$: centre $(2,0)$, radius 2.
+\item Point $p_3$ has squared distance $1+9=10>4$ from the centre, so it is outside. Restart with $p_3$ on the circle.
+\item Second pass, $p_1$: outside the zero circle at $p_3$, so take the diameter $p_3p_1$, with centre $(0.5,1.5)$ and squared radius $2.5$.
+\item Second pass, $p_2$: squared distance $12.25+2.25=14.5>2.5$. Take the diameter $p_3p_2$, with centre $(2.5,1.5)$ and squared radius $4.5$.
+\item Third pass, $p_1$: squared distance $6.25+2.25=8.5>4.5$. Take the circle through $p_3,p_2,p_1$, with centre $(2,1)$ and squared radius $5$.
+\item Point $p_4$ has squared distance $4\le5$. It is inside, and we are done.
+\end{enumerate}
+\end{example}
+
+The circle through $a$, $b$, $c$ needs a formula. Put $a$ at the origin and let $u=b-a$, $v=c-a$. The centre $z$ (measured from $a$) is equally far from $0$ and $u$, so $|z|^2=|z-u|^2$, which simplifies to $2z\cdot u=|u|^2$. In the same way $2z\cdot v=|v|^2$. These are two linear equations in the two coordinates of $z$. Their solution is
+\[ z=\frac{\,|v|^2\,(u_y,-u_x)-|u|^2\,(v_y,-v_x)\,}{-2\,(u\times v)}, \]
+which you can verify by taking the dot product with $u$: the first term vanishes, and $(v_y,-v_x)\cdot u=u_xv_y-u_yv_x=u\times v$. The radius is $|z|$. The code does this with \code{turnLeft}.
+
+\cppfile{circles/min_circle.hpp}{Smallest enclosing circle}
+
+\subsection{Why three nested loops are linear}
+
+In the worst order this is $O(n^3)$. The shuffle at the start is what saves us, and it works for \emph{every} input, because the randomness is ours.
+
+\begin{theorem}
+After a random shuffle the expected running time is $O(n)$.
+\end{theorem}
+\begin{proof}
+Look at the moment when point number $i$ (in the shuffled order) is tested, and call the first $i$ points $S_i$. The second pass starts only if $p_i$ is outside $D(S_{i-1})$. By Lemma~\ref{circles:key} we then have $D(S_i)\ne D(S_{i-1})$, so removing $p_i$ from $S_i$ changes the smallest circle.
+
+How many points of $S_i$ have that property? The circle $D(S_i)$ is fixed by at most three of its points: choose two or three of $S_i$ on the boundary whose own smallest circle is already $D(S_i)$. Removing any other point changes nothing. So at most 3 of the $i$ points are dangerous. Because of the shuffle, each of the $i$ points is equally likely to be the last one. The probability that the last one is dangerous is at most $3/i$.
+
+Now add up the cost from the inside out. The third pass with position $j$ costs $O(j)$. By the same argument inside the second pass, where one boundary point is already fixed and at most 2 others matter, position $j$ starts a third pass with probability at most $2/j$. So the expected cost of a second pass up to $i$ is
+\[ \sum_{j<i}\Big(O(1)+\frac2j\cdot O(j)\Big)=O(i). \]
+The outer loop starts one with probability at most $3/i$, so the expected total is $\sum_{i\le n}\big(O(1)+\frac3i\cdot O(i)\big)=O(n)$.
+\end{proof}
+
+This style of argument, where you look at the finished set and ask which element came last, is called \emph{backwards analysis}. \chref{half-plane-intersection} uses it again.
+
+\section{The area of a union of circles}
+
+We are given $n$ circles that may overlap, and want the area of the region covered by at least one of them. Adding areas and subtracting overlaps fails, because three circles can share a region, then four, and so on. The boundary is simpler than the inside: it consists of circular arcs, and each arc belongs to one circle.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.8]
+\begin{scope}\fill[soft] (0,0) circle(1.6);\fill[soft] (2.1,0.3) circle(1.3);\fill[soft] (0.9,-1.7) circle(1.2);\end{scope}
+\draw[black!40,dashed] (0,0) circle(1.6);\draw[black!40,dashed] (2.1,0.3) circle(1.3);\draw[black!40,dashed] (0.9,-1.7) circle(1.2);
+\pgfresetboundingbox\path (-1.7,-3) rectangle (3.5,1.7);
+\begin{scope}[even odd rule]
+ \begin{scope}\clip (-3,-4) rectangle (5,3) (2.1,0.3) circle(1.3);\clip (-3,-4) rectangle (5,3) (0.9,-1.7) circle(1.2);\draw[ink,line width=1.6pt] (0,0) circle(1.6);\end{scope}
+ \begin{scope}\clip (-3,-4) rectangle (5,3) (0,0) circle(1.6);\clip (-3,-4) rectangle (5,3) (0.9,-1.7) circle(1.2);\draw[accent,line width=1.6pt] (2.1,0.3) circle(1.3);\end{scope}
+ \begin{scope}\clip (-3,-4) rectangle (5,3) (0,0) circle(1.6);\clip (-3,-4) rectangle (5,3) (2.1,0.3) circle(1.3);\draw[leaf,line width=1.6pt] (0.9,-1.7) circle(1.2);\end{scope}
+\end{scope}
+\pgfresetboundingbox\path (-1.7,-3) rectangle (3.5,1.7);
+\end{tikzpicture}
+\end{center}
+
+The thick arcs are the boundary, one colour per circle. The dashed arcs are hidden under another circle and play no part. There is a way to compute an area from its boundary alone. For a polygon it is the shoelace formula from \chref{polygons}: walk around with the region on your left, and for each step from $(x,y)$ to a nearby point $(x+dx,y+dy)$ add $\frac12(x\,dy-y\,dx)$. That is the signed area of the thin triangle between the origin and the step. A circular arc is a chain of infinitely many tiny steps, so the sum becomes an integral.
+
+Take the arc of the circle with centre $(c_x,c_y)$ and radius $r$ from angle $\theta_1$ to angle $\theta_2$, going anticlockwise. Its points are $x=c_x+r\cos\theta$ and $y=c_y+r\sin\theta$, so $dx=-r\sin\theta\,d\theta$ and $dy=r\cos\theta\,d\theta$, and
+\[ x\,dy-y\,dx=\big(r^2+r\,c_x\cos\theta+r\,c_y\sin\theta\big)\,d\theta, \]
+using $\cos^2\theta+\sin^2\theta=1$. Integrating, the arc contributes
+\[ \tfrac12\Big(r^2(\theta_2-\theta_1)+r\,c_x(\sin\theta_2-\sin\theta_1)-r\,c_y(\cos\theta_2-\cos\theta_1)\Big). \]
+If the union has a hole, the boundary of the hole is walked clockwise around the hole, because the region must stay on the left. It is still anticlockwise for the circle each arc belongs to, so the hole's area is subtracted automatically and no special case is needed.
+
+What is left is to find the exposed arcs of circle $i$. Another circle $j$, with radius $R$ and centre at distance $d$ in direction $\varphi$, hides the angles from $\varphi-\alpha$ to $\varphi+\alpha$. Here $\alpha$ is the same angle as in the lens: $\cos\alpha=x/r=(r^2+d^2-R^2)/(2rd)$. Collect the hidden intervals, cut any that pass the angle $\pi$ into two, sort them, and sweep to find the gaps. If circle $i$ is entirely inside another circle it has no exposed arc at all.
+
+\begin{example}
+Two circles of radius 1 with centres $(0,0)$ and $(1,0)$. For both, $\cos\alpha=(1+1-1)/2=\frac12$, so $\alpha=60^\circ=\pi/3$.
+\begin{itemize}
+\item The first is hidden from $-60^\circ$ to $60^\circ$ and exposed on the remaining $240^\circ=4\pi/3$. Its centre is the origin, so it contributes $\frac12\cdot\frac{4\pi}3=\frac{2\pi}3$.
+\item The second is exposed from $-120^\circ$ to $120^\circ$. It contributes $\frac12\big(\frac{4\pi}3+1\cdot(\sin120^\circ-\sin(-120^\circ))\big)=\frac{2\pi}3+\frac{\sqrt3}2$.
+\end{itemize}
+The union has area $\frac{4\pi}3+\frac{\sqrt3}2\approx5.0548$. The lens formula agrees: the overlap is $2\big(\frac\pi3-\frac12\sin120^\circ\big)\approx1.2284$, and $2\pi-1.2284\approx5.0548$.
+\end{example}
+
+\cppfile{circles/union_area.hpp}{Area of a union of circles}
+
+Each circle meets $n-1$ others and sorts at most $2n$ intervals, so the total cost is $O(n^2\log n)$. With $n=2000$ that is a few million interval endpoints.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Touching is fragile.} Whether $r^2-h^2$ is exactly $0$ decides between 1 and 2 points, and rounding can push it either way. If the input is integer and only the \emph{count} matters, compare squares in integers: with $D=|c_2-c_1|^2$, two circles meet exactly when $(r_1-r_2)^2\le D\le(r_1+r_2)^2$.
+\item \textbf{\code{sqrt} and \code{acos} of bad values.} \code{sqrt(-1e-18)} and \code{acos(1.0000000001)} are both \code{nan}, and every later comparison with \code{nan} is false. Clamp the argument first.
+\item \textbf{One \code{EPS} for all sizes.} An error in $r^2$ grows with $r^2$. For coordinates near $10^9$ a fixed tolerance of $10^{-9}$ means nothing, since \code{long double} keeps about 19 significant digits. Scale the tolerance or move the origin close to the data.
+\item \textbf{Skipping the shuffle.} Without it, an unlucky input order makes the second and third passes start far more often, and the expected linear bound no longer applies.
+\item \textbf{Equal circles in a union.} Each hides the other completely, and a careless test removes both. Exactly one must survive.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Circumferences}{https://atcoder.jp/contests/abc259/tasks/abc259_d}{Easy}
+\prob{AtCoder}{Enclose All}{https://atcoder.jp/contests/abc151/tasks/abc151_f}{Medium}
+\prob{AtCoder}{Yakiniku Optimization Problem}{https://atcoder.jp/contests/abc157/tasks/abc157_f}{Medium}
+\prob{Library Checker}{Minimum Enclosing Circle}{https://judge.yosupo.jp/problem/minimum_enclosing_circle}{Medium}
+\prob{Codeforces}{Area of Two Circles' Intersection}{https://codeforces.com/problemset/problem/600/D}{2000}
+\prob{Codeforces}{Ancient Berland Circus}{https://codeforces.com/problemset/problem/1/C}{2100}
+\prob{Codeforces}{Nature Reserve}{https://codeforces.com/problemset/problem/1059/D}{2200}
+\prob{SPOJ}{The area of the union of circles}{https://www.spoj.com/problems/CIRU/}{Hard}
+\prob{Codeforces}{Commentator problem}{https://codeforces.com/problemset/problem/2/C}{2600}
+\prob{Codeforces}{A Colourful Prospect}{https://codeforces.com/problemset/problem/933/C}{2700}
+\prob{Codeforces}{Grand Finale: Circles}{https://codeforces.com/problemset/problem/1936/F}{3300}
+\end{problems}
