@@ -1,0 +1,186 @@
+\chapter{Heavy-Light Decomposition}\label{ch:heavy-light-decomposition}
+\chapterinfo{3}{\chref{lca}, \chref{euler-tour-flattening}, \chref{segment-tree}}{$O(n)$ to build, $O(\log n)$ for an LCA, $O(\log^2 n)$ for a path query}
+
+Take a tree with $n$ vertices where every vertex stores a number. Two operations arrive in any order: change the number at a vertex, or report the largest number on the path between two vertices $u$ and $v$.
+
+Walking along the path answers a query, but a path can contain all $n$ vertices. With $n$ and the number of queries both $200\,000$ that is too slow. Binary lifting (\chref{lca}) stores maxima over jumps of $1, 2, 4, \dots$ steps and is fast while nothing changes. One update, however, can invalidate a huge number of stored jumps: every jump from below that passes over the changed vertex.
+
+For arrays we already know what to do: a segment tree handles both operations in $O(\log n)$. If the whole tree were a single path, we would be finished. So the plan is to cut the tree into paths in such a way that \emph{every} route through the tree meets only a few of them.
+
+\section{Which child should continue the path?}
+
+Root the tree at any vertex. The \emph{size} of a vertex $v$, written $\mathrm{size}(v)$, is the number of vertices in its subtree, counting $v$ itself. Suppose we are building a path downwards and have reached $v$. The path can continue into only one child of $v$, and every other child must start a new path of its own.
+
+Each time a route goes from a child up to its parent and the child was not the chosen one, we pay for changing paths. We cannot avoid paying somewhere, so we want the payment to happen where few vertices are affected. The natural choice is to continue into the child with the most vertices below it.
+
+\begin{definition}
+For each vertex $v$ with children, its \emph{heavy child} is a child of largest size (if there is a tie, pick any one of them). The edge from $v$ to its heavy child is a \emph{heavy edge}. All other edges from $v$ to its children are \emph{light edges}, and those children are \emph{light children}. A maximal chain of heavy edges is a \emph{heavy path}. Its top vertex is called the \emph{head} of the path.
+\end{definition}
+
+Every vertex lies on exactly one heavy path, because it has at most one heavy edge going down and one edge going up. A leaf that is a light child is a heavy path all by itself.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.62cm,inner sep=0pt,font=\small},
+ hv/.style={line width=2.6pt,accent},lt/.style={ink!60,densely dashed,line width=0.7pt},s/.style={font=\scriptsize,text=leaf}]
+\node[v] (0) at (0,0){0};
+\node[v] (1) at (-2.6,-1.15){1};\node[v] (2) at (1.5,-1.15){2};\node[v] (3) at (3.5,-1.15){3};
+\node[v] (4) at (-3.7,-2.3){4};\node[v] (5) at (-1.6,-2.3){5};\node[v] (6) at (0.7,-2.3){6};\node[v] (7) at (2.3,-2.3){7};
+\node[v] (8) at (-4.5,-3.45){8};\node[v] (9) at (-2.9,-3.45){9};\node[v] (11) at (0.2,-3.45){11};
+\node[v] (10) at (-5.0,-4.6){10};
+\begin{scope}[on background layer]
+\draw[hv] (0)--(1)--(4)--(8)--(10);\draw[hv] (2)--(6)--(11);
+\draw[lt] (0)--(2) (0)--(3) (1)--(5) (4)--(9) (2)--(7);
+\end{scope}
+\node[s,right=1pt] at (0.east){12};\node[s,left=1pt] at (1.west){6};\node[s,right=1pt] at (2.east){4};\node[s,right=1pt] at (3.east){1};
+\node[s,left=1pt] at (4.west){4};\node[s,right=1pt] at (5.east){1};\node[s,left=1pt] at (6.west){2};\node[s,right=1pt] at (7.east){1};
+\node[s,left=1pt] at (8.west){2};\node[s,right=1pt] at (9.east){1};\node[s,right=1pt] at (11.east){1};\node[s,right=1pt] at (10.east){1};
+\end{tikzpicture}\\*[4pt]
+{\small Vertex names are inside the circles and sizes are beside them in green. Thick edges are heavy, dashed edges are light. There are six heavy paths: $0,1,4,8,10$ and $2,6,11$ and the four single vertices $3,5,7,9$.}
+\end{center}
+
+\begin{lemma}\label{heavy-light-decomposition:light}
+The path from any vertex up to the root contains at most $\log_2 n$ light edges.
+\end{lemma}
+\begin{proof}
+Let $c$ be a light child of $v$, and let $h$ be the heavy child of $v$. The subtree of $v$ contains $v$, the whole subtree of $h$ and the whole subtree of $c$, and these do not overlap. Since $h$ was chosen as a largest child, $\mathrm{size}(h) \ge \mathrm{size}(c)$. Therefore
+\[ \mathrm{size}(v) \;\ge\; 1 + \mathrm{size}(h) + \mathrm{size}(c) \;>\; 2\,\mathrm{size}(c). \]
+So walking up a light edge more than doubles the size of the subtree we are standing in. Heavy edges never make it smaller. We start with a size of at least $1$, so after $k$ light edges the size is at least $2^k$. It can never exceed $n$, hence $2^k \le n$, which means $k \le \log_2 n$.
+\end{proof}
+
+The path between two vertices $u$ and $v$ goes up from $u$ to their lowest common ancestor and down to $v$. By the lemma it uses at most $2\log_2 n$ light edges. Between two light edges we stay on one heavy path, so the route is made of at most $2\log_2 n + 1$ pieces, each a contiguous part of one heavy path.
+
+For $n = 200\,000$ that is a worst case of 35 pieces. Random trees and long thin trees give far fewer. A perfect binary tree, where every vertex above the leaves has two equally big children, is the shape that gets close to the bound.
+
+\section{Laying the paths out in one array}
+
+We could give every heavy path its own segment tree. It is simpler to put all the paths into one array, one after another, and to build one segment tree over it. Let $\mathrm{pos}(v)$ be the position of $v$ in this array. We want two properties:
+
+\begin{enumerate}
+\item each heavy path occupies consecutive positions, from its head downwards;
+\item each subtree also occupies consecutive positions.
+\end{enumerate}
+
+A depth-first search that visits the heavy child of every vertex \emph{first} gives both. Going down a heavy path, the search takes one step per position without any detour, which is property 1. Property 2 holds for every depth-first order: the search finishes the whole subtree of $v$ before it leaves $v$, so the subtree is the block starting at $\mathrm{pos}(v)$ with $\mathrm{size}(v)$ positions.
+
+The code does this without recursion. When the position of $v$ and all sizes are known, the positions of the children are forced. The heavy child gets $\mathrm{pos}(v)+1$, and each light child starts where the subtree of the previous child ended.
+
+\begin{example}[The array for the tree in the picture]
+Start with $\mathrm{pos}(0)=0$. Its heavy child 1 gets position 1 and owns 6 positions, so the light child 2 starts at $1+6=7$ and owns 4, and the light child 3 starts at $11$. Doing the same at every vertex gives this:
+
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum size=0.72cm,font=\small}]
+\foreach \v/\c [count=\i from 0] in {0/warm,1/warm,4/warm,8/warm,10/warm,9/white,5/white,2/soft,6/soft,11/soft,7/white,3/white}{
+ \node[cell,fill=\c] at (\i*0.72,0){\v};\node[font=\tiny,text=gray] at (\i*0.72,0.55){\i};}
+\node[font=\small,anchor=east] at (-0.6,0){vertex};\node[font=\small,anchor=east] at (-0.6,0.55){position};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}] (0.42,-0.45)--(4.62,-0.45) node[midway,below=5pt,font=\scriptsize]{subtree of 1};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}] (4.74,-0.45)--(7.5,-0.45) node[midway,below=5pt,font=\scriptsize]{subtree of 2};
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\section{Answering path queries}
+
+For each vertex store the head of its heavy path. To process the path between $u$ and $v$, repeat the following while their heads differ. Take the one of $u, v$ whose \emph{head} is deeper, say $u$. The part of its heavy path from $\mathrm{head}(u)$ down to $u$ belongs to the route, so query those positions. Then move $u$ to the parent of $\mathrm{head}(u)$, which crosses one light edge. When both vertices are on the same heavy path, query the stretch between them. The one closer to the root is the lowest common ancestor.
+
+\begin{claim}
+The loop covers exactly the vertices of the path from $u$ to $v$, each once.
+\end{claim}
+\begin{proof}
+Let $a$ be the lowest common ancestor of the current $u$ and $v$, and suppose the heads differ, with $\mathrm{head}(u)$ at least as deep as $\mathrm{head}(v)$. We show that $\mathrm{head}(u)$ is strictly below $a$. Then every vertex from $u$ up to $\mathrm{head}(u)$ is on the route, and stepping to the parent of $\mathrm{head}(u)$ does not go past $a$.
+
+Suppose instead that $\mathrm{head}(u)$ were $a$ or an ancestor of $a$. Since $a$ lies between $\mathrm{head}(u)$ and $u$, it is on the heavy path of $u$. Two cases remain. If $v$'s path also contains $a$, the two paths are the same path and the heads are equal, which we excluded. Otherwise $v$ lies below $a$ and $v$'s path does not contain $a$, so $\mathrm{head}(v)$ is strictly below $a$, hence deeper than $\mathrm{head}(u)$. That contradicts the choice of $u$.
+\end{proof}
+
+\begin{example}[The path from 9 to 7]
+In the tree above the route is $9,4,1,0,2,7$. Depth counts edges from the root.
+
+\begin{center}\small
+\begin{tabular}{@{}cccll@{}}
+\toprule
+$u$ & $v$ & heads (depths) & positions queried & then\\\midrule
+9 & 7 & 9 (3) and 7 (2) & $[5,5]$, vertex 9 & $u$ moves to 4\\
+4 & 7 & 0 (0) and 7 (2) & $[10,10]$, vertex 7 & $v$ moves to 2\\
+4 & 2 & 0 (0) and 2 (1) & $[7,7]$, vertex 2 & $v$ moves to 0\\
+4 & 0 & same head & $[0,2]$, vertices 0, 1, 4 & stop, the LCA is 0\\\bottomrule
+\end{tabular}
+\end{center}
+Four range queries cover all six vertices. Notice the first step: comparing the depths of $u$ and $v$ themselves instead of their heads is a common mistake. The box near the end of the chapter shows how it fails.
+\end{example}
+
+\cppfile{heavy-light-decomposition/hld.hpp}{The decomposition}
+
+The same struct finds the $k$-th ancestor of a vertex. If the wanted vertex is on the current heavy path we read it straight from the array, because going up $k$ steps on a heavy path means going back $k$ positions. Otherwise we skip the whole path.
+
+\subsection{Cost}
+
+Building takes $O(n)$: each vertex and edge is handled a constant number of times. A query makes at most $2\log_2 n+1$ calls to the segment tree, each costing $O(\log n)$, so it costs $O(\log^2 n)$. An update of one vertex touches one leaf of the segment tree and costs $O(\log n)$. An LCA needs only the jumps and costs $O(\log n)$. In practice this LCA is among the fastest available, and it needs just the arrays \code{parent}, \code{depth} and \code{head}.
+
+The $\log^2 n$ is rarely felt. The bound needs many light edges, and heavy paths are then mostly short. Even so, it is a real worst case for one global segment tree, and \chref{top-trees} shows a way of balancing the heavy paths against each other that brings a path query down to $O(\log n)$.
+
+\cppfile{heavy-light-decomposition/path_max.hpp}{Point update, path maximum, subtree maximum}
+
+If you need range updates such as ``add $x$ to every vertex of a path'', keep \code{HeavyLight} exactly as it is and put a lazy segment tree (\chref{lazy-propagation}) behind it. Each range that \code{path} reports becomes one range update. Subtree updates and queries work on the same array at the same time, thanks to property 2.
+
+\section{Values on the edges}
+
+When the numbers belong to edges, store the number of the edge between $v$ and its parent at $\mathrm{pos}(v)$. Every vertex except the root has exactly one parent edge, so every edge gets exactly one position.
+
+Consider the route from $u$ to $v$ with lowest common ancestor $a$. The edges of the route are the parent edges of all its vertices \emph{except} $a$: the parent edge of $a$ leads out of the route. So the only change is to skip $a$. All ranges found inside the loop lie strictly below $a$, as the proof above showed. Only the last range contains $a$, at its left end, so it starts at $\mathrm{pos}(a)+1$ instead. If $u = v$ at that moment, this range is empty.
+
+Here is the version for ``add $x$ to every edge on a path'' and ``sum of the edges on a path''. It uses two Fenwick trees, as derived in \chref{fenwick-tree}, instead of a lazy segment tree.
+
+\cppfile{heavy-light-decomposition/edge_sum.hpp}{Add to the edges of a path, sum over a path}
+
+\section{When the order along the path matters}
+
+Maximum and sum do not care about order. Many useful operations do. If each vertex holds a function, for example, then applying the functions while walking from $u$ to $v$ gives a different result from walking the other way.
+
+Let $\circ$ be an associative operation, meaning $(x\circ y)\circ z = x\circ(y\circ z)$, for which $x \circ y$ and $y\circ x$ may differ. We want $w_1\circ w_2\circ\dots\circ w_m$, where $w_1,\dots,w_m$ are the values met on the walk from $u$ to $v$. The walk has two halves:
+
+\begin{itemize}
+\item From $u$ up to the lowest common ancestor we meet positions in \emph{decreasing} order. These pieces are found starting from $u$, so each new piece goes on the right of what we have.
+\item From there down to $v$ we meet positions in \emph{increasing} order. These pieces are found starting from $v$, which is the end of the walk, so each new piece goes on the left.
+\end{itemize}
+
+So the code keeps two partial results, \code{fromU} and \code{toV}, and every segment tree node stores its block combined in both directions. In the example above with values written as letters, where vertex $i$ holds the $i$-th letter counting from $a$ (so 9 is $j$, 7 is $h$), the pieces for $\mathrm{fold}(9,7)$ are found in the order $j$, then $h$, then $c$, then the stretch $eba$ read upwards. The result is $j\cdot eba\cdot ch = jebach$.
+
+\cppfile{heavy-light-decomposition/ordered_path.hpp}{Combining path values in walking order}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Comparing the wrong depths.} Always compare $\mathrm{depth}(\mathrm{head}(u))$ with $\mathrm{depth}(\mathrm{head}(v))$. In the example picture take $u = 10$ (depth 4) and $v = 7$ (depth 2). Vertex 10 is deeper, but its head is the root, so jumping from it would leave the tree.
+\item \textbf{Choosing the deepest child instead of the largest.} Paths chosen by depth look similar, but a route can then cross about $\sqrt{2n}$ of them, not $\log_2 n$.
+\item \textbf{Including the LCA in an edge query.} The parent edge of the LCA is not on the route. Conversely, leaving out the LCA in a vertex query loses a vertex.
+\item \textbf{Segment tree size.} In \code{path\_max.hpp} the tree works for any $n$ because the maximum does not depend on order. \code{ordered\_path.hpp} rounds up to a power of two so that a node's two children always hold consecutive blocks, the left one first.
+\item \textbf{Mixing vertex numbers and positions.} Decide once that the segment tree speaks only in positions, and convert at the border.
+\end{itemize}
+\end{pitfall}
+
+\section{Choosing between tree tools}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Situation & Usual tool\\\midrule
+Only subtree queries & The Euler tour array alone, \chref{euler-tour-flattening}\\
+Path queries, values never change & Binary lifting, or prefix values from the root when the operation can be undone\\
+Point updates and path sums & An Euler tour with a Fenwick tree already gives $O(\log n)$, because sums can be subtracted\\
+Path updates or updates with maximum, minimum and similar & Heavy-light decomposition\\
+Questions about all vertices within a distance & \chref{centroid-decomposition}\\
+The tree itself changes & \chref{link-cut-tree} or \chref{euler-tour-trees}\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{problems}
+\prob{CSES}{Path Queries II}{https://cses.fi/problemset/task/2134}{Medium}
+\prob{USACO}{Cow Land}{https://usaco.org/index.php?page=viewproblem2\&cpid=921}{Medium}
+\prob{AtCoder}{Distance Queries on a Tree}{https://atcoder.jp/contests/abc294/tasks/abc294_g}{Medium}
+\prob{Library Checker}{Vertex Set Path Composite}{https://judge.yosupo.jp/problem/vertex_set_path_composite}{Medium}
+\prob{Codeforces}{Water Tree}{https://codeforces.com/problemset/problem/343/D}{2100}
+\prob{Codeforces}{Beard Graph}{https://codeforces.com/problemset/problem/165/D}{2100}
+\prob{SPOJ}{Query on a tree}{https://www.spoj.com/problems/QTREE/}{Medium}
+\prob{oj.uz}{Construction of Highway}{https://oj.uz/problem/view/JOI18_construction}{Hard}
+\prob{Codeforces}{Tree Queries}{https://codeforces.com/problemset/problem/1254/D}{2700}
+\prob{Codeforces}{Noble Knight's Path}{https://codeforces.com/problemset/problem/226/E}{2900}
+\prob{Codeforces}{Tourists}{https://codeforces.com/problemset/problem/487/E}{3200}
+\end{problems}
