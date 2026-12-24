@@ -14,7 +14,7 @@ ll squaredDiameter(const vector<P>& h) {
         P a = h[i], b = h[(i + 1) % n];
         // Move j on while the next vertex is further from the line ab.
         while ((b - a).cross(h[(j + 1) % n] - h[j]) > 0) j = (j + 1) % n;
-        best = max({best, (h[j] - a).norm2(), (h[j] - b).norm2()});
+        best = max(best, (h[j] - a).norm2());
     }
     return best;
 }

@@ -1,0 +1,277 @@
+\chapter{Rotating Calipers and Minkowski Sums}\label{ch:rotating-calipers}
+\chapterinfo{4}{\chref{convex-hull}, \chref{two-pointers}}{$O(n)$ once the hull is known, $O(n+m)$ for the sum of two convex polygons}
+
+Calipers are a measuring tool with two parallel jaws. You close them around an object and read off its thickness. If you turn the object between the jaws, you see its thickness in every direction.
+
+Here the object is a strictly convex polygon with corners $h_0, h_1, \dots, h_{n-1}$ in counterclockwise order, where $n$ is their number. If you have a cloud of points instead, take its hull first (\chref{convex-hull}). None of the distances in this chapter depend on points inside the hull. Indices go round in a circle, so $h_n$ is $h_0$. The \emph{edge} number $i$ is the vector $e_i = h_{i+1} - h_i$.
+
+The jaws can be turned to infinitely many angles. The plan is always the same: show that only $n$ of these angles matter, one for each edge, and then visit those angles in order with pointers that only move forward.
+
+\section{Jaws around a polygon}
+
+A \emph{support line} is a line that touches the polygon and has all of it on one side. For each angle there are exactly two support lines, one on each side. They are the two jaws.
+
+Suppose one jaw lies along edge $i$. Where is the other one? It goes through a corner that is furthest from the line of edge $i$. For any corner $p$, the cross product $e_i \times (p - h_i)$ is the distance of $p$ from that line times the length $|e_i|$. Within one $i$ the factor $|e_i|$ is always the same. So we can compare cross products in place of distances, and stay in integers.
+
+Now walk along the boundary and watch the distance from the line of edge $i$. Going from $h_j$ to $h_{j+1}$ changes the cross product by exactly $e_i \times e_j$. This is positive if the direction of $e_j$ is between $0^\circ$ and $180^\circ$ counterclockwise from that of $e_i$.
+
+\begin{idea}
+Let $\theta_i$ be the angle of the direction of $e_i$. Around a convex polygon these angles only increase, by $360^\circ$ in one full round. The distance from edge $i$ grows along all edges with angle less than $\theta_i + 180^\circ$, and stops growing at the first edge with angle at least $\theta_i + 180^\circ$. The start of that edge is a furthest corner. Call its position $j(i)$.
+
+When $i$ increases, $\theta_i + 180^\circ$ increases, so $j(i)$ never moves back.
+\end{idea}
+
+That is the two pointers technique of \chref{two-pointers} on a circle. While $i$ makes one round, $j$ makes less than two, so all $j(i)$ together cost $O(n)$. In code, $j$ moves on as long as $e_i \times (h_{j+1} - h_j) > 0$.
+
+\begin{example}[Worked example: the furthest corner from each edge]
+\begin{center}
+\begin{minipage}{0.42\linewidth}\centering
+\begin{tikzpicture}[scale=0.38]
+\draw[accent,thick] (-2.4,-1.8)--(10.4,7.8);
+\draw[accent,thick] (-4.6,2.8)--(7.4,11.8);
+\draw[fill=soft] (0,0)--(8,6)--(8,11)--(1,7)--(-2,4)--cycle;
+\draw[thick,ink] (0,0)--(8,6)--(8,11)--(1,7)--(-2,4)--cycle;
+\draw[<->,black!60] (5,3.75)--(2,7.75) node[midway,right,font=\small]{$5$};
+\foreach \x/\y in {0/0,8/6,8/11,1/7,-2/4} \fill[ink] (\x,\y) circle (4.5pt);
+\node[below right,font=\small] at (0,0){$h_0$};\node[below right,font=\small] at (8,6){$h_1$};
+\node[right,font=\small] at (8.1,11){$h_2$};\node[above left,font=\small] at (1,7.1){$h_3$};
+\node[below left,font=\small] at (-1.9,4){$h_4$};
+\end{tikzpicture}
+\end{minipage}\begin{minipage}{0.55\linewidth}\small
+The corners are $(0,0),(8,6),(8,11),(1,7),(-2,4)$.
+
+\medskip
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$i$ & $e_i$ & $j(i)$ & cross product at $j(i)$\\\midrule
+0 & $(8,6)$ & 3 & $50$\\
+1 & $(0,5)$ & 4 & $50$\\
+2 & $(-7,-4)$ & 0 & $45$\\
+3 & $(-3,-3)$ & 1 & $24$\\
+4 & $(2,-4)$ & 2 & $54$\\\bottomrule
+\end{tabular}
+
+\medskip
+For $i = 0$ the corners $h_2, h_3, h_4$ give $40, 50, 44$. The largest value belongs to $h_3$. As $|e_0| = 10$, its distance from the edge is $\frac{50}{10} = 5$. The picture shows this position of the jaws.
+\end{minipage}
+\end{center}
+\end{example}
+
+\section{Width}
+
+The \emph{width} of the polygon is the smallest possible distance between its two jaws. In other words, it is the narrowest gap through which the polygon can be pushed in a straight line, if we may turn it first.
+
+\begin{claim}\label{rotating-calipers:width}
+The smallest distance is reached when one of the jaws lies along an edge.
+\end{claim}
+\begin{proof}
+Take jaws that do not lie along any edge. Each touches the polygon at a single corner, say $p$ and $q$. Turn both jaws by the same small angle, one about $p$ and the other about $q$. As long as neither jaw hits an edge, they stay support lines.
+
+Let $\varphi$ be the angle between the jaws and the segment $pq$. The distance between the jaws is $|pq| \sin\varphi$, with $0 < \varphi < 180^\circ$. In this range the graph of the sine is a hill, bending downwards everywhere. On an interval of angles a hill has its lowest point at one of the two ends. So we can turn the jaws in one of the two directions, until one of them lies along an edge, and end with a distance that is no larger than at the start.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.72]
+\coordinate (p) at (0,0);\coordinate (q) at (1.2,2.6);
+\draw[thick,ink,fill=soft] (p)--(2,1)--(q)--(-0.9,1.3)--cycle;
+\draw[accent,thick] (-2.2,0)--(3,0) (-1.3,2.6)--(3.6,2.6);
+\draw[dashed] (p)--(q);\draw[black!60] (0.75,0) arc (0:65.2:0.75);\node[font=\small] at (0.92,0.4){$\varphi$};
+\fill (p) circle (2.5pt) node[below]{$p$};\fill (q) circle (2.5pt) node[above]{$q$};
+\node[font=\small,align=center] at (0.6,-1.7){jaws at a general angle};
+\begin{scope}[xshift=8.6cm]
+\coordinate (p) at (0,0);\coordinate (q) at (1.2,2.6);
+\draw[thick,ink,fill=soft] (p)--(2,1)--(q)--(-0.9,1.3)--cycle;
+\draw[accent,thick] ($(p)!-1.1!(2,1)$)--($(p)!1.5!(2,1)$) ($(q)+(-2.4,-1.2)$)--($(q)+(1.8,0.9)$);
+\draw[dashed] (p)--(q);
+\fill (p) circle (2.5pt) node[below]{$p$};\fill (q) circle (2.5pt) node[above]{$q$};
+\node[font=\small,align=center] at (0.6,-1.7){turned until one jaw lies on an edge};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+So the width is the smallest value of $\frac{\text{cross product at } j(i)}{|e_i|}$ over all edges $i$. In the example the five values are $5$, $10$, $\frac{45}{\sqrt{65}} \approx 5.58$, $\frac{24}{\sqrt{18}} \approx 5.66$ and $\frac{54}{\sqrt{20}} \approx 12.07$. The width is $5$.
+
+\cppfile{rotating-calipers/width.hpp}{Width of a convex polygon, $O(n)$}
+
+\section{Diameter}
+
+The \emph{diameter} of a set of points is the largest distance between two of them. Comparing all pairs takes $O(n^2)$. First note that both ends of a largest distance are corners of the hull: for a fixed point $p$, the distance to $p$ along a segment is largest at one of the two ends, so a point that is not a corner can always be exchanged for one that is at least as far away.
+
+It may be tempting to say that the distances from $h_i$ to the other corners rise and then fall as we walk round. This is false. There are convex polygons where they go up, down and up again, even though every angle looks harmless. Instead we use the jaws.
+
+\begin{claim}\label{rotating-calipers:diameter}
+If the largest distance is between $p$ and $q$, then for some edge $i$ one of them is $h_i$ and the other is $h_{j(i)}$.
+\end{claim}
+\begin{proof}
+Draw the lines through $p$ and through $q$ perpendicular to $pq$. Every other corner is strictly between these lines. Indeed, a point on the line through $q$ other than $q$, or beyond this line, would be further from $p$ than $q$ is. So the two lines are jaws, and each touches the polygon at one corner only.
+
+Turn both jaws counterclockwise, one about $p$ and one about $q$, until one of them first lies along an edge. That edge starts at the corner about which the jaw turned. By symmetry we may assume that this corner is $p$. So $p = h_i$, and the jaw through $p$ now has the direction of $e_i$, with angle $\theta_i$.
+
+The jaw through $q$ has direction $\theta_i + 180^\circ$ if we also let it run counterclockwise around the polygon. It is still a support line, so the edge that leaves $q$ has angle at least $\theta_i + 180^\circ$. The edge that arrives at $q$ has angle less than $\theta_i + 180^\circ$, because the jaw already passed it before we started turning. So $q$ is the start of the first edge with angle at least $\theta_i + 180^\circ$, which is exactly the definition of $h_{j(i)}$.
+\end{proof}
+
+So it is enough to look at $n$ pairs. The proof also covers parallel edges. If both jaws hit an edge at the same moment, there are two furthest corners from edge $i$. The right one is the first of them. The code stops there, because it moves on only when the cross product is strictly positive.
+
+In the example, the pairs $(h_i, h_{j(i)})$ have the squared distances
+\[ |h_0h_3|^2 = 50,\quad |h_1h_4|^2 = 104,\quad |h_2h_0|^2 = 185,\quad |h_3h_1|^2 = 50,\quad |h_4h_2|^2 = 149. \]
+The diameter is $\sqrt{185} \approx 13.6$, between $(0,0)$ and $(8,11)$.
+
+\cppfile{rotating-calipers/diameter.hpp}{Largest squared distance between two corners, $O(n)$}
+
+\section{The smallest rectangle around a polygon}
+
+We want the rectangle with the smallest area that contains the polygon. Its sides may have any angle. For a given angle, the best rectangle has four support lines as its sides: two parallel jaws, and two more jaws perpendicular to them.
+
+\begin{claim}\label{rotating-calipers:rectangle}
+Among the rectangles of smallest area, there is one with a side along an edge of the polygon.
+\end{claim}
+\begin{proof}
+Suppose no side lies along an edge. Then each side touches the polygon at one corner. Call the corners on the bottom and top side $b$ and $t$, and those on the left and right side $l$ and $r$. The four corners stay the same if we turn the rectangle a little, up to the first moment in either direction when a side hits an edge.
+
+The height of the rectangle is $|bt|\cos\beta$, where $\beta$ is the angle between $bt$ and the direction of the height. The base is $|lr|\cos\alpha$, where $\alpha$ is the angle between $lr$ and the direction of the base. We count both angles with a sign. They lie strictly between $-90^\circ$ and $90^\circ$, and turning the rectangle changes both by the same amount. The logarithm of the area is
+\[ \ln(|bt|\,|lr|) + \ln\cos\alpha + \ln\cos\beta. \]
+The slope of $\ln\cos x$ is $-\tan x$, which decreases as $x$ grows. So the graph of the logarithm bends downwards, and so does the sum. As in the proof for the width, the smallest value on the interval is at one of its ends, where a side lies along an edge.
+\end{proof}
+
+For each edge $i$ we put the bottom side on it and need three corners: the furthest from the line (\emph{top}), and the furthest forwards (\emph{right}) and backwards (\emph{left}) in the direction of $e_i$. The progress of a corner $p$ in this direction is the dot product $e_i \cdot p$.
+
+Going round from $h_i$, the progress rises along edges with angles up to $\theta_i + 90^\circ$, then falls up to $\theta_i + 270^\circ$, then rises again. So right is the start of the first edge with angle at least $\theta_i + 90^\circ$, top is the same with $\theta_i + 180^\circ$, and left with $\theta_i + 270^\circ$. All three limits increase with $i$, so all three pointers only move forward.
+
+\begin{example}[Worked example: one rectangle for each edge]
+\begin{center}
+\begin{minipage}{0.4\linewidth}\centering
+\begin{tikzpicture}[scale=0.38]
+\draw[accent,thick] (0,0)--(10.4,7.8)--(7.4,11.8)--(-3,4)--cycle;
+\draw[thick,ink,fill=soft] (0,0)--(8,6)--(8,11)--(1,7)--(-2,4)--cycle;
+\foreach \x/\y in {0/0,8/6,8/11,1/7,-2/4} \fill[ink] (\x,\y) circle (4.5pt);
+\node[below,font=\small] at (0,-0.1){$h_0$: left};\node[below right,font=\small] at (8,5.9){$h_1$};
+\node[above,font=\small] at (8.6,11.6){$h_2$: right};\node[above left,font=\small] at (1.2,7.2){$h_3$: top};
+\end{tikzpicture}
+\end{minipage}\begin{minipage}{0.57\linewidth}\small
+For edge 0 the values $e_0\cdot h_k$ are $0, 100, 130, 50, 8$. So right is $h_2$, left is $h_0$, and the base is $\frac{130 - 0}{10} = 13$. The height is $5$ as before. The area is $65$.
+
+\medskip
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$i$ & base $\cdot\,|e_i|$ & height $\cdot\,|e_i|$ & area\\\midrule
+0 & 130 & 50 & $\frac{130\cdot50}{100} = 65$\\[5pt]
+1 & 55 & 50 & $\frac{55\cdot50}{25} = 110$\\[5pt]
+2 & 100 & 45 & $\frac{100\cdot45}{65} \approx 69.2$\\[5pt]
+3 & 57 & 24 & $\frac{57\cdot24}{18} = 76$\\[5pt]
+4 & 28 & 54 & $\frac{28\cdot54}{20} = 75.6$\\\bottomrule
+\end{tabular}
+\end{minipage}
+\end{center}
+The smallest area is $65$.
+\end{example}
+
+Both the dot and the cross product contain the factor $|e_i|$ once. So the area is their product divided by $|e_i|^2$, and no square root is needed.
+
+\cppfile{rotating-calipers/min_rectangle.hpp}{Smallest enclosing rectangle, $O(n)$}
+
+At $i = 0$ the pointer \code{left} needs a proper start. The loop for it moves on while the progress falls, and at the beginning of the round the progress is rising. So it starts from the top corner, where the progress is already falling or about to turn.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Points on one line.} If three neighbouring corners are on one line, some cross products are $0$ and a pointer can stop too early. Build the hull with corners only.
+\item \textbf{One or two points.} There is no real polygon then. The code for width and rectangle returns $0$ at once. Without this check, the loops would divide by $0$ when $n = 1$.
+\item \textbf{Comparing real distances.} Move the pointers by the sign of an integer cross or dot product. With distances in \code{double}, two parallel edges may look slightly different, and a loop may run on.
+\item \textbf{Overflow.} With coordinates up to $10^9$ in absolute value, a squared distance is at most $8\cdot10^{18}$ and fits in \code{long long}. The product of height and base does not. The code converts both to \code{double} first.
+\end{itemize}
+\end{pitfall}
+
+\section{Minkowski sums}
+
+Let $A$ and $B$ be two sets of points. Their \emph{Minkowski sum} is
+\[ A + B = \{\, a + b : a \in A,\ b \in B \,\}. \]
+You can picture it like this. Fix one point of $B$ as its handle and put it at the origin. Now move $B$ without turning it, so that the handle visits every point of $A$. The area swept over by $B$ is $A + B$.
+
+If $A$ and $B$ are convex, then so is $A + B$. Take two sums $a + b$ and $a' + b'$, and a point that divides the segment between them in some ratio. It is the sum of the points that divide $aa'$ and $bb'$ in the same ratio, and those are in $A$ and $B$.
+
+Now let $A$ and $B$ be convex polygons with $n$ and $m$ corners. The hull of all $nm$ sums of corners would give the answer in $O(nm\log(nm))$. The next observation is much better.
+
+\begin{idea}
+For a direction $d$, how far does $A + B$ reach in this direction? The dot product $(a+b)\cdot d = a\cdot d + b\cdot d$ is largest when both parts are largest. So the furthest corner of the sum is the furthest corner of $A$ plus the furthest corner of $B$. Turn $d$ through a full circle. Each time $d$ becomes perpendicular to an edge of $A$ or $B$, the furthest corner there jumps along this edge, and the corner of the sum makes the same jump. So the edges of $A + B$ are the edges of $A$ and the edges of $B$, sorted by angle.
+\end{idea}
+
+If an edge of $A$ and an edge of $B$ have the same direction, both jumps happen at once and make one longer edge.
+
+\begin{example}[Worked example: two triangles]
+\begin{center}
+\begin{tikzpicture}[scale=0.8,>=Stealth]
+\draw[black!12] (0,0) grid (3,2);
+\draw[ink,very thick,->] (0,0)--(3,0);\draw[ink,very thick,->] (3,0)--(1,2);\draw[ink,very thick,->] (1,2)--(0,0);
+\node[font=\small] at (1.4,0.7){$A$};
+\begin{scope}[xshift=4.6cm]
+\draw[black!12] (0,0) grid (2,2);
+\draw[accent,very thick,->] (0,0)--(2,1);\draw[accent,very thick,->] (2,1)--(0,2);\draw[accent,very thick,->] (0,2)--(0,0);
+\node[font=\small] at (0.65,1){$B$};
+\end{scope}
+\begin{scope}[xshift=8.4cm]
+\draw[black!12] (0,0) grid (5,4);
+\draw[ink,very thick,->] (0,0)--(3,0);\draw[accent,very thick,->] (3,0)--(5,1);\draw[ink,very thick,->] (5,1)--(3,3);
+\draw[accent,very thick,->] (3,3)--(1,4);\draw[ink,very thick,->] (1,4)--(0,2);\draw[accent,very thick,->] (0,2)--(0,0);
+\node[font=\small] at (2.3,1.9){$A + B$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+$A$ has corners $(0,0),(3,0),(1,2)$ and $B$ has corners $(0,0),(2,1),(0,2)$. Sorted by angle, the six edges are
+\[ \textcolor{ink}{(3,0)},\ \textcolor{accent}{(2,1)},\ \textcolor{ink}{(-2,2)},\ \textcolor{accent}{(-2,1)},\ \textcolor{ink}{(-1,-2)},\ \textcolor{accent}{(0,-2)}. \]
+Both polygons have their lowest corner at $(0,0)$, so the sum starts at $(0,0) + (0,0)$. Following the edges gives the corners $(0,0),(3,0),(5,1),(3,3),(1,4),(0,2)$.
+\end{example}
+
+The edges of each polygon are already sorted by angle, if we start at the right corner. Start at the lowest corner, and at the leftmost of these if there are two. From there the angles run from $0^\circ$ upwards and stay below $360^\circ$. So this is a merge of two sorted lists, as in merge sort.
+
+To see which edge comes first, compare the next edge $u$ of $A$ and the next edge $v$ of $B$ by the sign of $u\times v$. A cross product gives the right order only if the two angles differ by less than $180^\circ$. Let us check this. Suppose $v$ has the larger angle. The edge of $B$ before $v$ has been used already, so its angle is at most that of $u$. Consecutive edges of a polygon with at least three corners turn by less than $180^\circ$, so $v$ is less than $180^\circ$ ahead of $u$. If $v$ is the first edge of $B$, its angle is below $180^\circ$, since no corner is lower than the start. A ``polygon'' with two corners has edges that differ by exactly $180^\circ$. There, equality would need the earlier edge of $B$ to have the same angle as $u$, but then both would have been used in the same step.
+
+\cppfile{rotating-calipers/minkowski.hpp}{Minkowski sum of two convex polygons, $O(n + m)$}
+
+When one list is used up, the other simply continues. A polygon with a single point has one ``edge'', the zero vector. Its cross product with everything is $0$, so it is used together with the first edge of the other polygon and changes nothing.
+
+\section{Distance between two convex polygons}
+
+Let $A$ and $B$ be convex polygons. We want the smallest distance between a point $a$ of $A$ and a point $b$ of $B$, and $0$ if the polygons touch or overlap. The vector from $b$ to $a$ is $a - b$. All these vectors together form the set
+\[ A - B = \{\, a - b : a\in A,\ b\in B\,\} = A + (-B), \]
+where $-B$ is $B$ turned by $180^\circ$ about the origin. So $A - B$ is a Minkowski sum of convex polygons, and we can compute it. The length $|a - b|$ is the distance of the point $a - b$ from the origin. This turns a question about two polygons into one about a single polygon and a point:
+\begin{itemize}
+\item $A$ and $B$ share a point exactly when the origin is in $A - B$;
+\item otherwise their distance is the distance from the origin to the boundary of $A - B$.
+\end{itemize}
+
+\begin{example}[Worked example: two triangles apart]
+\begin{center}
+\begin{tikzpicture}[scale=0.55]
+\draw[->,black!40] (-6.6,0)--(7,0);\draw[->,black!40] (0,-5.4)--(0,5.6);
+\draw[thick,ink,fill=soft] (0,0)--(2,0)--(0,2)--cycle;\node[font=\small,anchor=east] at (-0.1,1.1){$A$};
+\draw[thick,accent,fill=warm] (4,3)--(6,3)--(6,5)--cycle;\node[font=\small,anchor=west] at (6.1,4){$B$};
+\draw[thick,leaf,fill=mint] (-6,-5)--(-4,-5)--(-2,-3)--(-4,-1)--(-6,-1)--cycle;\node[font=\small] at (-4.6,-3){$A - B$};
+\draw[dashed,thick] (0,0)--(-2.5,-2.5) (1.5,0.5)--(4,3);
+\fill (0,0) circle (3pt);\fill (-2.5,-2.5) circle (2.5pt);\fill (1.5,0.5) circle (2.5pt);\fill (4,3) circle (2.5pt);
+\end{tikzpicture}
+\end{center}
+$A$ is $(0,0),(2,0),(0,2)$ and $B$ is $(4,3),(6,3),(6,5)$. Then $-B$ is $(-4,-3),(-6,-3),(-6,-5)$, and the merge gives $A - B$ with corners $(-6,-5),(-4,-5),(-2,-3),(-4,-1),(-6,-1)$. The two edges of direction $(0,-2)$ have become one edge of length 4. The boundary point nearest to the origin is $(-2.5,-2.5)$, at distance $\frac{5}{\sqrt2} \approx 3.54$. The dashed segment between $A$ and $B$ has the same length and direction.
+\end{example}
+
+\cppfile{rotating-calipers/polygon_distance.hpp}{Distance between two convex polygons, $O(n + m)$}
+
+The function \code{distToSegment} is from \chref{geometry-primitives}. Coordinates of $A - B$ are twice as large as those of the input, so keep the input within $5\cdot10^8$ here to be safe from overflow. If you must test many positions of $B$ that differ only by a shift, compute $A - B$ once. A shift of $B$ by $s$ moves $A - B$ by $-s$. So $B + s$ meets $A$ exactly when $s$ is in $A - B$, which takes $O(\log(n+m))$ per question with the point location of \chref{polygons}.
+
+\begin{pitfall}[Watch out: Minkowski sums]
+\begin{itemize}
+\item \textbf{Where to start.} Both polygons must start at the lowest corner, with the \emph{same} rule for ties. Starting at the leftmost corner works too, but only if the comparison of angles is changed to match.
+\item \textbf{Dents.} The merge is only correct for convex polygons. The sum of polygons with dents can have a hole. It is usually computed by cutting both into convex parts.
+\item \textbf{Do not subtract with a plus.} For ``do they touch'' you need $A - B$. The sum $A + B$ says nothing about it.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Playing the Slots}{https://open.kattis.com/problems/playingtheslots}{Easy}
+\prob{Kattis}{Robert Hood}{https://open.kattis.com/problems/roberthood}{Easy}
+\prob{Library Checker}{Furthest Pair of Points}{https://judge.yosupo.jp/problem/furthest_pair}{Medium}
+\prob{Kattis}{Fence Orthogonality}{https://open.kattis.com/problems/fenceortho}{Medium}
+\prob{AtCoder}{Engines}{https://atcoder.jp/contests/abc139/tasks/abc139_f}{Medium}
+\prob{Kattis}{Largest Triangle}{https://open.kattis.com/problems/largesttriangle}{Hard}
+\prob{Codeforces}{Geometers Anonymous Club}{https://codeforces.com/problemset/problem/1195/F}{2500}
+\prob{Codeforces}{Alyona and Triangles}{https://codeforces.com/problemset/problem/682/E}{2600}
+\prob{Codeforces}{Mogohu-Rea Idol}{https://codeforces.com/problemset/problem/87/E}{2600}
+\end{problems}

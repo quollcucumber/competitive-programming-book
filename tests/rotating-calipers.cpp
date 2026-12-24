@@ -69,6 +69,7 @@ int main() {
     CHECK(near(minWidth(ex), 5) && near(minRectangleArea(ex), 65));
     CHECK((minkowskiSum({{0, 0}, {3, 0}, {1, 2}}, {{0, 0}, {2, 1}, {0, 2}}) ==
            vector<P>{{0, 0}, {3, 0}, {5, 1}, {3, 3}, {1, 4}, {0, 2}}));
+    CHECK(near(polygonDistance({{0, 0}, {2, 0}, {0, 2}}, {{4, 3}, {6, 3}, {6, 5}}), 5 / sqrt(2.0)));
     ll M = 1000000000;
     vector<P> big;
     for (int i = 0; i < 1000000; i++) { double a = rng() / 4294967296.0 * 6.283185307179586; big.push_back({llround(M * cos(a)), llround(M * sin(a))}); }
