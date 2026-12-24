@@ -107,7 +107,8 @@ int main() {
     cerr << "3^16 split " << now() - t << "\n"; t = now();
     vector<long long> a(28);
     for (auto& x : a) x = rng() % 1000000000000ULL;
-    closestSubsetSum(a, 5000000000000LL);
+    long long gap = closestSubsetSum(a, 5000000000000LL);
+    CHECK(gap >= 0 && gap < 1000000000);
     cerr << "2^28 gray " << now() - t << "\n"; t = now();
     CHECK(masksWithKOnes(26, 13).size() == 10400600);
     cerr << "C(26,13) masks " << now() - t << "\n";
