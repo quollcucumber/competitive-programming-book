@@ -1,0 +1,378 @@
+\chapter{Link-Cut Trees}\label{ch:link-cut-tree}
+\chapterinfo{5}{\chref{splay-tree}, \chref{heavy-light-decomposition}, \chref{treap}}{$O(\log n)$ amortised for every operation, $O(n)$ memory}
+
+We have $n$ vertices, each with a number, and a set of edges that always forms a \emph{forest}: a graph without cycles, so every connected part is a tree. The edges change over time. We want these operations, in any order:
+
+\begin{itemize}
+\item $\mathrm{link}(u,v)$: add the edge $u\text{--}v$, where $u$ and $v$ are in different trees;
+\item $\mathrm{cut}(u,v)$: remove the edge $u\text{--}v$;
+\item $\mathrm{path}(u,v)$: report the sum (or maximum, or another combination) of the numbers on the path from $u$ to $v$;
+\item $\mathrm{set}(v,x)$: change the number at $v$.
+\end{itemize}
+
+Heavy-light decomposition (\chref{heavy-light-decomposition}) does the last two when the tree is fixed. It relies on sizes: each vertex continues its path into the child with the largest subtree. A single link can change the sizes of $n$ vertices and with them the paths and the array positions of nearly everything. Rebuilding costs $O(n)$ per change.
+
+The link-cut tree, due to Sleator and Tarjan, keeps the good idea, which is to split the tree into vertical paths and store each path in a structure of its own, and drops the rule that caused the trouble. The paths are no longer determined by sizes. They are determined by what was asked most recently.
+
+\section{Two trees at once}
+
+Choose a root for every tree in the forest. We call the actual tree, with its actual edges, the \emph{represented tree}. The words \emph{parent}, \emph{depth} (number of edges from the root) and \emph{above/below} in this section refer to it.
+
+\begin{definition}
+Every vertex has at most one \emph{preferred child}, which is one of its children. The edge to it is a \emph{preferred edge}. Maximal chains of preferred edges are \emph{preferred paths}.
+\end{definition}
+
+So every vertex is on exactly one preferred path, possibly alone. A preferred path runs straight down, so its vertices have different depths. For now any choice of preferred children is allowed.
+
+Each preferred path is stored in its own splay tree (\chref{splay-tree}), \emph{ordered by depth}: in the splay tree, everything in the left subtree of $x$ is higher up on the path than $x$, and everything in the right subtree is further down. There are no keys. The order of the nodes is the information.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},
+ a/.style={v,fill=soft},b/.style={v,fill=warm},c/.style={v,fill=mint},pp/.style={densely dashed,->,>=stealth,ink!70},lab/.style={font=\small}]
+\begin{scope}
+\node[a] (1) at (0,0){1};\node[a] (2) at (-0.7,-1){2};\node[v] (3) at (0.8,-1){3};\node[a] (4) at (-1.5,-2){4};\node[b] (5) at (0.1,-2){5};
+\node[a] (6) at (-1.5,-3){6};\node[b] (7) at (0.1,-3){7};\node[a] (8) at (-1.5,-4){8};\node[c] (9) at (0.1,-4){9};
+\draw[line width=2.2pt,ink] (1)--(2)--(4)--(6)--(8) (5)--(7);\draw[ink!60] (1)--(3) (2)--(5) (7)--(9);
+\node[lab] at (-0.4,-4.9){represented tree};
+\end{scope}
+\begin{scope}[xshift=5.2cm]
+\node[a] (8) at (0,0){8};\node[a] (2) at (-1,-1){2};\node[a] (1) at (-1.8,-2){1};\node[a] (6) at (-0.2,-2){6};\node[a] (4) at (-0.9,-3){4};
+\draw (8)--(2)--(1) (2)--(6)--(4);
+\node[b] (7) at (2.2,-1.6){7};\node[b] (5) at (1.5,-2.6){5};\draw (7)--(5);
+\node[c] (9) at (3.4,-3){9};\node[v] (3) at (-2.6,-3.3){3};
+\draw[pp] (3)--(1);\draw[pp] (7) to[bend right=12] (2);\draw[pp] (9)--(7);
+\node[lab] at (0.4,-4.9){the same thing as splay trees};
+\end{scope}
+\end{tikzpicture}\\*[4pt]
+{\small Left: thick edges are preferred. There are four preferred paths: $1,2,4,6,8$ and $5,7$ and the single vertices $3$ and $9$. Right: one splay tree per path, with solid edges, joined by dashed path-parent pointers.}
+\end{center}
+
+Read the big splay tree from left to right: $1,2,4,6,8$. That is the path from top to bottom. Its shape says nothing about the represented tree. In the picture 8 is the root of the splay tree although it is the deepest vertex.
+
+The splay trees must still know how the paths hang together. The top vertex of the path $5,7$ is 5, and the parent of 5 is 2. We store this fact once per path, \emph{at the root of its splay tree}:
+
+\begin{definition}
+The \emph{path parent} of a preferred path is the parent, in the represented tree, of the top vertex of the path. It is 0 (none) if that vertex is the root of the represented tree.
+\end{definition}
+
+The path $5,7$ has path parent 2, and since 7 is the root of its splay tree, the pointer is stored at 7. This is the dashed arrow from 7 to 2. The represented edge is $2\text{--}5$, not $2\text{--}7$.
+
+In code both kinds of pointer share one field \texttt{up}. A path-parent pointer is one-way: the child knows the parent, and the parent does not know the child. So node $x$ is the root of a splay tree exactly when its \texttt{up} does not list $x$ among its two splay children. The function \texttt{isRoot} tests precisely this.
+
+\begin{idea}
+Many small splay trees, each holding one vertical path in order of depth, are joined by one-way pointers. Changing which paths are preferred means changing a few pointers.
+\end{idea}
+
+\section{Access, step by step}
+
+Everything rests on one operation. $\mathrm{access}(v)$ makes the whole route from the root of the represented tree to $v$ one single preferred path that \emph{ends} at $v$. Once this is done, the splay tree containing $v$ contains exactly the vertices of the route, and any total stored for that splay tree is a total for the route.
+
+The represented tree does not change. Only the preferred edges change:
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.55cm,inner sep=0pt,font=\small},
+ a/.style={v,fill=soft},b/.style={v,fill=warm},c/.style={v,fill=mint},lab/.style={font=\small}]
+\foreach \s/\sx in {0/0,1/5.5}{\begin{scope}[xshift=\sx cm]
+\ifnum\s=0 \tikzset{A/.style={a},B/.style={b},C/.style={c},D/.style={a}}\else \tikzset{A/.style={c},B/.style={c},C/.style={c},D/.style={a}}\fi
+\node[A] (1) at (0,0){1};\node[A] (2) at (-0.7,-0.85){2};\node[v] (3) at (0.8,-0.85){3};\node[D] (4) at (-1.4,-1.7){4};\node[B] (5) at (0,-1.7){5};
+\node[D] (6) at (-1.4,-2.55){6};\node[B] (7) at (0,-2.55){7};\node[D] (8) at (-1.4,-3.4){8};\node[C] (9) at (0,-3.4){9};
+\ifnum\s=0 \draw[line width=2.2pt,ink] (1)--(2)--(4)--(6)--(8) (5)--(7);\draw[ink!60] (1)--(3) (2)--(5) (7)--(9);
+\else \draw[line width=2.2pt,ink] (1)--(2)--(5)--(7)--(9) (4)--(6)--(8);\draw[ink!60] (1)--(3) (2)--(4);\fi
+\end{scope}}
+\draw[->,very thick,accent] (1.7,-1.7)--node[above,font=\small,text=ink]{access(9)}(3.4,-1.7);
+\end{tikzpicture}
+\end{center}
+
+The route is $1,2,5,7,9$. The edges $7\text{--}9$ and $2\text{--}5$ become preferred. Vertex 2 can have only one preferred child, so $2\text{--}4$ stops being preferred, and the path $4,6,8$ is left on its own.
+
+How do we do this on splay trees? We walk upwards from $v$, one preferred path at a time. Suppose we arrive at vertex $y$, and \texttt{last} is the splay tree holding the part of the route below $y$ that we have already collected. (At the start, $y=v$ and \texttt{last} is empty.) Three things have to happen:
+
+\begin{enumerate}
+\item \textbf{Bring $y$ to the top of its splay tree} with a splay. Now the left subtree of $y$ holds the vertices above $y$ on its preferred path, and the right subtree holds the ones below.
+\item \textbf{Replace the right child of $y$ by \texttt{last}.} The old right subtree is the part of the path below $y$, which does not belong to our route. We do not touch it. Its root still has its \texttt{up} pointer to $y$, and since $y$ no longer lists it as a child, that pointer has \emph{become} a path-parent pointer. It is correct, too: the top vertex of the cut-off part was the preferred child of $y$, so its parent is $y$. In the same way, the root of \texttt{last} had a path-parent pointer to $y$, and now becomes a real child.
+\item \textbf{Move on.} Set \texttt{last} to $y$ and continue at the \texttt{up} of $y$. As $y$ is the root of its splay tree, this is the path parent of the whole path.
+\end{enumerate}
+
+When the path parent is 0 we have collected everything up to the root of the represented tree. At $y=v$ the replacement by an empty tree cuts off what lies below $v$, so the route ends at $v$. Last of all we splay $v$ itself to the top.
+
+\begin{example}[access(9) on the splay trees]
+We follow all four steps from the picture at the start. Blue is the path $1,2,4,6,8$, orange is $5,7$, green is what has been collected.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.54cm,inner sep=0pt,font=\small},
+ a/.style={v,fill=soft},b/.style={v,fill=warm},c/.style={v,fill=mint},pp/.style={densely dashed,->,>=stealth,ink!70},lab/.style={font=\small,align=center,text width=5.8cm,anchor=north}]
+\begin{scope}
+\node[a] (8) at (0,0){8};\node[a] (2) at (-0.9,-0.8){2};\node[a] (1) at (-1.6,-1.6){1};\node[a] (6) at (-0.2,-1.6){6};\node[a] (4) at (-0.8,-2.4){4};
+\draw (8)--(2)--(1) (2)--(6)--(4);
+\node[c] (7) at (1.8,-1){7};\node[c] (5) at (1.2,-1.8){5};\node[c] (9) at (2.4,-1.8){9};\draw (7)--(5) (7)--(9);
+\node[v] (3) at (-2.2,-2.4){3};\draw[pp] (3)--(1);\draw[pp] (7) to[bend right=10] (2);
+\node[lab] at (0.2,-2.85){\textbf{A.} 9 was alone and is collected first. Then $y=7$ is already on top, has no right child, and takes 9 as its right child.};
+\end{scope}
+\begin{scope}[xshift=6.8cm]
+\node[a] (2) at (-0.6,0){2};\node[a] (1) at (-1.4,-0.8){1};\node[a] (8) at (0.2,-0.8){8};\node[a] (6) at (-0.4,-1.6){6};\node[a] (4) at (-1,-2.4){4};
+\draw (2)--(1) (2)--(8)--(6)--(4);
+\node[c] (7) at (1.9,-1){7};\node[c] (5) at (1.3,-1.8){5};\node[c] (9) at (2.5,-1.8){9};\draw (7)--(5) (7)--(9);
+\node[v] (3) at (-2,-1.7){3};\draw[pp] (3)--(1);\draw[pp] (7) to[bend right=25] (2);
+\node[lab] at (0.2,-2.85){\textbf{B.} $y=2$ is splayed to the top of the blue tree. Its right subtree holds $4,6,8$, the part below 2.};
+\end{scope}
+\begin{scope}[yshift=-5.6cm]
+\node[c] (2) at (0,0){2};\node[c] (1) at (-0.8,-0.8){1};\node[c] (7) at (0.8,-0.8){7};\node[c] (5) at (0.2,-1.6){5};\node[c] (9) at (1.4,-1.6){9};
+\draw (2)--(1) (2)--(7)--(5) (7)--(9);
+\node[a] (8) at (-1.6,-1.6){8};\node[a] (6) at (-2.1,-2.4){6};\node[a] (4) at (-2.6,-3.2){4};\draw (8)--(6)--(4);
+\node[v] (3) at (-2.4,-0.8){3};\draw[pp] (3)--(1);\draw[pp] (8) to[bend right=14] (2);
+\node[lab] at (0.1,-3.6){\textbf{C.} The right child of 2 is replaced: 7 comes in, 8 goes out. Vertex 8 keeps its pointer to 2, now as a path parent.};
+\end{scope}
+\begin{scope}[xshift=6.8cm,yshift=-5.6cm]
+\node[c] (9) at (1.4,0){9};\node[c] (7) at (0.7,-0.75){7};\node[c] (2) at (0,-1.5){2};\node[c] (1) at (-0.7,-2.25){1};\node[c] (5) at (0.7,-2.25){5};
+\draw (9)--(7)--(2)--(1) (2)--(5);
+\node[a] (8) at (-1.6,-1.5){8};\node[a] (6) at (-2.1,-2.3){6};\node[a] (4) at (-2.6,-3.1){4};\draw (8)--(6)--(4);
+\node[v] (3) at (-1.5,-3.1){3};\draw[pp] (3)--(1);\draw[pp] (8)--(2);
+\node[lab] at (0.1,-3.6){\textbf{D.} The path parent of 2 is 0, so the walk is over. The last splay brings 9 to the top.};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+From left to right the green tree now reads $1,2,5,7,9$, which is the route from the root to 9. If each vertex $i$ holds the number $i^2$, the green sum is $1+4+25+49+81=160$.
+\end{example}
+
+After $\mathrm{access}(v)$ two facts hold, and the rest of the chapter uses them all the time: $v$ is the root of its splay tree and has \emph{no right child}, and its splay tree contains exactly the route from the represented root to $v$.
+
+\section{Changing the root}
+
+A path between two arbitrary vertices goes up and then down, and access handles only routes from the root. Heavy-light decomposition splits such a path at the lowest common ancestor. Here there is a neater way: make $u$ the root. Then the path from $u$ to $v$ \emph{is} a route from the root.
+
+What changes when the root moves from $r$ to $u$? For an edge that is not on the route between $r$ and $u$, the same end is still nearer to the root, so parent and child keep their roles. On the route itself, every edge turns around. In other words, the route from $r$ to $u$ is turned upside down and everything hanging from it stays as it was.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.55cm,inner sep=0pt,font=\small},c/.style={v,fill=mint},a/.style={v,fill=soft}]
+\begin{scope}
+\node[c] (1) at (0,0){1};\node[c] (2) at (0,-0.8){2};\node[c] (5) at (0,-1.6){5};\node[c] (7) at (0,-2.4){7};\node[c] (9) at (0,-3.2){9};
+\node[v] (3) at (1.1,-0.8){3};\node[a] (4) at (1.1,-1.6){4};\node[a] (6) at (1.1,-2.4){6};\node[a] (8) at (1.1,-3.2){8};
+\draw[line width=2.2pt,ink] (1)--(2)--(5)--(7)--(9) (4)--(6)--(8);\draw[ink!60] (1)--(3) (2)--(4);
+\end{scope}
+\draw[->,very thick,accent] (2.1,-1.6)--node[above,font=\small,text=ink]{makeRoot(9)}(4.3,-1.6);
+\begin{scope}[xshift=5.4cm]
+\node[c] (9) at (0,0){9};\node[c] (7) at (0,-0.8){7};\node[c] (5) at (0,-1.6){5};\node[c] (2) at (0,-2.4){2};\node[c] (1) at (0,-3.2){1};
+\node[a] (4) at (1.1,-3.2){4};\node[a] (6) at (1.1,-4){6};\node[a] (8) at (1.1,-4.8){8};\node[v] (3) at (0,-4){3};
+\draw[line width=2.2pt,ink] (9)--(7)--(5)--(2)--(1) (4)--(6)--(8);\draw[ink!60] (1)--(3) (2)--(4);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+After $\mathrm{access}(u)$ the route from $r$ to $u$ is exactly one splay tree, ordered by depth. Turning the route upside down means reversing this order. All path-parent pointers of other paths stay correct, because they name a vertex and no vertex has moved to another parent except along the route.
+
+Reversing a sequence stored in a binary tree is the lazy trick from \chref{treap}: swap the two children of the root, and leave a flag \texttt{flip} that says ``the same must still be done inside both subtrees''. The function \texttt{push} carries out the postponed work one level down. In our code, \texttt{reverse(x)} swaps the children of $x$ immediately, and the flag at $x$ concerns only the subtrees below.
+
+So $\mathrm{makeRoot}(u)$ is: access $u$, then reverse its splay tree.
+
+\begin{pitfall}
+Before the children of a node are read or changed, its own flag and all flags above it in the same splay tree matter. In \texttt{splay} we push at $g$ (grandparent), $p$ (parent) and $x$, from top to bottom, before each rotation. Flags further up can wait: they reverse a whole subtree, and rotating inside a subtree and then reversing it gives the same order as doing it the other way round. When the splay ends, $x$ is on top, so no flag can be above it. If $x$ was on top from the beginning, the loop does not run, and therefore \texttt{splay} pushes at $x$ once before the loop.
+\end{pitfall}
+
+\section{The remaining operations}
+
+\textbf{Path query.} $\mathrm{makeRoot}(u)$, then $\mathrm{access}(v)$. The splay tree with root $v$ contains exactly the path from $u$ to $v$, so the answer is the total stored at $v$.
+
+\textbf{Find the root.} $\mathrm{access}(v)$, then walk left from $v$ as long as possible, pushing flags on the way. The leftmost node has the smallest depth, so it is the represented root. Afterwards we \emph{must} splay this node. The walk may have been long, and the splay is what pays for it, as in any splay tree. Two vertices are connected when they have the same root.
+
+\textbf{Link.} $\mathrm{makeRoot}(u)$ makes $u$ the root of its own represented tree. It has no parent, so its splay tree has path parent 0. Set that pointer to $v$. Now $u$ is a child of $v$, and the edge is not preferred. If $v$ is in the same tree as $u$, the link would create a cycle, so the code first checks that the root of $v$ is not $u$.
+
+\textbf{Cut.} $\mathrm{makeRoot}(u)$, then $\mathrm{access}(v)$. If the edge $u\text{--}v$ exists, the path from $u$ to $v$ consists of just these two vertices, so the splay tree of $v$ has $v$ on top and $u$ as its left child and nothing else. Separate them. If the picture is different, meaning $u$ is not the left child or $u$ has children of its own, then there is no such edge.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=mint,minimum size=0.6cm,inner sep=0pt,font=\small},pp/.style={densely dashed,->,>=stealth,ink!70},lab/.style={font=\small}]
+\begin{scope}
+\node[v,fill=soft] (u) at (0,-0.4){$u$};\node[v,fill=warm] (v) at (1.8,0.3){$v$};
+\draw (u)--(-0.5,-1.4)--(0.5,-1.4)--(u);\draw (v)--(1.3,-0.7)--(2.3,-0.7)--(v);
+\draw[pp,very thick,accent] (u) to[bend left=18] (v);
+\node[lab] at (0.9,-2){link: one new path-parent pointer};
+\end{scope}
+\begin{scope}[xshift=6.6cm]
+\node[v] (v) at (0.8,0.3){$v$};\node[v] (u) at (0,-0.7){$u$};\draw (v)--(u);
+\draw[accent,line width=1.6pt] (0.15,0.05)--(0.65,-0.45);
+\node[lab] at (0.6,-2){cut: the splay tree is just $u,v$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Change a number.} Splay $v$, change the value and recompute the total at $v$. As $v$ is the root of its splay tree, no other stored total contains it.
+
+\textbf{Lowest common ancestor.} For a fixed root $r$, do $\mathrm{makeRoot}(r)$ and $\mathrm{access}(u)$, then $\mathrm{access}(v)$. During the second access the walk climbs from path to path and finally enters the path from $r$ to $u$. The vertex $y$ at which it enters lies above both $u$ and $v$, and the walk entered at the lowest such vertex. So the last value of $y$ is the lowest common ancestor. This is why \texttt{access} returns it. If $v$ itself lies on the path from $r$ to $u$, the walk has only the step $y=v$, which is again correct.
+
+\section{Path totals and the code}
+
+Every node stores the total over its splay subtree, which is a contiguous piece of its preferred path. For a sum or maximum that is enough. For operations where order matters, such as composing functions, the path from $u$ to $v$ and the path from $v$ to $u$ give different answers. A reversal must then change the total without visiting the whole subtree. The remedy is to store both: \texttt{down} combines the values from smallest to largest depth, \texttt{back} from largest to smallest, and \texttt{reverse} swaps the two. If the order does not matter, delete \texttt{back}.
+
+\cppfile{link-cut-tree/lct.hpp}{Link-cut tree with path queries}
+
+The rotation is the usual one with two differences. It must not write into $g$ when $p$ is the root of its splay tree, because then $g$ is only a path parent. And the line \texttt{t[x].up = g} is used in both cases, so that the path-parent pointer moves to the new root of the splay tree automatically.
+
+\begin{example}[A path query]
+Continue from picture D with the numbers $i^2$ and ask for the path from 8 to 7. First $\mathrm{makeRoot}(8)$ makes $1,2,4,6,8$ the preferred path and reverses it. Then $\mathrm{access}(7)$ collects $8,6,4,2,5,7$: it takes 7 and 5 from the old green path and enters the path of 8 at vertex 2, where vertex 1 is cut off. The total is $64+36+16+4+25+49=194$.
+\end{example}
+
+\textbf{Edge weights.} After rerooting, ``store the weight at the lower end'' does not work, because the lower end changes. Instead, give each edge its own vertex. The edge $u\text{--}v$ with weight $w$ becomes a new vertex $e$ holding $w$, linked to both $u$ and $v$. Ordinary vertices hold the neutral element.
+
+\textbf{Updating a whole path.} To add $x$ to every vertex between $u$ and $v$: $\mathrm{makeRoot}(u)$, $\mathrm{access}(v)$, and put a lazy tag on $v$. Tags are pushed in \texttt{push} together with \texttt{flip}, exactly as in \chref{lazy-propagation}. For sums, each node also needs the size of its splay subtree. Tags must never cross a dashed pointer, and they cannot, since \texttt{push} only reaches splay children.
+
+\section{Application: a spanning forest that grows}
+
+Edges with weights arrive one by one, and after each one we want the total weight of a minimum spanning forest of all edges so far. Rerunning Kruskal's algorithm each time is far too slow.
+
+Say the new edge is $u\text{--}v$ with weight $w$. If $u$ and $v$ are not connected, add the edge. Otherwise it closes exactly one cycle, made of itself and the tree path from $u$ to $v$. By the cycle property (\chref{mst}) a heaviest edge on this cycle can be left out for good. So find the heaviest edge on the path. If it is heavier than $w$, cut it and link the new edge, and otherwise ignore the new edge.
+
+The operation is ``maximum'', and we also need to know \emph{which} edge attains it, so the values are pairs (weight, node number). Path nodes that are ordinary vertices hold $-\infty$.
+
+\cppfile{link-cut-tree/spanning_forest.hpp}{Minimum spanning forest under edge insertions}
+
+Each insertion costs a constant number of operations. If instead of weights we use \emph{deletion times} and keep the edges that survive longest, this answers connectivity questions when all deletions are known in advance. See \chref{offline-dynamic-connectivity}.
+
+\section{Subtree totals}
+
+The totals so far cover only paths. Suppose we want the sum of the numbers in a whole tree, or below a vertex. The trouble is the one-way pointers: from $y$ we cannot see the paths hanging from it by dashed arrows.
+
+The solution is to keep a running total of them. Call $c$ a \emph{path child} of $y$ if $c$ is the root of a splay tree and its path parent is $y$. Store at each node $x$:
+\begin{align*}
+\mathrm{side}(x)&=\text{the sum of }\mathrm{all}(c)\text{ over all path children }c\text{ of }x,\\
+\mathrm{all}(x)&=\mathrm{value}(x)+\mathrm{side}(x)+\mathrm{all}(\text{left child})+\mathrm{all}(\text{right child}).
+\end{align*}
+So $\mathrm{all}(x)$ is the sum over everything that can be reached downwards from $x$ in the right-hand kind of picture, through solid and dashed edges.
+
+\begin{example}[Picture D again]
+With the numbers $i^2$, the tree $4,6,8$ has $\mathrm{all}(8)=16+36+64=116$, and it hangs from 2, so $\mathrm{side}(2)=116$. Similarly $\mathrm{side}(1)=\mathrm{all}(3)=9$. The nodes 5, 7 and 9 have $\mathrm{side}=0$. Now
+\[ \mathrm{all}(2)=\underbrace{4}_{\text{value}}+\underbrace{116}_{\text{side}}+\underbrace{(1+9)}_{\text{left: }1}+\underbrace{25}_{\text{right: }5}=155,\]
+then $\mathrm{all}(7)=49+155=204$ and $\mathrm{all}(9)=81+204=285$, which is $1^2+2^2+\dots+9^2$.
+\end{example}
+
+When does $\mathrm{side}$ change? Only when a dashed pointer appears or disappears. Rotations never do this: the same path children hang from the same vertices, and the root of a splay tree changes but its total does not. There are three places:
+
+\begin{itemize}
+\item In \texttt{access}, the old right child of $y$ becomes a path child, so its total is added to $\mathrm{side}(y)$. And \texttt{last} stops being one, so its total is subtracted.
+\item In \texttt{link}, $u$ becomes a path child of $v$. Here we must \emph{access $v$ first}. Otherwise $v$ would have ancestors, through solid or dashed edges, whose \texttt{all} would silently become wrong.
+\item In \texttt{cut}, the separated edge is a solid one, so \texttt{pull} is enough.
+\end{itemize}
+
+For the subtree of $v$ when the tree is rooted at $r$, do $\mathrm{makeRoot}(r)$ and $\mathrm{access}(v)$. All children of $v$ in the represented tree are now path children, because $v$ has no preferred child. Everything above $v$ is in the left subtree. So the answer is $\mathrm{value}(v)+\mathrm{side}(v)$. In the example with $r=1$ and $v=5$, the path $7,9$ hangs from 5 with total $130$, and the answer is $25+130=155$.
+
+\cppfile{link-cut-tree/subtree.hpp}{Link-cut tree with subtree sums}
+
+This works because a sum can be subtracted. For a maximum it is not enough to know the largest total among the path children, since that child may leave. Then keep a multiset of the totals at each vertex, at the cost of another factor $O(\log n)$. Adding a number to a \emph{whole subtree} is awkward as well, because tags cannot be sent through one-way pointers. The structure in \chref{euler-tour-trees} handles this easily, and the one in \chref{top-trees} does paths and subtrees together.
+
+\section{Why it is fast}
+
+A single access can be slow. If no edge is preferred in a tree that is one long chain, access visits every vertex. We show that this cannot happen often: any sequence of $q\ge n$ operations, starting from $n$ separate vertices, takes $O(q\log n)$ time in total. In this section $\log$ means $\log_2$.
+
+Each operation is made of a constant number of accesses, single splays and constant-time changes. (The leftward walk in \texttt{findRoot} is no longer than the splay that follows.) The cost of an access has two parts: the number $k$ of passes through the loop, one for each preferred path on the route, and the number of rotations. We bound them with two separate potentials. A \emph{potential} is a number computed from the current state. The amortised cost of an operation is its real cost plus the change of the potential, and when we add up all the operations, the changes telescope. See \chref{complexity}.
+
+\subsection*{Part 1: few paths on the route, on average}
+
+Borrow the heavy edges from \chref{heavy-light-decomposition}. They are used only in the proof and never computed. For each vertex of the represented tree that has children, the edge to one child with the largest subtree is \emph{heavy}, the other edges downwards are \emph{light}, and every route from the root contains at most $\log n$ light edges.
+
+Being heavy depends on sizes. Being preferred depends on history. The edges are of four kinds, and we watch one kind. Let
+\[ H=\text{the number of heavy edges that are not preferred.}\]
+$H$ is never negative, and never more than $n$.
+
+Look at the loop in $\mathrm{access}(v)$. The first pass removes the preferred child of $v$, if there is one. This costs 1 pass and raises $H$ by at most 1. Every later pass makes one edge preferred, on the route, and another edge at the same vertex not preferred:
+\begin{itemize}
+\item If the new preferred edge is light, the pass costs 1 and raises $H$ by at most 1. This happens at most $\log n$ times, because the route has at most $\log n$ light edges.
+\item If the new preferred edge is heavy, then it was heavy and not preferred before, so it no longer counts in $H$. The edge that lost its preference shares the upper vertex, and is therefore light. So $H$ drops by exactly 1, which pays for the pass.
+\end{itemize}
+In total, $k+\Delta H\le 2\log n+2$, where $\Delta H$ is the change of $H$.
+
+The other operations change the represented tree, and with it \emph{which} edges are heavy. This needs a check, because it could raise $H$.
+
+$\mathrm{makeRoot}(u)$ changes subtree sizes only for the vertices on the route between the old and the new root, and at that moment the whole route is preferred. Look at the tree with its new root. Vertices off the route have the same children and sizes as before. If a vertex on the route has a heavy edge that is not preferred, then this heavy edge leaves the route, so the route itself continues from this vertex by a light edge, or it ends there. The first case occurs at most $\log n$ times and the second once. So $H$ rises by at most $\log n+1$.
+
+$\mathrm{link}(u,v)$ makes subtrees bigger only for $v$ and the vertices above it. Since $v$ was just accessed, these form a preferred route from the root to $v$, and the same argument gives at most $\log n+1$. $\mathrm{cut}(u,v)$ changes only the children of $u$, which is the root at that time, and raises $H$ by at most 1.
+
+So the amortised number of passes is $O(\log n)$ for every operation.
+
+\subsection*{Part 2: few rotations}
+
+For a node $x$ let $s(x)$ be the number of nodes that can be reached downwards from $x$ in the forest of splay trees, through solid \emph{and} dashed edges, counting $x$. It is exactly $\mathrm{all}(x)$ when every value is 1. Put $\rho(x)=\log s(x)$, called the \emph{rank} of $x$, and use the potential
+\[ R=\sum_x \rho(x).\]
+Every rank lies between 0 and $\log n$, so $0\le R\le n\log n$ at all times.
+
+\begin{lemma}\label{link-cut-tree:splay}
+Splaying $x$ in its splay tree, whose root is $t$, takes a number of rotations that satisfies
+\[ \text{rotations}+\Delta R\;\le\;3\bigl(\rho(t)-\rho(x)\bigr)+1,\]
+where both ranks on the right are taken before the splay.
+\end{lemma}
+\begin{proof}
+Consider one round of the loop. A prime marks values after it. Only the ranks of $x$, its parent $p$ and its grandparent $g$ change, because everything hanging below them, including the dashed parts, stays attached to the same three nodes or their side subtrees.
+
+We use one inequality. If $a,b>0$ and $a+b\le c$, then $ab\le c^2/4$, so $\log a+\log b\le 2\log c-2$.
+
+\emph{Zig-zig} ($x$, $p$, $g$ in a line, two rotations). The top node has the same subtree before and after, so $\rho'(x)=\rho(g)$. Also $\rho(p)\ge\rho(x)$ and $\rho'(p)\le\rho'(x)$. Hence
+\[ 2+\Delta R=2+\rho'(p)+\rho'(g)-\rho(x)-\rho(p)\le 2+\rho'(x)+\rho'(g)-2\rho(x).\]
+Before the round, the subtree of $x$ does not contain $p$ or $g$. After it, the subtree of $g$ consists of $g$, the other side of $g$ and the other side of $p$, none of which was under $x$. These two sets do not overlap, so $s(x)+s'(g)\le s'(x)$, and the inequality gives $\rho(x)+\rho'(g)\le 2\rho'(x)-2$. Substituting $\rho'(g)$, the bound becomes $3\bigl(\rho'(x)-\rho(x)\bigr)$.
+
+\emph{Zig-zag} (a bent line, two rotations). Afterwards $p$ and $g$ are the two children of $x$, so $s'(p)+s'(g)\le s'(x)$ and $\rho'(p)+\rho'(g)\le 2\rho'(x)-2$. Together with $\rho(p)\ge\rho(x)$ this gives $2+\Delta R\le 2\bigl(\rho'(x)-\rho(x)\bigr)$, which is at most three times the bracket.
+
+\emph{Zig} ($p$ is the root, one rotation). $1+\Delta R=1+\rho'(p)-\rho(x)\le 1+\rho'(x)-\rho(x)$. This happens at most once, at the end.
+
+Adding the rounds, the terms $\rho'(x)-\rho(x)$ telescope from the starting rank of $x$ to its final rank, which is the old rank of $t$.
+\end{proof}
+
+Now take a whole access with the vertices $y_1=v,y_2,\dots,y_k$, where $y_i$ is the vertex splayed in pass $i$. Let $t_i$ be the root of the splay tree of $y_i$ just before that pass. Three observations:
+
+\begin{itemize}
+\item Exchanging the right child in step 2 does not change any $s$: one subtree of $y_i$ turns from solid to dashed, another from dashed to solid, and $s$ counts both kinds. So $R$ does not change.
+\item After pass $i$, the rank of $y_i$ is the old $\rho(t_i)$, because the top of a splay tree has the same $s$ whichever node it is.
+\item The next vertex $y_{i+1}$ has $y_i$ hanging below it, so $\rho(t_i)\le\rho(y_{i+1})$.
+\end{itemize}
+
+Hence the sum of the bounds from the lemma collapses:
+\[ \sum_{i=1}^{k}\Bigl(3\bigl(\rho(t_i)-\rho(y_i)\bigr)+1\Bigr)\;\le\;3\bigl(\rho(t_k)-\rho(y_1)\bigr)+k\;\le\;3\log n+k.\]
+This is the heart of the matter. We do not pay $O(\log n)$ for each of the $k$ splay trees, but $O(\log n)$ for all of them together, plus one unit each. By Part 1, $k$ is $O(\log n)$ amortised. The last splay of $v$ adds at most $3\log n+1$.
+
+It remains to see how the other changes affect $R$. Reversals do not change any $s$. A link hangs $u$ below $v$ while $v$ is the root of its splay tree with no path parent, so only $\rho(v)$ rises, by at most $\log n$. That is the reason for the extra \texttt{splay(v)} in \texttt{link}. A cut only makes $s(v)$ smaller.
+
+So every operation has amortised cost $O(\log n)$. The real total is the amortised total plus the potential at the start minus the potential at the end. At the start every vertex is alone, so $H=0$ and $R=0$, and the potentials never become negative. The total for $q$ operations is $O(q\log n)$. \hfill$\square$
+
+If you set the \texttt{up} pointers of a given tree directly instead of calling \texttt{link} $n-1$ times, the start potentials can be as large as $n$ and $n\log n$. This adds $O(n\log n)$ once, which is harmless.
+
+\section{In practice}
+
+The bound is $O(\log n)$ and heavy-light decomposition has $O(\log^2 n)$, yet HLD is often at least as fast on a fixed tree, because it works on arrays and its worst case is rare. Each link-cut operation runs several splays. In our test, 200\,000 rounds, each with a value change and a path query and half of them with a cut and a link too, on a tree with 200\,000 vertices, took well under two seconds together with the same work on the subtree version.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Node 0.} It stands for ``nothing''. Its total must stay the neutral element, and \texttt{reverse(0)} must do nothing.
+\item \textbf{Reading a node that is not on top.} The totals at $v$ describe a full path only right after $\mathrm{access}(v)$. Changing a value while $v$ is not at the top leaves wrong totals above it.
+\item \textbf{Forgetting the splay after a walk.} If \texttt{findRoot} does not splay the node it reaches, the answers stay correct but the running time becomes linear.
+\item \textbf{A fixed root.} In problems where the root has a meaning, $\mathrm{makeRoot}$ changes it. Either never call it (to cut $v$ from its parent: access $v$ and detach its left child) or call $\mathrm{makeRoot}(r)$ before each question about subtrees or ancestors.
+\item \textbf{Reversal and other stored data.} Anything that depends on direction must be swapped in \texttt{reverse}: best prefix with best suffix, for example.
+\item \textbf{Dashed changes without $v$ on top.} In the subtree version, any change of \texttt{side(v)} needs $\mathrm{access}(v)$ before it.
+\end{itemize}
+\end{pitfall}
+
+\section{Choosing the right tool}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Situation&Tool\\
+\midrule
+fixed tree, path queries and updates&\chref{heavy-light-decomposition}\\
+links and cuts, path queries&link-cut tree\\
+links and cuts, subtree updates and queries, no paths&\chref{euler-tour-trees}\\
+links and cuts, both kinds of update, or diameters and centres&\chref{top-trees}\\
+only connectivity, all changes known in advance&\chref{offline-dynamic-connectivity}\\
+connectivity in a graph with cycles, online&\chref{online-dynamic-connectivity}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{problems}
+\prob{Library Checker}{Dynamic Tree Vertex Add Path Sum}{https://judge.yosupo.jp/problem/dynamic_tree_vertex_add_path_sum}{Medium}
+\prob{Library Checker}{Dynamic Tree Vertex Set Path Composite}{https://judge.yosupo.jp/problem/dynamic_tree_vertex_set_path_composite}{Medium}
+\prob{Library Checker}{Dynamic Tree Vertex Add Subtree Sum}{https://judge.yosupo.jp/problem/dynamic_tree_vertex_add_subtree_sum}{Medium}
+\prob{AtCoder}{Mediator}{https://atcoder.jp/contests/abc350/tasks/abc350_g}{Medium}
+\prob{oj.uz}{Synchronization}{https://oj.uz/problem/view/JOI13_synchronization}{Hard}
+\prob{Codeforces}{Holes}{https://codeforces.com/problemset/problem/13/E}{2700}
+\prob{Codeforces}{Pastoral Oddities}{https://codeforces.com/problemset/problem/603/E}{3000}
+\prob{Codeforces}{Train Tracks}{https://codeforces.com/problemset/problem/1344/E}{3100}
+\prob{Codeforces}{Sasha and Algorithm of Silence's Sounds}{https://codeforces.com/problemset/problem/1109/F}{3200}
+\prob{Codeforces}{Nauuo and ODT}{https://codeforces.com/problemset/problem/1172/E}{3300}
+\prob{Codeforces}{Matches Are Not a Child's Play}{https://codeforces.com/problemset/problem/1137/F}{3400}
+\end{problems}
