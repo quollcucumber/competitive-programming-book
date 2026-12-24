@@ -1,0 +1,272 @@
+\chapter{Speeding Up DP with Data Structures}\label{ch:dp-with-data-structures}
+\chapterinfo{3}{\chref{sequence-dp}, \chref{fenwick-tree}, \chref{lazy-propagation}, \chref{monotonic-stack-queue}}{Usually $O(n\log n)$ in place of $O(n^2)$, for $n$ states}
+
+A DP with $n$ states is often slow only because each state looks through many earlier states. The recurrence is right, and the number of states is fine. What takes the time is a question such as ``what is the best earlier value among these candidates?'', asked again and again. Data structures answer such questions quickly.
+
+This chapter is about recognising the question. We write the recurrence so that everything known about the new state $i$ is on one side and everything stored about old states $j$ is on the other. Then we choose a structure that can keep up with the changes.
+
+\section{The best value among smaller keys}
+
+Given are $n$ numbers $a_0,\dots,a_{n-1}$, each with a weight $w_0,\dots,w_{n-1}$. A \emph{subsequence} is what remains after deleting some elements without changing the order. We want a strictly increasing subsequence with the largest total weight.
+
+Let $f_i$ be the largest weight of an increasing subsequence that ends with element $i$. The element before it, if there is one, has an index $j<i$ and a value $a_j<a_i$. So
+\[ f_i=w_i+\max\Bigl(0,\ \max_{j<i,\ a_j<a_i}f_j\Bigr), \]
+where the $0$ stands for having no previous element. Checking all $j$ takes $O(n^2)$ time in total.
+
+There are two conditions on $j$. The first, $j<i$, can be satisfied by timing: compute the $f_i$ from left to right and store each one only after it has been computed. Everything in the store then has $j<i$. The second condition is about the value. Place $f_j$ in an array at \emph{position} $a_j$. The question is now the maximum over all positions below $a_i$, a prefix maximum.
+
+\begin{idea}[One condition by order, one by position]
+A transition with two conditions on $j$ becomes a sweep over one of them and a range query over the other. The value $f_j$ is what we store, $a_j$ is where we store it.
+\end{idea}
+
+The values $a_i$ may be large, so replace each by its rank among the different values, as in \chref{coordinate-compression}. If several $j$ share a position, only the largest $f_j$ matters. The stored values never decrease, so the Fenwick tree from \chref{fenwick-tree} works with $\max$ in place of $+$: raising a position updates $O(\log n)$ blocks, and a prefix is a disjoint union of $O(\log n)$ blocks.
+
+\begin{example}[Worked example]
+Take $a=(3,1,4,2,5)$ and $w=(4,2,3,6,1)$. The table shows the array indexed by value, before each step. A dot is an empty position.
+\begin{center}\small
+\begin{tabular}{@{}cccccccl@{}}
+\toprule
+$i$ & $a_i,\ w_i$ & 1 & 2 & 3 & 4 & 5 & new state\\\midrule
+0 & 3,\ 4 & . & . & . & . & . & $f_0=4+0=4$\\
+1 & 1,\ 2 & . & . & 4 & . & . & $f_1=2+0=2$\\
+2 & 4,\ 3 & 2 & . & 4 & . & . & $f_2=3+4=7$\\
+3 & 2,\ 6 & 2 & . & 4 & 7 & . & $f_3=6+2=8$\\
+4 & 5,\ 1 & 2 & 8 & 4 & 7 & . & $f_4=1+8=9$\\\bottomrule
+\end{tabular}
+\end{center}
+The answer is the largest $f_i$, which is $9$, from the values $1,2,5$.
+\end{example}
+
+\cppfile{dp-with-data-structures/max_fenwick.hpp}{A Fenwick tree for prefix maxima}
+\cppfile{dp-with-data-structures/increasing_weight.hpp}{Heaviest increasing subsequence}
+
+\textbf{Variations.} The condition $a_j\le a_i$ only changes the length of the prefix. A condition such as $|a_j-a_i|\le D$ is a range that is not a prefix, so use a segment tree with $\max$. If stored values can also become worse or be removed, a max-Fenwick tree cannot follow, but a segment tree can.
+
+When we \emph{count} ways, the maximum becomes a sum over the same candidates. An ordinary Fenwick tree with sums is enough, and a general range is a difference of two prefixes. Check that every object comes from exactly one chain of transitions, as discussed in \chref{counting-dp}.
+
+\section{A window that moves: the monotone deque}
+
+There are $n$ stones in a row, numbered from $0$. We start on stone $0$ and must finish on stone $n-1$, jumping forward by at least $1$ and at most $k$ stones at a time. Landing on stone $i$ costs $c_i$, and stone $0$ costs $c_0$. Let $f_i$ be the smallest total cost of standing on stone $i$:
+\[ f_0=c_0,\qquad f_i=c_i+\min_{\max(0,i-k)\le j\le i-1}f_j. \]
+The candidates form a window that moves to the right. A segment tree gives $O(n\log n)$, but both ends of the window only move forward, and that permits $O(n)$.
+
+Compare two candidates $j<j'$ with $f_j\ge f_{j'}$. The later one is at least as good now, and it stays in the window longer. So $j$ will never be needed again and can be thrown away. After removing all such candidates, those that are left have increasing indices and strictly increasing $f$ values. The best one is at the front.
+
+Keep the indices in a deque, a queue that allows removal at both ends. For each $i$:
+\begin{enumerate}
+\item Remove indices from the back while their value is at least $f_{i-1}$. Then append $i-1$.
+\item If the front index is less than $i-k$, it has left the window, so remove it. One removal is enough, because the window's left end moves by one.
+\item The front is the best $j$. Compute $f_i$.
+\end{enumerate}
+Each index enters once and leaves at most once, so the total cost is $O(n)$. This is the sliding window minimum of \chref{monotonic-stack-queue}. The only new point is that $f_{i-1}$ is known just in time to enter.
+
+\begin{example}[Worked example]
+Let $c=(2,5,1,7,4,3)$ and $k=2$. Deque entries are written as index:value.
+\begin{center}\small
+\begin{tabular}{@{}clll@{}}
+\toprule
+$i$ & Removed & Deque when $f_i$ is computed & $f_i$\\\midrule
+1 & & 0:2 & $5+2=7$\\
+2 & & 0:2,\ \ 1:7 & $1+2=3$\\
+3 & 1:7 (worse than 2:3),\ \ 0:2 (too old) & 2:3 & $7+3=10$\\
+4 & & 2:3,\ \ 3:10 & $4+3=7$\\
+5 & 3:10 (worse than 4:7),\ \ 2:3 (too old) & 4:7 & $3+7=10$\\\bottomrule
+\end{tabular}
+\end{center}
+The answer is $10$, by landing on stones $0,2,4,5$.
+\end{example}
+
+\cppfile{dp-with-data-structures/window_min.hpp}{Cheapest crossing with bounded jumps}
+
+If the cost has the form $f_i=\min_j\bigl(f_j+g(j)\bigr)+h(i)$, store $f_j+g(j)$ in the deque and add $h(i)$ afterwards. For example, the term $S_i-S_j$ for a sum between $j$ and $i$ splits in this way, where $S$ are prefix sums. The method also works when the left end jumps ahead by more than one: remove from the front in a loop. If the left end can move back, use a segment tree.
+
+A term that depends on $i$ and $j$ together, such as a product $b_ja_i$, cannot be stored in advance as one number. Products lead to lines and to \chref{convex-hull-trick}.
+
+\section{When the cost of old candidates changes}
+
+Cut an array $a$ of $n$ values into consecutive blocks. Each block earns the number of \emph{different} values in it, minus a fixed fee $C$. We want the largest total.
+
+Let $f_i$ be the best total for the first $i$ elements, with $f_0=0$. If the last block starts at position $j$, it consists of $a_j,\dots,a_{i-1}$, and
+\[ f_i=\max_{0\le j<i}\bigl(f_j-C+D(j,i)\bigr), \]
+where $D(j,i)$ is the number of different values in $a_j,\dots,a_{i-1}$. Now $D$ depends on both ends and does not split into a part for $j$ and a part for $i$.
+
+But look at what happens to $D(j,i)$ when $i$ grows by one. The element $a_i$ joins every block. For which starting points $j$ is it a value that the block did not have yet? Let $p$ be the last position before $i$ with $a_p=a_i$, or $p=-1$ if there is none. A block starting at $j\le p$ already contains the value. A block starting at $j$ with $p<j\le i$ does not. So $D$ increases by $1$ exactly on the range $p+1,\dots,i$, and stays the same elsewhere.
+
+\begin{center}
+\begin{tikzpicture}[x=1.05cm,y=0.75cm,every node/.style={font=\small}]
+\foreach \v [count=\c from 0] in {5,2,7,2,5,3,7}{
+ \pgfmathtruncatemacro{\last}{\c==6}
+ \draw[ink!50,fill=soft!40] (\c,0) rectangle ++(1,0.8);\node at (\c+0.5,0.4) {\v};\node[font=\scriptsize,text=ink!70] at (\c+0.5,1.05) {\c};}
+\draw[accent,very thick] (2,0) rectangle ++(1,0.8);\draw[accent,very thick] (6,0) rectangle ++(1,0.8);
+\node[text=accent,font=\scriptsize] at (2.5,1.4) {$p$};\node[text=accent,font=\scriptsize] at (6.5,1.4) {$i$};
+\draw[decorate,decoration={brace,mirror,amplitude=5pt},ink] (0,-0.15)--(2.95,-0.15) node[midway,below=6pt] {7 is already in the block};
+\draw[decorate,decoration={brace,mirror,amplitude=5pt},accent] (3.05,-0.15)--(7,-0.15) node[midway,below=6pt] {starts $j$ that gain 1};
+\end{tikzpicture}
+\end{center}
+
+\begin{idea}[Keep all candidates up to date]
+Store, for every $j$, the full value of choosing $j$ \emph{for the current $i$}. If moving from $i$ to $i+1$ changes these values by a constant on a few ranges, a segment tree with range addition and range maximum maintains them.
+\end{idea}
+
+For each $i$ from $0$ to $n-1$, do three things: set position $i$ to $f_i-C$, add $1$ to the positions $p+1,\dots,i$, and take the maximum over $0,\dots,i$ as $f_{i+1}$. Position $i$ is $0$ before that, so setting it is also an addition. There are two updates and one query per element, so the total is $O(n\log n)$.
+
+\begin{example}[Worked example]
+Let $a=(0,1,0,0,1)$ and $C=1$. After element $i$ has been processed, the stored candidates are:
+\begin{center}\small
+\begin{tabular}{@{}cccccccl@{}}
+\toprule
+$i$ & $a_i$ & $j=0$ & 1 & 2 & 3 & 4 & \\\midrule
+0 & 0 & 0 & & & & & new start $0-1$, then $+1$ on $0..0$; $f_1=0$\\
+1 & 1 & 1 & 0 & & & & new start $0-1$, then $+1$ on $0..1$; $f_2=1$\\
+2 & 0 & 1 & 1 & 1 & & & new start $1-1$, then $+1$ on $1..2$; $f_3=1$\\
+3 & 0 & 1 & 1 & 1 & 1 & & new start $1-1$, then $+1$ on $3..3$; $f_4=1$\\
+4 & 1 & 1 & 1 & 2 & 2 & 1 & new start $1-1$, then $+1$ on $2..4$; $f_5=2$\\\bottomrule
+\end{tabular}
+\end{center}
+One way to reach $2$ is $(0,1),(0,0,1)$, where each block earns $2-1$.
+\end{example}
+
+\cppfile{dp-with-data-structures/range_add_max.hpp}{Range addition and range maximum}
+\cppfile{dp-with-data-structures/distinct_blocks.hpp}{Cutting into blocks with a distinct-value reward}
+
+In this segment tree, additions are not pushed down. The number \code{extra[v]} applies to the whole subtree of $v$, and a query adds it on the way back up. \chref{lazy-propagation} explains both styles.
+
+The same plan works for other costs. Always ask which $j$ are affected by the new element. If a block costs its largest element, the stack of current maxima from \chref{monotonic-stack-queue} splits the starts into ranges with equal maximum. When the new element takes over from smaller ones, each removed stack entry causes one range addition, and there are at most $n$ removals in total.
+
+If exactly $k$ blocks are required, run the same loop $k$ times, once per number of blocks, for $O(kn\log n)$. Other ways to deal with the $k$ are in \chref{divide-conquer-dp} and \chref{aliens-trick}.
+
+\section{The data structure is the DP table}
+
+So far each state was computed once and stored forever. Sometimes a table is indexed by some quantity $y$ and changes with time, but each time step changes it in a simple way. Then we need not copy the table at all. We keep it in a data structure and apply the changes to it.
+
+Two workers stand at points $p$ and $q$ on a line. Jobs arrive at points $x_0,x_1,\dots,x_{n-1}$ and must be done in this order. For each job, one of the workers walks to it. We want the smallest total walking distance.
+
+After a job is done, one worker stands at that job. Only the position $y$ of the other, idle worker is unknown. Let $d[y]$ be the smallest total distance so far with the idle worker at $y$. Say the last job was at $\ell$ and the next is at $x$.
+\begin{itemize}
+\item \textbf{The same worker goes on.} The idle worker remains at $y$, and the cost rises by $|x-\ell|$. This holds for every $y$.
+\item \textbf{The idle worker goes.} He walks $|x-y|$. Now the worker at $\ell$ is the idle one.
+\end{itemize}
+Therefore
+\[ d_{\text{new}}[y]=d[y]+|x-\ell|\ \text{ for all }y,\qquad\text{then}\qquad d_{\text{new}}[\ell]=\min\Bigl(d_{\text{new}}[\ell],\ \min_y\bigl(d[y]+|x-y|\bigr)\Bigr). \]
+Before the first job, let the worker at $p$ play the role of the last active one, so $\ell=p$ and $d[q]=0$.
+
+A direct implementation takes $O(n)$ per job. But the change is small. All entries grow by the same amount, and one entry gets a new candidate. Adding the same amount to everything needs only one variable, $\mathit{shift}$: the true value is the stored value plus $\mathit{shift}$. To store a true value $t$, write $t-\mathit{shift}$.
+
+The query contains $|x-y|$. Split it by the side on which $y$ lies:
+\[ \min_{y\le x}(d[y]-y)+x\qquad\text{and}\qquad\min_{y\ge x}(d[y]+y)-x. \]
+These are a prefix minimum and a suffix minimum over $y$, with one structure for each. Stored values only improve, so two Fenwick trees suffice. The positions of idle workers are always $p$, $q$ or old jobs, so compress those coordinates.
+
+\begin{example}[Worked example]
+Let $p=0$, $q=10$, and jobs at $4,9,3$. The table lists the true values.
+\begin{center}\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+Job $x$ & $\ell$ before & Idle worker goes & Table afterwards\\\midrule
+& & & $d[10]=0$\\
+4 & 0 & $0+6=6$ at 0 & $d[10]=4,\ d[0]=6$\\
+9 & 4 & $\min(4+1,\,6+9)=5$ at 4 & $d[10]=9,\ d[0]=11,\ d[4]=5$\\
+3 & 9 & $\min(9+7,\,11+3,\,5+1)=6$ at 9 & $d[10]=15,\ d[0]=17,\ d[4]=11,\ d[9]=6$\\\bottomrule
+\end{tabular}
+\end{center}
+The answer is $6$: one worker walks $10\to9$, the other $0\to4\to3$.
+\end{example}
+
+\cppfile{dp-with-data-structures/two_workers.hpp}{Two workers on a line}
+
+The operations we may hope for are exactly those a data structure supports: adding a constant to a range, replacing a range by a constant, setting a point to a range minimum, or moving the whole table by an offset. For each new item, write down which entries change and how. If the description is short, the table can be a segment tree. If the values are convex in $y$, there is another way to store them, see \chref{slope-trick}. If each entry becomes the maximum of its neighbours within distance $r$, a deque per time step gives $O(\text{table size})$.
+
+\section{Sweeping a line through two-dimensional conditions}
+
+The increasing subsequence problem had its order given by the indices. Often there is no given order, and choosing one is the main step.
+
+Drops fall onto a line. Drop $i$ lands at time $t_i$ at place $x_i$ and is worth $r_i$. We start at any place we like before the first drop, move at speed at most $1$, and catch a drop by being at place $x_i$ at time $t_i$. What is the largest total value?
+
+After catching drop $j$ we can still catch drop $i$ exactly when $|x_i-x_j|\le t_i-t_j$. Sorting by time makes sure that $t_j\le t_i$, but the absolute value then gives a range of $x_j$ whose size depends on $j$. That is not a range query. We need better coordinates.
+
+\begin{claim}
+Let $u=t-x$ and $v=t+x$. Then $|x_i-x_j|\le t_i-t_j$ holds if and only if $u_j\le u_i$ and $v_j\le v_i$.
+\end{claim}
+\begin{proof}
+$|x_i-x_j|\le t_i-t_j$ means that both $x_i-x_j\le t_i-t_j$ and $x_j-x_i\le t_i-t_j$. The first can be rewritten as $t_j-x_j\le t_i-x_i$, and the second as $t_j+x_j\le t_i+x_i$.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[x=0.72cm,y=0.72cm,>=Stealth,every node/.style={font=\small}]
+\begin{scope}
+\begin{scope}\clip (-0.5,-0.6) rectangle (4.6,4.7);
+\fill[warm!70] (1,1)--(5,5)--(-3,5)--cycle;\draw[accent] (5,5)--(1,1)--(-3,5);\end{scope}
+\draw[->,ink] (-0.6,0)--(4.9,0) node[right]{$x$};\draw[->,ink] (0,-0.6)--(0,5) node[above]{$t$};
+\foreach \x/\y/\n in {1/1/A,3/2/B,0/3/C,2/4/D}{\fill[ink] (\x,\y) circle (2.2pt);\node at (\x+0.38,\y-0.12) {\n};}
+\node at (2,-1.1) {reachable after $A$: a cone};
+\end{scope}
+\begin{scope}[shift={(10,0)}]
+\begin{scope}\clip (-1.5,-0.6) rectangle (4.6,4.7);
+\fill[warm!70] (0,1.4) rectangle (6,7);\draw[accent] (0,7)--(0,1.4)--(6,1.4);\end{scope}
+\draw[->,ink] (-1.6,0)--(4.9,0) node[right]{$u=t-x$};\draw[->,ink] (0,-0.6)--(0,5) node[above]{$v=t+x$};
+\foreach \x/\y/\n in {0/1.4/A,-1/3.5/B,3/2.1/C,2/4.2/D}{\fill[ink] (\x,\y) circle (2.2pt);\node at (\x+0.38,\y-0.2) {\n};}
+\node at (1.7,-1.1) {the same drops: a quarter plane};
+\end{scope}
+\end{tikzpicture}
+
+{\small Drops $A(t{=}1,x{=}1)$, $B(2,3)$, $C(3,0)$, $D(4,2)$. In the right picture the $v$ axis is drawn at a smaller scale.}
+\end{center}
+
+Being caught one after another means that both $u$ and $v$ do not decrease. If every neighbouring pair in a chosen list satisfies this, so does every pair, because ``at most'' can be chained. So we sort by $u$ and need a heaviest non-decreasing subsequence in $v$, with a Fenwick tree over $v$.
+
+\textbf{Ties.} If two drops have equal $u$, sort them by $v$. Then the one with the smaller $v$ comes first and is available for the other one. Without this, a legal pair would be missed. If the condition were \emph{strict} in $u$, we would need the opposite: elements with equal $u$ must not see each other. In that case, sort equal $u$ by \emph{decreasing} $v$ and ask for strictly smaller $v$, or compute all $f$ in a group first and store them afterwards.
+
+\begin{example}[Worked example]
+Give $A,B,C,D$ from the picture the values $3,6,4,2$. The pairs $(u,v)$ are $A(0,2)$, $B(-1,5)$, $C(3,3)$, $D(2,6)$. Sorted by $u$, the order is $B,A,D,C$.
+\begin{align*}
+f_B&=6, & f_A&=3+0=3\ \ (v=5\text{ is too large}),\\
+f_D&=2+\max(6,3)=8, & f_C&=4+3=7\ \ (\text{only }A\text{ has }v\le3).
+\end{align*}
+The best is $8$, by catching $B$ and then $D$.
+\end{example}
+
+\cppfile{dp-with-data-structures/catching.hpp}{Catching drops at limited speed}
+
+\textbf{Intervals.} A sweep over time also handles choices of non-overlapping intervals with rewards. Let $F(t)$ be the best total from intervals that end by time $t$. Process the end points in order. For an interval from $s$ to $e$ with reward $r$, the candidate is $F(s)+r$. Since $F$ never decreases, it can be stored as a sorted list of end points, and $F(s)$ is found by binary search. No tree is needed.
+
+\textbf{Three conditions.} If $j$ must satisfy three inequalities, one can be handled by the sweep and two remain. Options are a two-dimensional structure (\chref{two-dimensional-trees}) or divide and conquer over one condition (\chref{cdq-divide-conquer}), usually for $O(n\log^2n)$.
+
+\section{Choosing the structure}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}XX@{}}
+\toprule
+What the transition asks & What to use\\\midrule
+Best over all earlier states & one variable\\
+Best over a prefix of keys, values only improve & Fenwick tree with $\max$ or $\min$\\
+Best over any range of keys, or values may get worse & segment tree\\
+Best over a window whose ends only move forward & monotone deque\\
+Sum over a range, all states stored in index order & prefix sums\\
+Sum over a range of keys, stored in another order & Fenwick tree with sums\\
+Old candidates change by a constant on ranges & segment tree with lazy addition\\
+The whole table grows by the same amount & one shift variable\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Storing too early.} State $i$ must not be a candidate for itself. Query first, then store, unless the recurrence allows $j=i$.
+\item \textbf{Empty choices.} Decide what an empty range returns. With $\max$ use a very negative number, and make sure that adding to it cannot overflow.
+\item \textbf{Forgetting the shift.} When a value is written into a table that uses $\mathit{shift}$, subtract the current shift.
+\item \textbf{Compression with missing points.} Include every coordinate that will be stored. A query point that is not among them needs \code{lower\_bound} or \code{upper\_bound}, depending on whether equality counts.
+\item \textbf{Resetting for each layer.} With $k$ layers, clear the structure between layers and mark impossible states, such as $f_0$ in a later layer.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{Codeforces}{Subsequences}{https://codeforces.com/problemset/problem/597/C}{1900}
+\prob{Codeforces}{Cashback}{https://codeforces.com/problemset/problem/940/E}{2000}
+\prob{Codeforces}{Watching Fireworks is Fun}{https://codeforces.com/problemset/problem/372/C}{2100}
+\prob{Codeforces}{Pathwalks}{https://codeforces.com/problemset/problem/960/F}{2100}
+\prob{Codeforces}{Skyline Photo}{https://codeforces.com/problemset/problem/1482/E}{2100}
+\prob{AtCoder}{Intervals}{https://atcoder.jp/contests/dp/tasks/dp_w}{Hard}
+\prob{Codeforces}{Animal Observation (hard version)}{https://codeforces.com/problemset/problem/1304/F2}{2400}
+\prob{Codeforces}{Cutlet}{https://codeforces.com/problemset/problem/939/F}{2400}
+\prob{oj.uz}{Financial Report}{https://oj.uz/problem/view/JOI21_financial}{Hard}
+\prob{Codeforces}{Bicolored Segments}{https://codeforces.com/problemset/problem/1389/F}{2600}
+\end{problems}

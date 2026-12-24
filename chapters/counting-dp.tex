@@ -1,0 +1,290 @@
+\chapter{Counting DP and Partitions}\label{ch:counting-dp}
+\chapterinfo{3}{\chref{dp-introduction}, \chref{knapsack}, \chref{prefix-sums}, \chref{modular-arithmetic}}{$O(n\sqrt n)$ for all partition numbers up to $n$; usually (number of states) after prefix sums}
+
+A counting DP answers ``how many objects of this kind are there?'' without listing them. The objects might be ways to pay an amount, permutations with some property, or shapes. There are usually far too many to list, so the answer is asked for modulo a prime.
+
+An optimising DP forgives you for looking at the same object twice, because $\max(x,x)=x$. A counting DP does not, because $x+x\neq x$ unless $x=0$. Most of the thought in this chapter goes into one requirement: every object must be counted once and only once.
+
+\section{One object, one path}
+
+Picture any DP as a graph. The states are the points, and each transition is an arrow. The value of a state is the number of different paths that lead to it from the starting state. So a counting DP really counts \emph{paths}. Its answer is right exactly when the paths from start to finish match the objects one to one.
+
+\begin{idea}[The test for every counting DP]
+Describe a procedure that builds an object step by step, where each step is one transition. Then check two things.
+\begin{enumerate}
+\item Every object can be built. Otherwise the count is too small.
+\item Given a finished object, you can tell exactly which choice was made at every step. Otherwise some object has two paths and the count is too big.
+\end{enumerate}
+\end{idea}
+
+The classic place where this goes wrong is paying with coins. Take coin values $1$ and $2$, with an unlimited supply of each, and the amount $3$. Are $1+2$ and $2+1$ the same way to pay? Both answers are reasonable, but they need different programs. Let $f[s]$ be the number of ways to reach the sum $s$, with $f[0]=1$ for the empty choice.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Order matters & Order does not matter\\\midrule
+for each sum $s$, for each coin $c$:\newline\hspace*{1em} $f[s] \mathrel{+}= f[s-c]$ & for each coin $c$, for each sum $s$:\newline\hspace*{1em} $f[s] \mathrel{+}= f[s-c]$\\[0.3em]
+A path chooses the \emph{last coin} at each sum, so it is a sequence of coins. & A path uses some 1-coins, then some 2-coins. Each collection has only one such order.\\[0.3em]
+$f = 1, 1, 2, 3$ for $s=0,1,2,3$ & $f=1,1,2,2$ for $s=0,1,2,3$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+The right-hand version avoids repeats by insisting on one particular order, small coins first. That is the most common cure for double counting: when several paths make the same object, pick one of them as the official one, called the \emph{canonical} path, and allow only that.
+
+\subsection{Removing repeats by subtraction}
+
+Sometimes it is easier to count too much and then subtract the repeats. Take a string $s$ and count its different \emph{subsequences}, the strings obtained by deleting some letters. For $s=\code{aba}$ they are the empty string, \code{a}, \code{b}, \code{ab}, \code{aa}, \code{ba} and \code{aba}, which makes $7$. Choosing which of the 3 positions to keep gives $2^3=8$ choices, because \code{a} appears twice.
+
+Read $s$ from left to right. Let $T$ be the number of different subsequences of the part read so far. When a letter $c$ arrives, every old subsequence can be extended by $c$ or left alone, which suggests $2T$. Some strings are then counted twice. An extended string always ends in $c$. It was already there exactly when it is a subsequence ending in $c$ from before. So if $E[c]$ is the number of different subsequences ending in $c$ before this step, then
+\[ T_{\text{new}} = 2T - E[c],\qquad E_{\text{new}}[c]=T. \]
+The second formula holds because every subsequence ending in $c$ is now some old subsequence with this $c$ appended, and different old ones give different strings. Any old string ending in $c$ is included in this: remove its last $c$ and you get an old subsequence.
+
+For \code{aba}: start with $T=1$. Letter \code{a} gives $T=2$, $E[\code a]=1$. Letter \code{b} gives $T=4$, $E[\code b]=2$. Letter \code{a} gives $T=8-1=7$.
+
+\cppfile{counting-dp/distinct_subsequences.hpp}{Counting different subsequences in $O(|s|)$}
+
+\section{Partitions}
+
+A \emph{partition} of a non-negative integer $n$ is a way to write $n$ as a sum of positive integers where the order does not matter. The integers are called the \emph{parts}. The number of partitions of $n$ is written $p(n)$. For example $p(4)=5$:
+\[ 4,\quad 3+1,\quad 2+2,\quad 2+1+1,\quad 1+1+1+1, \]
+and $p(0)=1$, because the empty sum has no parts and adds up to $0$.
+
+This is the coin problem with coins $1,2,\dots,n$, so the coin loop computes $p(0),\dots,p(n)$ in $O(n^2)$ time. We can do better, and the trick comes from looking at the same partition in another way.
+
+Draw each part as a row of squares, longest row on top. This picture is called a \emph{Young diagram}. There are two natural ways to make it smaller: remove a whole row, or remove the whole first column.
+
+\begin{center}
+\begin{tikzpicture}[x=0.5cm,y=0.5cm]
+\newcommand{\yd}[3]{% xshift, rows, colour rule: row index or column index
+ \foreach \len [count=\r from 0] in {#2}{\foreach \c in {1,...,\len}{\draw[draw=ink!60,fill=white] (#1+\c-1,-\r) rectangle ++(1,-1);}}}
+\yd{0}{4,2,1}{}
+\node[font=\small] at (2,-3.8) {$7=4+2+1$};
+\yd{8}{4,2,1}{}
+\fill[warm] (8.04,-2.04) rectangle (8.96,-2.96);\draw[accent,thick] (8,-2) rectangle (9,-3);
+\node[font=\small,align=center] at (10,-4.1) {the smallest part is 1:\\remove that row, leaving 6};
+\begin{scope}[shift={(18,0)}]
+\yd{0}{4,3,2}{}
+\foreach \r in {0,1,2}{\fill[warm] (0.04,-\r-0.04) rectangle (0.96,-\r-0.96);}
+\draw[accent,thick] (0,0) rectangle (1,-3);
+\node[font=\small,align=center] at (2,-4.1) {no part is 1: take one\\square from each row};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Let $p(n,k)$ be the number of partitions of $n$ with exactly $k$ parts. Take any of them.
+\begin{itemize}
+\item If its smallest part is $1$, remove that part. What is left is a partition of $n-1$ into $k-1$ parts.
+\item If every part is at least $2$, subtract $1$ from each of the $k$ parts. What is left is a partition of $n-k$ into $k$ parts.
+\end{itemize}
+Both steps can be undone, and the two cases do not overlap, so
+\[ p(n,k)=p(n-1,k-1)+p(n-k,k),\qquad p(0,0)=1. \]
+
+This counts by the \emph{number} of parts, while the coin loop counts by their \emph{sizes}. A partition of $n$ can have parts of many sizes, and it can have many parts, but it cannot have many large parts.
+
+\begin{idea}[Splitting at $\sqrt n$]
+Let $B=\lfloor\sqrt n\rfloor$, the square root rounded down. Call a part \emph{small} if it is at most $B$, and \emph{big} otherwise. There are only $B$ small sizes, so the coin loop handles them quickly. A sum of $n$ has room for fewer than $\sqrt n$ big parts, so the recurrence by number of parts handles those quickly.
+\end{idea}
+
+In detail, let $L_k[s]$ be the number of partitions of $s$ with exactly $k$ big parts and any number of small ones. The coin loop over sizes $1,\dots,B$ gives $L_0$. For $k\ge 1$, apply the argument above to the big parts alone, whose smallest allowed size is now $B+1$ instead of $1$. Either the smallest big part equals $B+1$ and we remove it, or we subtract $1$ from every big part and they are all still big:
+\[ L_k[s]=L_{k-1}[s-(B+1)]+L_k[s-k]. \]
+Finally $p(s)=L_0[s]+L_1[s]+L_2[s]+\cdots$. There are $B$ rounds of the coin loop and at most $n/(B+1)<\sqrt n$ rounds for the big parts, each costing $O(n)$. The total is $O(n\sqrt n)$.
+
+\cppfile{counting-dp/partitions.hpp}{All partition numbers up to $n$}
+
+\begin{example}[Worked example: $n=7$]
+Here $B=2$, so the small sizes are 1 and 2 and a big part is at least 3. At most $\lfloor 7/3\rfloor=2$ big parts fit.
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+$s$ & 0&1&2&3&4&5&6&7\\\midrule
+$L_0[s]$ (only 1s and 2s) &1&1&2&2&3&3&4&4\\
+$L_1[s]=L_0[s-3]+L_1[s-1]$ &0&0&0&1&2&4&6&9\\
+$L_2[s]=L_1[s-3]+L_2[s-2]$ &0&0&0&0&0&0&1&2\\\midrule
+$p(s)$ &1&1&2&3&5&7&11&15\\\bottomrule
+\end{tabular}
+\end{center}
+For instance $L_1[5]=L_0[2]+L_1[4]=2+2=4$. The four partitions are $3+2$, $3+1+1$, $4+1$ and $5$. The two in $L_2[7]$ are $3+3+1$ and $4+3$.
+\end{example}
+
+The square root turns up in another common form. If all parts must be \emph{different}, then $k$ parts add up to at least $1+2+\dots+k=k(k+1)/2$. So a partition of $n$ into different parts has fewer than $\sqrt{2n}$ of them, and a table indexed by (sum, number of parts) has only $O(n\sqrt n)$ entries. Its recurrence is $q(n,k)=q(n-k,k)+q(n-k,k-1)$: subtract $1$ from every part, after which either no part has become $0$, or exactly one has and we drop it. There are even faster methods for $p(n)$ based on power series, and \chref{generating-functions} covers those.
+
+\section{Prefix sums: many predecessors at once}
+
+Suppose we choose integers $x_1,\dots,x_n$ with $0\le x_i\le c_i$, where the caps $c_i$ are given, and want to know how many choices have total exactly $K$. Let $f_i[s]$ be the number of choices for the first $i$ integers with total $s$. The last integer can be anything from $0$ to $c_i$, so
+\[ f_i[s]=f_{i-1}[s]+f_{i-1}[s-1]+\dots+f_{i-1}[s-c_i], \]
+leaving out negative indices. There are $nK$ states. If the caps are as large as $K$, each state has up to $K$ terms and the total is $O(nK^2)$.
+
+The terms are a contiguous block of the previous row. Before computing row $i$, build the prefix sums $P[t]=f_{i-1}[0]+\dots+f_{i-1}[t-1]$. Then
+\[ f_i[s]=P[s+1]-P[\max(0,s-c_i)], \]
+which takes constant time, and the whole table costs $O(nK)$.
+
+\cppfile{counting-dp/bounded_sums.hpp}{Counting bounded choices with a fixed sum}
+
+Notice what made this work. Every predecessor was multiplied by the same factor, and the predecessors formed an interval. If each one is multiplied by a different factor, try to split that factor into a part depending only on $s$ and a part depending only on the predecessor. The first can be moved outside the sum and the second goes into the prefix sums. When the predecessors depend on values and not on neat intervals of the previous row, a Fenwick tree can replace the prefix sums, as in \chref{dp-with-data-structures}.
+
+\subsection{Permutations and relative rank}
+
+A \emph{zigzag} permutation of $1,\dots,n$ goes up, down, up, down: $p_1<p_2>p_3<\cdots$. To build one from left to right, it seems that we must remember which numbers have been used. That is $2^n$ sets. We avoid them by never deciding the actual numbers.
+
+After placing $i$ elements, only their order relative to each other matters. Let the \emph{rank} of an element be how many of the elements placed so far are smaller than it, so it runs from $0$ to $i-1$. When a new last element arrives with rank $r$ among the now $i+1$ elements, it slides in between the old ones. Everything that was at rank $r$ or more moves up by one, and the relative order of the old elements is unchanged.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.5cm,pt/.style={circle,fill=ink,inner sep=1.8pt},new/.style={circle,fill=accent,inner sep=1.8pt}]
+\foreach \y in {0,1,2}\draw[ink!20] (0.5,\y)--(3.5,\y);
+\node[pt] (a) at (1,1) {};\node[pt] (b) at (2,2) {};\node[pt] (c) at (3,0) {};
+\draw[ink] (a)--(b)--(c);
+\foreach \y in {0,1,2}\node[font=\scriptsize] at (0.2,\y){\y};
+\node[font=\small] at (2,-1.6) {ranks $1,2,0$};
+\draw[-{Stealth},thick,ink!60] (4.3,1)--node[above,font=\small]{new rank 1}(6.7,1);
+\begin{scope}[shift={(7.2,0)}]
+\node[pt] (a) at (1,2) {};\node[pt] (b) at (2,3) {};\node[pt] (c) at (3,0) {};\node[new] (d) at (4,1) {};
+\draw[ink] (a)--(b)--(c);\draw[accent] (c)--(d);
+\foreach \y in {0,1,2,3}\draw[ink!20] (0.5,\y)--(4.5,\y);
+\foreach \y in {0,1,2,3}\node[font=\scriptsize] at (0.2,\y){\y};
+\node[font=\small] at (2.5,-1.6) {ranks $2,3,0,1$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Let $f_i[r]$ be the number of valid zigzag orders of $i$ elements whose last element has rank $r$. Suppose the next step must go up. The new last element with new rank $r$ is above the old last element exactly when the old rank was at most $r-1$. If the step must go down, the old rank was at least $r$. (The old element is then pushed to rank at least $r+1$, which is above $r$.) So
+\[ \text{up: } f_{i+1}[r]=\sum_{q=0}^{r-1}f_i[q],\qquad \text{down: } f_{i+1}[r]=\sum_{q=r}^{i-1}f_i[q]. \]
+Each permutation has exactly one sequence of ranks, so nothing is counted twice. With prefix sums, the cost is $O(n^2)$.
+
+For $n=4$ the rows are $[1]$, then up $[0,1]$, then down $[1,1,0]$, then up $[0,1,2,2]$. The sum of the last row is $5$. The five permutations are $1324$, $1423$, $2314$, $2413$ and $3412$.
+
+\cppfile{counting-dp/zigzag.hpp}{Zigzag permutations by relative rank}
+
+\section{Building a permutation out of blocks}
+
+Going from left to right is not the only order in which to build a permutation. We can also insert the \emph{values} in increasing order, wherever they end up. This is the better choice when the question is about which neighbour is larger, since every value placed later is larger than every value placed so far.
+
+A \emph{peak} of a permutation is an element with a smaller neighbour on both sides. Let us count the permutations of $1,\dots,n$ with exactly $k$ peaks. The first and last elements have only one neighbour, so they are never peaks.
+
+Take a finished permutation and hide all values above $x$. What is left falls apart into \emph{blocks}, meaning maximal runs of visible elements standing next to each other. As $x$ grows, blocks appear, grow and join.
+
+\begin{center}
+\begin{tikzpicture}[x=0.76cm,y=0.72cm,cell/.style={draw=ink!50,minimum width=0.76cm,minimum height=0.52cm,font=\small,inner sep=0pt},hid/.style={cell,draw=black!15,text=black!20}]
+\foreach \x/\note [count=\r from 0] in {1/{1 starts a block},2/{2 starts another block},3/{3 goes on an end of the first block},4/{4 starts a third block},5/{5 merges two blocks, so 5 is a peak},6/{6 merges two blocks, so 6 is a peak}}{
+ \foreach \v [count=\c from 0] in {3,1,5,2,6,4}{
+  \ifnum\v>\x \node[hid] at (\c,-\r){\v};\else\ifnum\v=\x \node[cell,fill=warm] at (\c,-\r){\v};\else\node[cell,fill=soft] at (\c,-\r){\v};\fi\fi}
+ \node[anchor=west,font=\small] at (6,-\r) {\note};}
+\end{tikzpicture}
+\end{center}
+
+When building, we do not know the final positions. We only keep the blocks in their left-to-right order, without saying how large the gaps between them will be. Suppose there are $j$ blocks when $x$ arrives. There are $j+1$ gaps where a new block could go: between two blocks, before the first, or after the last. The three kinds of move are these.
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Move & Number of ways & Blocks after & Final neighbours of $x$\\\midrule
+$x$ starts a new block & $j+1$ gaps & $j+1$ & both larger, or missing\\
+$x$ goes on an end of a block & $2j$ & $j$ & one smaller, one larger or missing\\
+$x$ joins two neighbouring blocks & $j-1$ & $j-1$ & both smaller: a peak\\\bottomrule
+\end{tabular}
+\end{center}
+
+The last column uses the promise that two separate blocks are really separate: something will eventually be placed between them, and it will be larger. So the number of peaks equals the number of merges.
+
+\begin{claim}
+Every permutation of $1,\dots,n$ comes from exactly one sequence of moves that ends with a single block.
+\end{claim}
+\begin{proof}
+Take a permutation. For each $x$, hiding the values above $x$ gives a definite ordered list of blocks. Going from the list for $x-1$ to the list for $x$ adds the single element $x$, and its two neighbours are either visible already or not. That determines which move was made and in which place, so there is at most one sequence of moves. That sequence consists of legal moves, so there is at least one. In the other direction, a sequence of moves ending with one block gives one row containing every value once.
+\end{proof}
+
+Let $f_x[j][m]$ be the number of ways after placing $1,\dots,x$ to have $j$ blocks and $m$ merges so far. The answer is $f_n[1][k]$. For each $x$ only the states with $j+m\le x$ can be non-zero, so there are $O(n^2)$ of them, and the total work over all $x$ is $O(n^3)$.
+
+\begin{example}[Worked example: $n=3$]
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+After placing & 1 block, 0 merges & 2 blocks, 0 merges & 3 blocks, 0 merges & 1 block, 1 merge\\\midrule
+1 & 1 & 0 & 0 & 0\\
+2 & $1\cdot 2=2$ & $1\cdot 2=2$ & 0 & 0\\
+3 & $2\cdot 2=4$ & $2\cdot2+2\cdot4=12$ & $2\cdot 3=6$ & $2\cdot 1=2$\\\bottomrule
+\end{tabular}
+\end{center}
+At the end only a single block counts. There are 4 permutations without a peak ($123$, $213$, $312$, $321$) and 2 with one peak ($132$, $231$), and $4+2=3!$.
+\end{example}
+
+For this particular question the merges need not be stored at all: each new block raises the number of blocks by one and each merge lowers it by one, so knowing how many new blocks were made is the same information. The version below stores them for clarity.
+
+\cppfile{counting-dp/peaks.hpp}{Permutations by number of peaks}
+
+\section{Paying for differences while you sweep}
+
+Now a harder question of the same type. We have $n$ different integers $a_1,\dots,a_n$ and may put them in any order. The \emph{roughness} of an order is the sum of $|b-c|$ over all pairs $b,c$ of neighbours. How many orders have roughness at most $S$?
+
+Sort the values so that $a_1<a_2<\dots<a_n$, and insert them in that order as blocks. When $a_i$ is placed next to $a_h$, the pair contributes $a_i-a_h$. The trouble is that the blocks do not remember which value sits at each end, and remembering would need far too many states.
+
+\begin{idea}[Pay as the level rises]
+Write the difference as a sum of small steps:
+\[ a_i-a_h=(a_{h+1}-a_h)+(a_{h+2}-a_{h+1})+\dots+(a_i-a_{i-1}). \]
+Call an end of a block \emph{open} if something will be placed next to it later. Each open end waits from the moment it appears until the moment its neighbour arrives. So before inserting $a_i$, charge $a_i-a_{i-1}$ for every open end. We need only the \emph{number} of open ends, not their values.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[x=1.5cm,y=0.42cm]
+\foreach \y in {1,3,4,7}{\draw[ink!20] (0.4,\y)--(4.6,\y);\node[font=\scriptsize,anchor=east] at (0.35,\y) {\y};}
+\node[font=\scriptsize,rotate=90] at (-0.35,4) {level};
+\foreach \v [count=\i] in {3,1,7,4}\node[circle,draw=ink,fill=soft,inner sep=1.5pt,font=\small] (n\i) at (\i,\v) {\v};
+\draw[accent,very thick] (1.5,1)--(1.5,3) node[midway,right,font=\scriptsize]{2};
+\draw[accent,very thick] (2.5,1)--(2.5,7) node[midway,right,font=\scriptsize]{$2+1+3$};
+\draw[accent,very thick] (3.5,4)--(3.5,7) node[midway,right,font=\scriptsize]{3};
+\end{tikzpicture}
+\end{center}
+
+In the picture the order is $3,1,7,4$ and the roughness is $2+6+3=11$. Read it by levels. Between levels 1 and 3 there are two red lines, which costs $2\cdot2=4$. Between 3 and 4 there is one, which costs $1$. Between 4 and 7 there are two, which costs $2\cdot 3=6$. The total is again $11$.
+
+One detail remains. With $j$ blocks there are $2j$ ends, but the outermost ends of the finished row never get a neighbour, so they must not be charged. We therefore also store $e$, the number of the two row ends that have been decided so far. A block standing at a decided row end has its outer end closed. The number of open ends is $2j-e$.
+
+When a value arrives, it may start a new block or go on an open end or merge as before, and it may also become an end of the row. With $j$ blocks and $e$ decided row ends, the numbers of ways are:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Move & Ways & New $(j,e)$\\\midrule
+New block, not at a row end & $j+1-e$ & $(j+1,e)$\\
+On an open end, which stays open for more & $2j-e$ & $(j,e)$\\
+Merge two neighbouring blocks & $j-1$ & $(j-1,e)$\\
+New block at an undecided row end & $2-e$ & $(j+1,e+1)$\\
+On the outermost block, becoming a row end & $2-e$ (if $j\ge1$) & $(j,e+1)$\\\bottomrule
+\end{tabular}
+\end{center}
+
+A new block that is not at a row end can go in any of the $j+1$ gaps, except that a decided row end has no gap outside it, which gives $j+1-e$. An element that is a row end \emph{and} starts a block has only one open end, which $2j-e$ also gives correctly after the update.
+
+The state is $(j,e,\text{cost so far})$, and the answer adds up the states with $j=1$, $e=2$ and cost at most $S$ after all values. For $n=1$ the single element is both row ends at once, which no move allows, so the code handles it separately. A state with $j=1$, $e=2$ before the last value has no moves left (all the numbers of ways are zero), so it disappears without special treatment. The cost is $O(n^2S)$.
+
+\begin{example}[Worked example: the values 1, 3, 4]
+Follow the order $3,1,4$. Value 1 starts a block that is not at a row end, so $j=1$, $e=0$ and there are two open ends. The level rises by 2, costing $2\cdot 2=4$. Value 3 goes on the left and becomes the left row end, so $e=1$ and one open end is left. The level rises by 1, costing $1$. Value 4 goes on the right and becomes the right row end. The total is $5=|3-1|+|1-4|$.
+
+Over all 6 orders the roughness is 3 for $1,3,4$ and $4,3,1$, it is 4 for $1,4,3$ and $3,4,1$, and it is 5 for $3,1,4$ and $4,1,3$. So the answers for $S=2,3,4,5$ are $0,2,4,6$, and the code agrees.
+\end{example}
+
+\cppfile{counting-dp/smooth_orders.hpp}{Counting orders with small total difference}
+
+The same block picture also works when we want the \emph{best} order instead of the number of orders. Keep the best value for each state instead of a count, and use the numbers of ways only to check that a move is possible.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Counting the empty object.} Decide early whether the empty subsequence, the empty partition or the empty set counts. It is nearly always right to start with $f[0]=1$ and subtract at the end if needed.
+\item \textbf{Negative remainders.} In C++, \code{(a - b) \% mod} can be negative. Add \code{mod} before taking the remainder.
+\item \textbf{Zero modulo the prime.} A count that is $0$ modulo $10^9+7$ need not be $0$. Do not use the count to decide whether something is possible.
+\item \textbf{Forgetting that blocks are ordered.} We counted $j+1$ gaps for a new block because the blocks have a fixed left-to-right order. The other convention, unordered blocks that get arranged when they merge, is also valid, but mixing the two gives wrong factors.
+\item \textbf{Testing only the total.} Compare with a brute force that lists every object for small sizes. Double counting often shows up only at size 3 or 4.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{CSES}{Two Sets II}{https://cses.fi/problemset/task/1093}{Easy}
+\prob{Library Checker}{Partition Function}{https://judge.yosupo.jp/problem/partition_function}{Medium}
+\prob{CSES}{Permutation Inversions}{https://cses.fi/problemset/task/2229}{Medium}
+\prob{Codeforces}{Gerald and Giant Chess}{https://codeforces.com/problemset/problem/559/C}{2200}
+\prob{Codeforces}{Phoenix and Computers}{https://codeforces.com/problemset/problem/1515/E}{2200}
+\prob{Codeforces}{Group Projects}{https://codeforces.com/problemset/problem/626/F}{2400}
+\prob{Codeforces}{Ant Man}{https://codeforces.com/problemset/problem/704/B}{2500}
+\prob{oj.uz}{Kangaroo}{https://oj.uz/problem/view/CEOI16_kangaroo}{Hard}
+\prob{AtCoder}{Count Multiset}{https://atcoder.jp/contests/abc221/tasks/abc221_h}{Hard}
+\end{problems}
