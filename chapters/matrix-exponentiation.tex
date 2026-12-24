@@ -1,0 +1,208 @@
+\chapter{Matrix Exponentiation}\label{ch:matrix-exponentiation}
+\chapterinfo{3}{\chref{modular-arithmetic}, \chref{dp-introduction}}{$O(k^3\log n)$ for $k$ states and $n$ steps}
+
+A dynamic program that goes through positions $1,2,\dots,n$ one at a time costs at least $n$ operations. When $n = 10^{18}$, that is out of reach. But many such programs do exactly the same thing at every position: each new value is a fixed combination of a few old ones. In that case we can compute the effect of one step, combine it with itself to get the effect of two steps, then of four, of eight, and so on. Sixty doublings reach $10^{18}$.
+
+To do this we need a way to write down ``the effect of a step'' so that two effects can be combined without knowing the values they will be applied to. A matrix is such a way.
+
+\section{A step written as a matrix}
+
+Consider the sequence with $f(0) = 0$, $f(1) = 1$ and
+\[ f(i) = f(i-1) + 2f(i-2) \qquad (i\ge2). \]
+It starts $0,1,1,3,5,11,21$. To compute the next value we need the last two. Put these in a column, called the \emph{state}. After position $i$ the state is the pair $f(i), f(i-1)$. One step produces the pair $f(i+1), f(i)$:
+\begin{align*}
+f(i+1) &= 1\cdot f(i) + 2\cdot f(i-1),\\
+f(i) &= 1\cdot f(i) + 0\cdot f(i-1).
+\end{align*}
+The four coefficients are all the information in the step. Collect them in a table with one row per output and one column per input:
+\[ \begin{pmatrix} f(i+1)\\ f(i)\end{pmatrix} = \begin{pmatrix}1&2\\1&0\end{pmatrix}\begin{pmatrix} f(i)\\ f(i-1)\end{pmatrix}. \]
+
+\begin{definition}
+An $r\times m$ \emph{matrix} $A$ is a table of numbers with $r$ rows and $m$ columns; $A_{ij}$ is the entry in row $i$ and column $j$. A column of numbers $v$ is a \emph{vector}. The product $Av$, for $v$ with $m$ entries, is the vector with $r$ entries
+\[ (Av)_i = \sum_{j} A_{ij}v_j. \]
+\end{definition}
+
+So row $i$ says how output $i$ is mixed from the inputs. Now apply a second step $B$ to the result of a first step $A$. Output $i$ of $B$ is
+\[ \sum_k B_{ik}(Av)_k = \sum_k B_{ik}\sum_j A_{kj}v_j = \sum_j\Bigl(\sum_k B_{ik}A_{kj}\Bigr)v_j. \]
+The bracket does not contain $v$. It is the coefficient of input $j$ in output $i$ for the two steps together, and it gives the rule for multiplying matrices:
+\[ (BA)_{ij} = \sum_k B_{ik}A_{kj}. \]
+The number of columns of $B$ must equal the number of rows of $A$. The step done first stands on the right.
+
+Matrix multiplication is \emph{associative}: $(CB)A = C(BA)$, because both describe ``do $A$, then $B$, then $C$'', and both have entries $\sum_{k,l}C_{ik}B_{kl}A_{lj}$. It is in general not commutative: $BA\ne AB$, as doing two different steps in another order gives another result.
+
+For a square matrix $A$ write $A^n$ for the product of $n$ copies, the effect of $n$ equal steps. $A^0$ is the \emph{identity matrix} $I$, with ones on the main diagonal and zeros elsewhere, which leaves every vector unchanged.
+
+\section{Fast powers}
+
+Since grouping does not matter, $A^8 = ((A^2)^2)^2$ takes 3 multiplications instead of 7. For a general exponent $n$, write $n$ in binary and multiply the powers $A^{2^b}$ for the bits $b$ that are set. This is the same algorithm as for numbers in \chref{modular-arithmetic}. The loop keeps this invariant:
+\[ \text{result}\cdot A^{\text{exp}} = \text{the power we want}. \]
+If the exponent is even, replacing $A$ by $A^2$ and halving the exponent changes nothing. If it is odd, one factor $A$ first moves into the result. Powers of the same matrix commute, so it does not matter on which side it enters.
+
+One product of two $k\times k$ matrices takes $k^3$ multiplications, and there are at most $2\log_2 n+2$ products. For $k = 100$ and $n=10^{18}$ that is about $1.2\cdot10^8$ operations with a remainder in each, around a second or less.
+
+\cppfile{matrix-exponentiation/matrix.hpp}{Matrix product and power}
+
+The loop order \code{i, k, j} runs along rows in memory and is noticeably faster than \code{i, j, k}. It also allows skipping zeros in $A$, which helps because step matrices tend to be sparse.
+
+\section{Linear recurrences with a constant}
+
+Now the general case. Let
+\[ f(i) = c_0 f(i-1) + c_1 f(i-2)+\dots+c_{k-1}f(i-k) + d \qquad(i\ge k), \]
+where the $k$ coefficients $c_0,\dots,c_{k-1}$, the constant $d$ and the first values $f(0),\dots,f(k-1)$ are given. The constant is a problem, because a matrix can only mix inputs and none of the inputs is $d$. So we give it one: add a last entry to the state that is always $1$. Then $d$ is ``$d$ times the last entry''. A step of the form ``matrix times state plus a fixed vector'' is called \emph{affine}, and the extra $1$ turns it into an ordinary matrix step.
+
+The state after position $i$ is $f(i), f(i-1),\dots,f(i-k+1), 1$. For $k = 3$:
+\[
+\begin{pmatrix} f(i+1)\\f(i)\\f(i-1)\\1\end{pmatrix}=
+\begin{pmatrix} c_0&c_1&c_2&d\\1&0&0&0\\0&1&0&0\\0&0&0&1\end{pmatrix}
+\begin{pmatrix} f(i)\\f(i-1)\\f(i-2)\\1\end{pmatrix}.
+\]
+The first row computes the new value. The rows below shift every old value down by one. The last row keeps the $1$.
+
+\begin{example}
+Let $f(0)=0$, $f(1) = 1$ and $f(i) = f(i-1)+2f(i-2)+1$, so the values are $0,1,2,5,10,21,42$. To get $f(6)$ we start from the state after position 1, which is $(1,0,1)$, and make 5 steps. In binary $5 = 4+1$.
+\[ A=\begin{pmatrix}1&2&1\\1&0&0\\0&0&1\end{pmatrix},\quad
+A^2=\begin{pmatrix}3&2&2\\1&2&1\\0&0&1\end{pmatrix},\quad
+A^4=\begin{pmatrix}11&10&10\\5&6&5\\0&0&1\end{pmatrix},\quad
+A^5=\begin{pmatrix}21&22&21\\11&10&10\\0&0&1\end{pmatrix}. \]
+The top row of $A^5$ times $(1,0,1)$ is $21\cdot1+22\cdot0+21\cdot1 = 42 = f(6)$. The second row gives $11+10=21=f(5)$.
+\end{example}
+
+\cppfile{matrix-exponentiation/recurrence.hpp}{The $n$-th term of a recurrence with a constant}
+
+\subsection{What else fits into a state}
+
+The state may contain anything whose next value is a fixed combination of the current entries. Some additions that come up often:
+
+\begin{itemize}
+\item \textbf{Prefix sums.} To get $s(i) = f(0)+\dots+f(i)$, add $s(i)$ to the state. Since $s(i+1) = s(i)+f(i+1)$, its row is the row of $f(i+1)$ plus a $1$ in the column of $s(i)$.
+\item \textbf{Powers of the index.} For a term like $i$ in the recurrence, store $i$ and $1$; the next value of $i$ is $i+1$. For $i^2$ store $i^2, i, 1$ and use $(i+1)^2 = i^2+2i+1$. In general the binomial theorem gives the row.
+\item \textbf{Exponentials.} For a term $q^i$ with a fixed $q$, store $q^i$. Its row multiplies it by $q$.
+\item \textbf{Several sequences at once.} If $f$ and $g$ refer to each other, put the needed values of both in one state.
+\end{itemize}
+
+What does not fit is a product of two state entries, such as $f(i)\cdot g(i)$, unless you find a separate linear rule for that product. If the step depends on the position, but only through $i \bmod t$ for a small $t$, multiply the $t$ step matrices into one block and raise the block to a power.
+
+\section{Counting walks}
+
+A \emph{walk} with $k$ edges in a directed graph is a sequence of $k$ edges, each starting where the previous one ended. Vertices and edges may repeat. Let the vertices be $0,\dots,n-1$, and let $A_{ij}$ be the number of edges from $i$ to $j$. This $A$ is the \emph{adjacency matrix}.
+
+\begin{theorem}
+$(A^k)_{ij}$ is the number of walks with exactly $k$ edges from $i$ to $j$.
+\end{theorem}
+\begin{proof}
+By induction on $k$. For $k=0$, the only walks stay where they are, and $A^0=I$ says so. A walk with $k+1$ edges is a walk with $k$ edges from $i$ to some vertex $v$, followed by an edge $v\to j$. By the assumption there are $(A^k)_{iv}$ choices for the first part and $A_{vj}$ for the last edge. Summing over $v$ gives $\sum_v (A^k)_{iv}A_{vj} = (A^{k+1})_{ij}$.
+\end{proof}
+
+\begin{center}
+\begin{minipage}{0.34\linewidth}\centering
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.7cm,inner sep=0pt},>={Stealth},thick]
+\node[v] (0) at (90:1.35) {0};\node[v] (1) at (330:1.35) {1};\node[v] (2) at (210:1.35) {2};
+\draw[->] (0)--(1);\draw[->] (1)--(2);\draw[->] (2) to[bend left=18] (0);\draw[->] (0) to[bend left=18] (2);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.63\linewidth}
+\[ A=\begin{pmatrix}0&1&1\\0&0&1\\1&0&0\end{pmatrix}\qquad A^4=\begin{pmatrix}1&1&2\\1&0&1\\1&1&1\end{pmatrix} \]
+\small The entry $(A^4)_{02}=2$ counts the walks $0\to1\to2\to0\to2$ and $0\to2\to0\to1\to2$.
+\end{minipage}
+\end{center}
+
+Here the walk starts at the row index, so $A_{ij}$ is ``from $i$ to $j$''. In the recurrence matrices it was the other way round: rows are outputs. Both conventions are fine, but mixing them is a reliable way to get wrong answers. If you think in walks, a row vector $u$ of starting weights is multiplied from the left, $uA^k$.
+
+\textbf{At most $k$ edges.} Add a new vertex $e$, an edge from the target $t$ to $e$, and an edge from $e$ to itself. A walk that reaches $t$ after $j\le k$ edges can step to $e$ and wait there, in exactly one way. So the number of walks from $s$ to $t$ with at most $k$ edges equals the number of walks from $s$ to $e$ with exactly $k+1$ edges.
+
+\subsection{Automata: counting words}
+
+Many counting problems about long strings are walk counting in disguise. Say we want the number of words of length $n$ over the letters a and b that do not contain aaa. While reading a word from left to right, the only thing to remember is how many letters a the word currently ends with: 0, 1 or 2. Those are the vertices. Each allowed letter is an edge.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.8cm,inner sep=0pt},>={Stealth},thick]
+\node[v] (0) at (0,0) {0};\node[v] (1) at (3,0) {1};\node[v] (2) at (6,0) {2};
+\draw[->] (-1.1,0)--(0);
+\draw[->] (0)--node[above,font=\small]{a}(1);\draw[->] (1)--node[above,font=\small]{a}(2);
+\draw[->] (0) to[out=120,in=60,looseness=6] node[above,font=\small]{b} (0);
+\draw[->] (1) to[bend left=32] node[below,font=\small]{b} (0);
+\draw[->] (2) to[bend left=48] node[below,font=\small]{b} (0);
+\end{tikzpicture}
+\end{center}
+
+Every allowed word is exactly one walk of $n$ edges starting at vertex 0, so the answer is the sum of row 0 of $A^n$. The first values for $n=0,1,2,\dots$ are $1,2,4,7,13,24,44$. \chref{dp-automata-matrix} develops this for general patterns.
+
+\section{Shortest walks: another multiplication}
+
+Give every edge a cost. What is the cheapest walk from $i$ to $j$ with \emph{exactly} $k$ edges? The reasoning of the proof still applies if we replace ``add up all options'' by ``take the cheapest option'', and ``multiply the counts of two parts'' by ``add the costs of two parts'':
+\[ (A\otimes B)_{ij} = \min_v\,(A_{iv}+B_{vj}). \]
+This is the \emph{min-plus product}. The missing edge has cost $\infty$. The identity matrix has $0$ on the diagonal and $\infty$ elsewhere, meaning ``stay, for free''.
+
+Fast powers need associativity and nothing else. Both $(A\otimes B)\otimes C$ and $A\otimes(B\otimes C)$ have entries $\min_{v,w}(A_{iv}+B_{vw}+C_{wj})$, because adding a fixed number to every option does not change which one is cheapest: $a+\min(b,c)=\min(a+b,a+c)$. In general one can use any pair of operations where the ``addition'' is associative and commutative, the ``multiplication'' is associative, and the distributive law $a(b+c) = ab+ac$, $(b+c)a=ba+ca$ holds. Such a pair is called a \emph{semiring}. Subtraction is never used.
+
+\begin{center}\small
+\begin{tabular}{@{}lllll@{}}\toprule
+``Add'' & ``Multiply'' & Zero & One & Entry of the $k$-th power\\\midrule
+$+$ & $\times$ & $0$ & $1$ & number of walks\\
+$\min$ & $+$ & $\infty$ & $0$ & cheapest walk\\
+$\max$ & $+$ & $-\infty$ & $0$ & most expensive walk\\
+$\min$ & $\max$ & $\infty$ & $-\infty$ & smallest possible largest edge\\
+or & and & false & true & does a walk exist?\\\bottomrule
+\end{tabular}
+\end{center}
+For the last row, each row of the matrix can be a \code{bitset}, which divides the work by about 64 (\chref{bitset-tricks}).
+
+\begin{example}
+Use the same graph with costs $0\to1$: 2, $1\to2$: 3, $2\to0$: 1, $0\to2$: 9.
+\[ W=\begin{pmatrix}\infty&2&9\\\infty&\infty&3\\1&\infty&\infty\end{pmatrix}\quad
+W^{(2)}=\begin{pmatrix}10&\infty&5\\4&\infty&\infty\\\infty&3&10\end{pmatrix}\quad
+W^{(4)}=\begin{pmatrix}20&8&15\\14&\infty&9\\7&13&20\end{pmatrix} \]
+For the entry from 0 to 2 in $W^{(2)}$, the only possible middle vertex is 1, with cost $2+3=5$. For the entry from 0 to 2 in $W^{(4)}$, the middle vertices give $10+5$, $\infty$ and $5+10$, so 15. This is the walk $0\to1\to2\to0\to2$ with cost $2+3+1+9$.
+\end{example}
+
+\cppfile{matrix-exponentiation/min_plus.hpp}{Cheapest walks with exactly $k$ edges}
+
+To allow \emph{at most} $k$ edges, give every vertex a loop of cost 0. If all you need is the shortest path without a limit on edges, the methods of \chref{bellman-ford-floyd} are faster.
+
+\section{Many questions about one matrix}
+
+Suppose there are $q$ questions, each with its own exponent $n$ and starting vector $v$, about the same $k\times k$ matrix $A$. Doing the full power for each costs $O(q\,k^3\log n)$. But we do not need $A^n$, only $A^nv$, and a matrix times a vector costs $k^2$, not $k^3$.
+
+\begin{idea}
+Compute $A, A^2, A^4, A^8,\dots$ once. For each question, apply the powers that belong to the set bits of $n$ to the vector, one after another. Never multiply two matrices during a question.
+\end{idea}
+
+For example $A^{13}v = A^8(A^4(A v))$. The order of the factors is irrelevant, since powers of $A$ commute. The total is $O(k^3\log n + q\,k^2\log n)$. With $k=50$ and $q = 1000$ this saves a factor of nearly 50.
+
+\cppfile{matrix-exponentiation/many_queries.hpp}{Precomputed squares applied to vectors}
+
+Two variations use the same idea. If the walk is interrupted at a few special times (at time $t_1$ something is added or a transition is changed), carry the vector from one special time to the next. And if the special data are the steps themselves, with a different matrix at each of many positions, store the matrices in a segment tree (\chref{segment-tree}), where each node holds the product of its range in the correct order.
+
+\section{Making it fast enough}
+
+\begin{itemize}
+\item \textbf{Shrink the state.} The cost grows with $k^3$, so removing half the states gives a factor of 8. States that behave the same, for instance by symmetry, can be merged.
+\item \textbf{Avoid remainders.} With entries below $2^{30}$ one can add up to 16 products in an \code{unsigned long long} before reducing.
+\item \textbf{Use structure.} The product of two circulant matrices, where every row is the previous one shifted by one place, is again circulant. It is enough to store the first row, and a product costs $k^2$.
+\item \textbf{Drop the matrix.} For one linear recurrence of order $k$ in the thousands, the methods of \chref{linear-recurrences} need only $O(k^2\log n)$ or less.
+\end{itemize}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Off by one in the exponent.} The state after position $k-1$ is the given one. To reach position $n$ you need $n-(k-1)$ steps. For $n<k-1$ this is negative, so answer small $n$ directly.
+\item \textbf{Wrong order of factors.} With column vectors the first step is the rightmost factor. This matters whenever the matrices are different.
+\item \textbf{Wrong identity.} For min-plus, starting from ones and zeros gives garbage. Use $0$ on the diagonal and $\infty$ elsewhere.
+\item \textbf{Infinity plus something.} Skip the infinite entries or choose $\infty$ so small that doubling it does not overflow.
+\item \textbf{Negative coefficients.} Bring them into $[0,\mathrm{MOD})$ before you start.
+\item \textbf{Exponents living in another modulus.} If the sequence itself is an exponent, as in $x^{f(n)}$ modulo a prime $p$ that does not divide $x$, compute $f(n)$ modulo $p-1$ (\chref{euler-totient}).
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Fibonacci Numbers}{https://cses.fi/problemset/task/1722}{Easy}
+\prob{CSES}{Throwing Dice}{https://cses.fi/problemset/task/1096}{Easy}
+\prob{CSES}{Graph Paths II}{https://cses.fi/problemset/task/1724}{Easy}
+\prob{Kattis}{Linear Recurrences}{https://open.kattis.com/problems/linearrecurrence}{Medium}
+\prob{Codeforces}{Xor-sequences}{https://codeforces.com/problemset/problem/691/E}{1900}
+\prob{Codeforces}{Okabe and El Psy Kongroo}{https://codeforces.com/problemset/problem/821/E}{2100}
+\prob{AtCoder}{Good Vertices}{https://atcoder.jp/contests/abc236/tasks/abc236_g}{Hard}
+\prob{Codeforces}{Product Oriented Recurrence}{https://codeforces.com/problemset/problem/1182/E}{2300}
+\prob{Codeforces}{Sasha and Array}{https://codeforces.com/problemset/problem/718/C}{2300}
+\prob{Codeforces}{Strange Calculation and Cats}{https://codeforces.com/problemset/problem/593/E}{2400}
+\prob{Codeforces}{Flights for Regular Customers}{https://codeforces.com/problemset/problem/576/D}{2700}
+\end{problems}

@@ -1,0 +1,252 @@
+\chapter{Berlekamp-Massey and Linear Recurrences}\label{ch:linear-recurrences}
+\chapterinfo{5}{\chref{matrix-exponentiation}, \chref{modular-arithmetic}; \chref{ntt} for the fast versions}{Finding a rule $O(N^2)$ from $N$ terms, the $n$-th term $O(d^2\log n)$ or $O(d\log d\log n)$ for order $d$}
+
+In \chref{matrix-exponentiation} we computed far terms of a sequence from its recurrence at a cost of $O(d^3\log n)$, where $d$ is the number of earlier terms used. Two weaknesses remain. For $d=1000$ the cube is too expensive. And sometimes we do not know a recurrence at all: we have a slow program that computes the first few hundred terms, and a feeling that some recurrence exists.
+
+This chapter deals with both. The Berlekamp-Massey algorithm finds the shortest recurrence that fits a list of numbers. After that, two methods compute the $n$-th term with polynomials instead of matrices.
+
+Throughout, all numbers are residues modulo a prime $p$, so we can divide by anything that is not 0.
+
+\section{Rules and gaps}
+
+Let $a_0,a_1,a_2,\dots$ be a sequence. A \emph{rule} of length $L$ is a list $c_0,\dots,c_{L-1}$. For $i\ge L$ it predicts
+\[ c_0a_{i-1}+c_1a_{i-2}+\dots+c_{L-1}a_{i-L}=\sum_{j=0}^{L-1}c_ja_{i-1-j}. \]
+The last coefficients may be 0. For $i<L$ the rule says nothing, because there are not enough earlier terms. The \emph{gap} at position $i$ is the true value minus the prediction,
+\[ g(i)=a_i-\sum_{j=0}^{L-1}c_ja_{i-1-j}\qquad(i\ge L). \]
+The rule \emph{fits} the terms $a_0,\dots,a_m$ if $g(i)=0$ for all $i$ with $L\le i\le m$. The rule of length 0 always predicts 0. It fits as long as all terms are 0.
+
+A sequence that has a rule fitting all its terms is called \emph{linearly recurrent}. The length of its shortest rule is its \emph{order}.
+
+Given terms $a_0,\dots,a_{N-1}$, one could look for a rule of length $L$ by solving a linear system for the coefficients, with one equation per position. This takes $O(L^3)$ for one $L$. Berlekamp and Massey found that when we go through the terms one by one, the work done so far can be reused, for a total of $O(N^2)$.
+
+\section{Deriving Berlekamp-Massey}
+
+Suppose the current rule $c$ has length $L$ and fits $a_0,\dots,a_{i-1}$, but at position $i$ it has a gap $g\ne0$. We want to change the rule so that the prediction at $i$ goes up by $g$, while all earlier predictions stay the same.
+
+\begin{idea}
+Use an earlier rule that failed. Suppose some old rule $o$ of length $K$ was right up to position $f-1$ and had a gap $h\ne0$ at position $f$. ``True value minus prediction of $o$'' is then a combination of terms that is $0$ at every checked position before $f$ and $h$ at position $f$. Shift this combination forward by $i-f$ places and scale it by $g/h$. It is now $0$ at the positions before $i$ and exactly $g$ at position $i$. Add it to the current rule.
+\end{idea}
+
+Let us write that out. Let $s=i-f$ be the shift and $q=g/h$ the scale. The new prediction at a position $m$ is
+\[ \underbrace{\sum_{j}c_ja_{m-1-j}}_{\text{current rule}}+q\Bigl(\underbrace{a_{m-s}-\sum_{j=0}^{K-1}o_ja_{m-s-1-j}}_{\text{gap of the old rule at }m-s}\Bigr). \]
+For $m<i$ we have $m-s<f$, so the bracket is 0 whenever the old rule applies there. For $m=i$ we have $m-s=f$, the bracket is $h$, and the prediction rises by $qh=g$. The gap is closed.
+
+In terms of coefficients:
+\begin{itemize}
+\item $a_{m-s}$ is the term $s$ places back. Its coefficient has index $s-1$, so $c_{s-1}$ increases by $q$.
+\item $a_{m-s-1-j}$ is $s+1+j$ places back. So $c_{s+j}$ decreases by $q\,o_j$.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.75cm,font=\small]
+\foreach \c in {0,...,7}{\draw[black!25] (\c,0) rectangle ++(1,1);\draw[black!25] (\c,-1.6) rectangle ++(1,1);}
+\foreach \c/\t in {0/$c_0$,1/$c_1$,2/$c_2$,3/$c_3$}{\fill[soft] (\c,0) rectangle ++(1,1);\draw[ink] (\c,0) rectangle ++(1,1);\node at (\c+0.5,0.5){\t};}
+\fill[accent!35] (2,-1.6) rectangle ++(1,1);\draw[ink] (2,-1.6) rectangle ++(1,1);\node at (2.5,-1.1){$q$};
+\foreach \c/\t in {3/$-qo_0$,4/$-qo_1$}{\fill[warm] (\c,-1.6) rectangle ++(1,1);\draw[ink] (\c,-1.6) rectangle ++(1,1);\node[font=\footnotesize] at (\c+0.5,-1.1){\t};}
+\node[anchor=east] at (-0.2,0.5){current rule, $L=4$};\node[anchor=east] at (-0.2,-1.1){correction, $s=3$, $K=2$};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}] (0,-1.75)--(2,-1.75) node[midway,below=4pt]{$s-1$ empty places};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}] (3.05,-1.75)--(5,-1.75) node[midway,below=4pt]{old rule};
+\foreach \c in {0,...,7}{\node[font=\scriptsize,text=ink!60] at (\c+0.5,1.25){\c};}
+\end{tikzpicture}
+\end{center}
+
+The correction reaches $K+s$ places back, so the new rule has length
+\[ L'=\max(L,\ K+s)=\max(L,\ K+i-f). \]
+
+\textbf{Which old rule to keep?} We want $K+i-f$ small, that is, $K-f$ small. The answer is to keep the rule that was in use just before the last time the length grew, with its failing position $f$ and gap $h$. We will prove that this choice is not only good but the best possible.
+
+\textbf{How to start.} At the beginning the rule has length 0. If the first non-zero term is at position $i$, no old rule is available. Take a rule of length $i+1$ with all coefficients 0. It makes its first prediction at position $i+1$, so nothing has to be checked. The rule of length 0 becomes the old rule, with $K=0$, $f=i$, $h=a_i$.
+
+\begin{example}
+The terms are $1,2,3,5,8$, and we work with ordinary integers, since all divisions happen to come out even.
+\begin{center}\small
+\begin{tabular}{@{}cccccl@{}}\toprule
+$i$ & $a_i$ & rule before & prediction & gap & what happens\\\midrule
+0 & 1 & () & 0 & 1 & start: rule $(0)$; old rule $()$, $f=0$, $h=1$\\
+1 & 2 & $(0)$ & $0$ & 2 & $s=1$, $q=2$: $c_0\mathrel{+}=2$, rule $(2)$, length stays 1\\
+2 & 3 & $(2)$ & $4$ & $-1$ & $s=2$, $q=-1$: $c_1\mathrel{+}=-1$, rule $(2,-1)$, length 2\\
+3 & 5 & $(2,-1)$ & $6-2=4$ & 1 & $s=1$, $q=-1$: $c_0\mathrel{+}=-1$, $c_1\mathrel{-}=(-1)\cdot2$, rule $(1,1)$\\
+4 & 8 & $(1,1)$ & $5+3=8$ & 0 & nothing\\\bottomrule
+\end{tabular}
+\end{center}
+At $i=2$ the length grew from 1 to 2. So the rule $(2)$, which had just failed at $f=2$ with gap $h=-1$, became the old rule, and it was used at $i=3$. At $i=1$ the length did not grow, so the old rule stayed $()$.
+\end{example}
+
+\cppfile{linear-recurrences/berlekamp_massey.hpp}{The shortest rule for a list of terms}
+
+For each of the $N$ terms the prediction and the correction cost at most the current length, so the total is $O(N^2)$, or more precisely $O(Nd)$ if the length never exceeds $d$. For $N=2000$ this is a few million steps.
+
+\section{Why the rule is shortest}
+
+The heart of the proof is a lower bound: a rule that fails late can only be repaired by a long rule.
+
+\begin{lemma}\label{linear-recurrences-lower}
+Suppose a rule $c$ of length $L$ fits $a_0,\dots,a_{i-1}$ but has a non-zero gap at $i$. Then every rule that fits $a_0,\dots,a_i$ has length at least $i+1-L$.
+\end{lemma}
+\begin{proof}
+Suppose a rule $e$ of length $M\le i-L$ fits $a_0,\dots,a_i$. We compute $a_i$ in two steps. First, $e$ is right at position $i$ (note that $i\ge M$):
+\[ a_i=\sum_{k=0}^{M-1}e_k\,a_{i-1-k}. \]
+The positions used, $i-1-k$, are at least $i-M\ge L$ and at most $i-1$. There the rule $c$ applies and is right, so we may replace each of these terms:
+\[ a_i=\sum_k e_k\sum_{j=0}^{L-1}c_j\,a_{i-1-k-1-j}=\sum_{j}c_j\sum_{k}e_k\,a_{(i-1-j)-1-k}. \]
+The inner sum on the right is the prediction of $e$ at position $i-1-j$. These positions are at least $i-L\ge M$, so $e$ applies there and is right, and the inner sum equals $a_{i-1-j}$. We get $a_i=\sum_jc_ja_{i-1-j}$. That says $c$ is right at $i$, a contradiction.
+\end{proof}
+
+\begin{theorem}
+After every position, the algorithm holds a shortest rule fitting the terms read so far. Whenever the length changes at position $i$, it changes from $L$ to $i+1-L$.
+\end{theorem}
+\begin{proof}
+Induction over the positions. If the gap is 0, the rule stays, and a shorter rule for more terms would also be a shorter rule for fewer terms. The start is covered as well: from length 0 it goes to $i+1=i+1-0$, and the lemma with $L=0$ says that this is necessary.
+
+Now let the gap at $i$ be non-zero after the start. The length was last raised at position $f$, from $K$ to $L$. By induction $L=f+1-K$, so $K-f=1-L$. The new length is
+\[ L'=\max(L,\ K+i-f)=\max(L,\ i+1-L). \]
+A shorter rule cannot exist: length at least $L$ is needed already for the terms before $i$, and length at least $i+1-L$ by the lemma. If $L'>L$, then $L'=i+1-L$, as claimed.
+
+It remains to check that the correction is harmless at the positions $m$ with $L'\le m<i$. The old rule must apply at $m-s$, which requires $m-s\ge K$. This holds because $m\ge L'\ge K+s$. And $m-s<f$, so its gap there is 0.
+\end{proof}
+
+\section{How many terms are enough?}
+
+The algorithm always returns something, even for random numbers. For $N$ random terms the length comes out around $N/2$. When can we trust the result beyond the terms we gave it?
+
+\begin{theorem}
+Let the infinite sequence have order $d$. If the algorithm gets $N\ge2d$ terms, it returns a rule that is right for the whole sequence.
+\end{theorem}
+\begin{proof}
+The result has some length $L\le d$, since a rule of length $d$ fits. Suppose it fails first at position $i\ge N\ge2d$. The true rule of length $d$ fits $a_0,\dots,a_i$, so by Lemma \ref{linear-recurrences-lower}, $d\ge i+1-L\ge2d+1-d=d+1$. That is impossible.
+\end{proof}
+
+So we need a bound for $d$, or at least a sign that we have gone past it. In practice: compute as many terms as you can afford, and check that the found length is clearly below half the number of terms. If the rule was found from the first part and then predicted, say, 20 more terms correctly modulo a large prime, a coincidence is very unlikely. That is evidence, not proof.
+
+\subsection{Where recurrences come from}
+
+A bound for $d$ is available whenever the sequence comes from a matrix. This covers every counting DP with a fixed number of states and the same transition at every step.
+
+\begin{claim}
+Let $A$ be a $k\times k$ matrix, $v$ a column vector and $u$ a row vector with $k$ entries, and let $a_i=uA^iv$ for all $i\ge0$. Then the sequence has order at most $k$.
+\end{claim}
+\begin{proof}
+Look at the vectors $v,Av,A^2v,\dots,A^kv$. These are $k+1$ vectors with $k$ entries each. The homogeneous system asking for factors that combine them to the zero vector has $k+1$ unknowns and $k$ equations. So it has a free unknown (\chref{gaussian-elimination}), and a solution where not all factors are 0. Take the last vector with a non-zero factor, say $A^jv$ with $j\le k$, and solve for it:
+\[ A^jv=c_0A^{j-1}v+c_1A^{j-2}v+\dots+c_{j-1}v. \]
+Multiply from the left by $uA^{i-j}$, for any $i\ge j$. This gives $a_i=c_0a_{i-1}+\dots+c_{j-1}a_{i-j}$.
+\end{proof}
+
+The consequence is a very practical recipe. For a DP with $k$ states:
+\begin{enumerate}
+\item run the plain DP for $2k$ steps and record the answers $a_0,\dots,a_{2k-1}$,
+\item find the rule with Berlekamp-Massey,
+\item compute $a_n$ with one of the methods below.
+\end{enumerate}
+You never write down a matrix. If each state has few transitions, say $t$ on average, step 1 costs only $O(k\cdot kt)$. Overall it is $O(k^2(t+\log n))$ instead of $O(k^3\log n)$. The true order is often much smaller than $k$, for example when many states are symmetric, and the algorithm discovers this by itself.
+
+Sums, products and shifts of linearly recurrent sequences are again linearly recurrent, and so is any polynomial in $i$. We do not prove this here. Not everything is, though: $i!$ and $2^{i^2}$ over the rational numbers and the Catalan numbers are not.
+
+\section{The \texorpdfstring{$n$}{n}-th term with polynomials}
+
+Now the rule $c_0,\dots,c_{d-1}$ and the terms $a_0,\dots,a_{d-1}$ are known, and $n$ is huge. By using the rule repeatedly, $a_n$ can be written as a combination of the first $d$ terms:
+\[ a_n=r_0a_0+r_1a_1+\dots+r_{d-1}a_{d-1}. \]
+We look for the factors $r_i$. They depend only on the rule and $n$.
+
+Replace each term $a_i$ by the power $x^i$ of a variable $x$. The rule ``$a_i$ may be replaced by $c_0a_{i-1}+\dots+c_{d-1}a_{i-d}$'' becomes
+\[ x^i\ \longrightarrow\ c_0x^{i-1}+c_1x^{i-2}+\dots+c_{d-1}x^{i-d}\qquad(i\ge d). \]
+Every such replacement subtracts a multiple of the polynomial
+\[ C(x)=x^d-c_0x^{d-1}-c_1x^{d-2}-\dots-c_{d-1}, \]
+which is called the \emph{characteristic polynomial}. When no power $x^d$ or higher is left, we have the remainder of $x^n$ in the division by $C(x)$.
+
+\begin{theorem}
+Let $r_0+r_1x+\dots+r_{d-1}x^{d-1}$ be the remainder of $x^n$ divided by $C(x)$. Then $a_n=\sum_{i=0}^{d-1}r_ia_i$.
+\end{theorem}
+\begin{proof}
+For a polynomial $P(x)=\sum_ip_ix^i$ let $E(P)=\sum_ip_ia_i$. So $E(x^i)=a_i$, and $E(P+Q)=E(P)+E(Q)$. For any $m\ge0$,
+\[ E\bigl(x^mC(x)\bigr)=a_{m+d}-c_0a_{m+d-1}-\dots-c_{d-1}a_m=0, \]
+because the rule holds at position $m+d$. By adding up multiples of these, $E(Q\cdot C)=0$ for every polynomial $Q$. Now $x^n=Q(x)C(x)+R(x)$ with the remainder $R$, hence $a_n=E(x^n)=E(QC)+E(R)=E(R)$.
+\end{proof}
+
+This is the same trick as computing $x^n$ modulo a number. Start with $1$ and go through the bits of $n$ from the top. For each bit, square the current remainder, multiply by $x$ if the bit is 1, and reduce modulo $C$. The method is known in contest circles as \emph{Kitamasa's method}.
+
+\begin{example}
+Let $a_0=1$, $a_1=2$ and $a_i=3a_{i-1}-a_{i-2}$. The sequence is $1,2,5,13,34,89,233$. Here $C(x)=x^2-3x+1$, so $x^2$ may be replaced by $3x-1$. We want $a_6$, and $6=110_2$.
+\begin{itemize}
+\item First bit 1: $1\to x$.
+\item Second bit 1: square and multiply by $x$, giving $x^3=x\cdot(3x-1)=3x^2-x=3(3x-1)-x=8x-3$.
+\item Third bit 0: square, giving $x^6=(8x-3)^2=64x^2-48x+9=64(3x-1)-48x+9=144x-55$.
+\end{itemize}
+So $a_6=144a_1-55a_0=288-55=233$.
+\end{example}
+
+\cppfile{linear-recurrences/kitamasa.hpp}{The $n$-th term by powers of $x$}
+
+Each bit costs one multiplication and one reduction of polynomials with about $d$ coefficients, so the total is $O(d^2\log n)$. For $d=1000$ and $n=10^{18}$ that is about $1.2\cdot10^8$ steps.
+
+\section{Bostan-Mori: halving a fraction}
+
+There is a second method that needs only multiplication, no polynomial division. It is shorter, and with fast multiplication it is also faster. It uses the \emph{generating function}, the infinite sum
+\[ A(x)=a_0+a_1x+a_2x^2+\dots \]
+Think of it as a list of coefficients that can be added and multiplied like polynomials (\chref{generating-functions}). No value is ever put in for $x$.
+
+Let $Q(x)=1-c_0x-c_1x^2-\dots-c_{d-1}x^d$. The coefficient of $x^i$ in $A(x)Q(x)$ for $i\ge d$ is $a_i-c_0a_{i-1}-\dots-c_{d-1}a_{i-d}=0$. So the product is a polynomial $P(x)$ of degree less than $d$, and
+\[ A(x)=\frac{P(x)}{Q(x)}. \]
+We obtain $P$ by multiplying the first $d$ terms by $Q$ and keeping the coefficients below $x^d$. The question is now: what is the coefficient of $x^n$ in $P(x)/Q(x)$?
+
+\begin{idea}
+Multiply the top and the bottom by $Q(-x)$. The bottom becomes $Q(x)Q(-x)$, which does not change when $x$ is replaced by $-x$. So it has only even powers: $Q(x)Q(-x)=V(x^2)$ for some polynomial $V$. Then only half of the numerator matters.
+\end{idea}
+
+Let $U(x)=P(x)Q(-x)$, and split it into its even and odd powers: $U(x)=U_0(x^2)+x\,U_1(x^2)$. Then
+\[ \frac{P(x)}{Q(x)}=\frac{U(x)}{V(x^2)}=\frac{U_0(x^2)}{V(x^2)}+x\cdot\frac{U_1(x^2)}{V(x^2)}. \]
+The first fraction contributes only even powers of $x$ and the second only odd ones. If $n$ is even, the coefficient of $x^n$ is the coefficient of $y^{n/2}$ in $U_0(y)/V(y)$. If $n$ is odd, it is the coefficient of $y^{(n-1)/2}$ in $U_1(y)/V(y)$. Either way we have the same question with half the exponent. The degrees do not grow: $V$ has degree $d$ again, and $U$ has degree below $2d$, so its halves have degree below $d$.
+
+At $n=0$ the answer is $P(0)/Q(0)$. The constant term of $Q$ starts as 1 and is squared each time, so it stays 1. The code divides anyway, so that it also works for general fractions.
+
+\begin{example}
+The same sequence and $n=6$. We have $Q=1-3x+x^2$ and $(1+2x)(1-3x+x^2)=1-x+\dots$, so $P=1-x$.
+\begin{center}\small
+\begin{tabular}{@{}cllll@{}}\toprule
+$n$ & $P$ & $Q$ & $U=P(x)Q(-x)$ & $Q(x)Q(-x)$\\\midrule
+6 & $1-x$ & $1-3x+x^2$ & $\mathbf1+2x\mathbf{{}-2}x^2-x^3$ & $1-7x^2+x^4$\\
+3 & $1-2x$ & $1-7x+x^2$ & $1+\mathbf5x-13x^2\mathbf{{}-2}x^3$ & $1-47x^2+x^4$\\
+1 & $5-2x$ & $1-47x+x^2$ & $5+\mathbf{233}x-89x^2\mathbf{{}-2}x^3$ & $1-2207x^2+x^4$\\
+0 & $233-2x$ & $1-2207x+x^2$ & \\\bottomrule
+\end{tabular}
+\end{center}
+The bold coefficients are the ones that move to the next row: even powers when $n$ is even, odd powers when $n$ is odd. The answer is $233/1=233$.
+\end{example}
+
+\cppfile{linear-recurrences/bostan_mori.hpp}{The $n$-th coefficient of a fraction}
+
+Each halving uses two polynomial products of size $d$. With the simple product that is $O(d^2\log n)$, as before. With the number theoretic transform of \chref{ntt} it is $O(d\log d\log n)$, which handles $d=10^5$ with $n=10^{18}$.
+
+\section{Which method when}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}\toprule
+Situation & Suggestion\\\midrule
+Order at most about 100, rule known & Matrix power is fine and flexible.\\
+Rule unknown, terms computable & Berlekamp-Massey on at least $2d$ terms, then either method.\\
+Order up to a few thousand & Kitamasa or Bostan-Mori with simple products.\\
+Order around $10^5$ & Bostan-Mori with NTT. The rule must be known, or found with a faster variant of Berlekamp-Massey that we do not cover.\\
+A fraction $P/Q$ is given & Bostan-Mori directly, even if $P$ has a high degree.\\
+Many different $n$, same sequence & Matrix-like precomputation: store $x^{2^b}$ modulo $C$.\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Too few terms.} With fewer than $2d$ terms the output looks plausible and is wrong. Always check extra terms.
+\item \textbf{A modulus that is not prime.} Berlekamp-Massey divides by a gap. If that gap has no inverse, the algorithm breaks. Kitamasa and Bostan-Mori with $Q(0)=1$ work for every modulus.
+\item \textbf{Floating point.} Testing whether a gap is 0 does not work with rounding errors. Use residues.
+\item \textbf{Irregular first terms.} If the pattern begins only at some position $t$, the rule gets up to $t$ extra places with coefficients 0 at the end. Either drop the first terms or provide $2t$ more.
+\item \textbf{Mixing up directions.} In the code \code{c[0]} belongs to the most recent term. In $C(x)$ it stands at $x^{d-1}$, in $Q(x)$ at $x^1$.
+\item \textbf{Order 0.} The all-zero sequence gives an empty rule. Handle it separately.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Find Linear Recurrence}{https://judge.yosupo.jp/problem/find_linear_recurrence}{Medium}
+\prob{Library Checker}{K-th term of Linearly Recurrent Sequence}{https://judge.yosupo.jp/problem/kth_term_of_linearly_recurrent_sequence}{Medium}
+\prob{AtCoder}{Fibonacci (TDPC T)}{https://atcoder.jp/contests/tdpc/tasks/tdpc_fibonacci}{Medium}
+\prob{Codeforces}{Chainword}{https://codeforces.com/problemset/problem/1511/F}{2700}
+\prob{AtCoder}{Dice Sum Infinity}{https://atcoder.jp/contests/abc299/tasks/abc299_h}{Hard}
+\prob{Codeforces}{Mr. Kitayuta's Gift}{https://codeforces.com/problemset/problem/506/E}{3000}
+\prob{AtCoder}{Fibonacci: Revisited}{https://atcoder.jp/contests/abc300/tasks/abc300_h}{Very hard}
+\prob{Codeforces}{Flowers and Chocolate}{https://codeforces.com/problemset/problem/865/G}{3300}
+\end{problems}

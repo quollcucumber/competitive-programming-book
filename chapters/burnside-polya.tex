@@ -1,0 +1,247 @@
+\chapter{Burnside's Lemma and Polya Counting}\label{ch:burnside-polya}
+\chapterinfo{4}{\chref{combinatorics}, \chref{gcd-euclid}, \chref{euler-totient}}{One totient and one power per divisor of $n$ for necklaces, $O(\text{group size}\times\text{positions})$ for a listed group}
+
+Take four beads on a ring, each black or white. As a row of four there are $2^4 = 16$ colourings. But a ring can be turned, and after turning, some of the 16 look the same. How many different rings are there?
+
+It is tempting to divide by 4, since there are 4 ways to turn the ring. That gives 4, and the true answer is 6. The division rule from \chref{combinatorics} needs every ring to be counted the same number of times, and that fails here: the ring with one black bead shows up as 4 different rows, the all-white ring as only 1. Burnside's lemma repairs the division.
+
+\begin{center}
+\begin{tikzpicture}[b/.style={circle,draw=ink,minimum size=0.3cm,inner sep=0pt},thick]
+\newcommand{\ringof}[6]{\begin{scope}[xshift=#1cm]\draw[ink!50] (0,0) circle (0.55);
+\node[b,fill=#2] at (90:0.55){};\node[b,fill=#3] at (0:0.55){};\node[b,fill=#4] at (270:0.55){};\node[b,fill=#5] at (180:0.55){};
+\node[font=\small] at (0,-1.15) {#6};\end{scope}}
+\ringof{0}{white}{white}{white}{white}{1 row}
+\ringof{2.3}{ink}{white}{white}{white}{4 rows}
+\ringof{4.6}{ink}{ink}{white}{white}{4 rows}
+\ringof{6.9}{ink}{white}{ink}{white}{2 rows}
+\ringof{9.2}{ink}{ink}{ink}{white}{4 rows}
+\ringof{11.5}{ink}{ink}{ink}{ink}{1 row}
+\end{tikzpicture}
+\end{center}
+
+\section{Symmetries form a group}
+
+Number the positions $0,1,\dots,n-1$. A \emph{symmetry} is a permutation $g$ of the positions: whatever sits at position $i$ moves to position $g(i)$. Turning the ring of four beads by one step is the permutation $0\to1\to2\to3\to0$.
+
+Let $G$ be the set of all symmetries that we want to treat as ``no change''. For the idea of ``same up to $G$'' to make sense, $G$ must have three properties.
+
+\begin{itemize}
+\item Doing nothing is allowed: the identity $e$, with $e(i) = i$, is in $G$.
+\item Doing one symmetry $g$ and then another symmetry $h$ is again in $G$. We write $hg$ for this combination, so $(hg)(i) = h(g(i))$.
+\item Every symmetry can be undone: for $g$ in $G$, the inverse $g^{-1}$ is in $G$.
+\end{itemize}
+A set of permutations like this is called a \emph{group}. That is all the group theory we need. The number of elements is written $|G|$. The rotations of a ring with $n$ beads form a group with $n$ elements: turning by $0,1,\dots,n-1$ steps.
+
+Now let $X$ be the set of all colourings, where positions are treated as distinguishable. For the ring of four, $X$ has 16 elements. A symmetry $g$ turns a colouring $x$ into another colouring, written $gx$. Two colourings are \emph{equivalent} if some $g\in G$ turns one into the other. The set of everything equivalent to $x$,
+\[ \operatorname{orbit}(x) = \{\,gx : g\in G\,\}, \]
+is called the \emph{orbit} of $x$. The three group properties guarantee that the orbits split $X$ into separate pieces: $x$ is in its own orbit because of $e$, and if $y = gx$ then $x = g^{-1}y$, so the two have the same orbit. The picture above shows the 6 orbits of the ring of four with their sizes, $1+4+4+2+4+1 = 16$.
+
+What we want is the number of orbits.
+
+\section{How large is an orbit?}
+
+An orbit has at most $|G|$ elements, one for each symmetry, and it is smaller when different symmetries give the same result. Let the \emph{stabiliser} of $x$ be the set of symmetries that do not change it:
+\[ \operatorname{Stab}(x) = \{\,g\in G : gx = x\,\}. \]
+For the alternating ring (black, white, black, white), turning by 0 or by 2 changes nothing, so the stabiliser has 2 elements, and the orbit has 2 elements.
+
+\begin{lemma}[Orbit and stabiliser]\label{burnside-polya-orbit}
+For every colouring $x$: $\;|\operatorname{orbit}(x)|\cdot|\operatorname{Stab}(x)| = |G|$.
+\end{lemma}
+\begin{proof}
+Sort the symmetries into boxes by their result: the box of $y$ contains all $g$ with $gx=y$. There is one non-empty box for each $y$ in the orbit. We show that each such box has exactly $|\operatorname{Stab}(x)|$ elements, and then multiplying gives the claim.
+
+Fix one $h$ in the box of $y$, so $hx = y$. If $s\in\operatorname{Stab}(x)$, then $(hs)x = h(sx) = hx = y$, so $hs$ is in the box. Different $s$ give different $hs$, because applying $h^{-1}$ gets $s$ back. In the other direction, if $g$ is in the box, then $s = h^{-1}g$ satisfies $sx = h^{-1}y = x$, so $s\in\operatorname{Stab}(x)$ and $g = hs$. So $s\mapsto hs$ is a bijection from the stabiliser to the box.
+\end{proof}
+
+\section{Burnside's lemma}
+
+Each orbit should count as 1. We can arrange this by giving every colouring $x$ the weight $1/|\operatorname{orbit}(x)|$, because the elements of one orbit then add up to exactly 1. By the lemma,
+\[ \text{number of orbits} = \sum_{x\in X}\frac{1}{|\operatorname{orbit}(x)|} = \sum_{x\in X}\frac{|\operatorname{Stab}(x)|}{|G|} = \frac1{|G|}\sum_{x\in X}|\operatorname{Stab}(x)|. \]
+The last sum counts pairs $(g,x)$ with $gx = x$. There are far too many colourings to go through one by one, but usually few symmetries. So count the same pairs grouped by $g$ instead. Let $\operatorname{Fix}(g)$ be the number of colourings $x$ with $gx = x$, said to be \emph{fixed} by $g$.
+
+\begin{theorem}[Burnside]
+\[ \text{number of orbits} = \frac1{|G|}\sum_{g\in G}\operatorname{Fix}(g). \]
+\end{theorem}
+
+In words: the number of different objects is the average number of colourings that a symmetry leaves unchanged.
+
+\begin{example}
+The ring of four with 2 colours. A turn by 0 fixes all 16 colourings. A turn by 1 sends each bead to the next place, so a fixed colouring has all beads equal: 2 colourings. A turn by 3 is the same in the other direction: 2. A turn by 2 swaps opposite beads, so opposite beads must match: $2\cdot2 = 4$.
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}\toprule
+turn by & 0 & 1 & 2 & 3\\\midrule
+beads that must be equal & none & all four & $0{=}2$, $1{=}3$ & all four\\
+fixed colourings & 16 & 2 & 4 & 2\\\bottomrule
+\end{tabular}
+\end{center}
+The average is $(16+2+4+2)/4 = 6$.
+
+The same sum grouped by colourings is $\sum_x|\operatorname{Stab}(x)| = 4+4+4+4+4+4 = 24$, one 4 for each of the six orbits, and $24/4 = 6$.
+\end{example}
+
+\section{Cycles: Polya's formula}
+
+How do we find $\operatorname{Fix}(g)$ in general? Follow a position $i$ under $g$: it goes to $g(i)$, then $g(g(i))$, and eventually comes back to $i$. These positions form a \emph{cycle} of the permutation $g$. If a colouring is unchanged by $g$, the colour at $g(i)$ after the move equals the colour at $i$ before it, so $i$ and $g(i)$ have the same colour. Going along the cycle, all its positions have one colour. In the other direction, any colouring that is constant on every cycle is fixed.
+
+So each cycle gets one free colour choice. With $q$ colours and $c(g)$ the number of cycles of $g$ (a position that does not move is a cycle of length 1),
+\[ \operatorname{Fix}(g) = q^{c(g)},\qquad \text{number of orbits} = \frac{1}{|G|}\sum_{g\in G} q^{c(g)}. \]
+This special case for free colourings is usually named after Polya. If the colourings have to obey extra rules, such as ``neighbours differ'', the formula with $q^{c(g)}$ no longer applies, but Burnside's lemma still does, provided that the rules are respected by all symmetries: count the colourings that are fixed by $g$ \emph{and} obey the rules.
+
+\section{Necklaces}
+
+A \emph{necklace} is a ring of $n$ beads with $q$ colours, where rotations count as the same. The group has $n$ rotations. How many cycles does the rotation by $r$ steps have?
+
+Starting at position $i$, the rotation visits $i, i+r, i+2r,\dots$ modulo $n$. It returns to $i$ after $t$ steps, where $t\ge1$ is the smallest number with $tr$ divisible by $n$. Let $g = \gcd(r,n)$, with $\gcd(0,n) = n$. Then $n\mid tr$ means $\frac ng\mid t\cdot\frac rg$, and $\frac ng$ and $\frac rg$ have no common factor, so $\frac ng\mid t$ and the smallest $t$ is $n/g$. Every cycle has length $n/g$, so there are $g$ cycles:
+\[ \text{necklaces}(n,q) = \frac1n\sum_{r=0}^{n-1} q^{\gcd(r,n)}. \]
+
+\begin{center}
+\begin{tikzpicture}[b/.style={circle,draw=ink,minimum size=0.42cm,inner sep=0pt,font=\scriptsize},>={Stealth},thick]
+\foreach \r/\x/\cs in {2/0/{soft,warm,soft,warm,soft,warm},3/4.6/{soft,warm,mint,soft,warm,mint},4/9.2/{soft,warm,soft,warm,soft,warm}}{
+\begin{scope}[xshift=\x cm]
+ \foreach \c [count=\i from 0] in \cs {\node[b,fill=\c] (n\i) at (90-60*\i:1.15) {\i};}
+ \foreach \i in {0,...,5}{\pgfmathtruncatemacro{\j}{mod(\i+\r,6)}
+  \ifnum\r=3 \draw[->,ink!60] (n\i) to[bend left=14] (n\j);\else\draw[->,ink!60] (n\i)--(n\j);\fi}
+ \pgfmathtruncatemacro{\g}{gcd(\r,6)}
+ \node[font=\small] at (0,-1.85) {turn by \r: \g\ cycles};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+If $n$ is up to $10^6$, that sum is fast enough. For $n$ up to $10^9$ or more, group equal terms. The gcd $d = \gcd(r,n)$ is a divisor of $n$. How often does it occur? Write $r = d\,r'$ with $0\le r' < n/d$. Then $\gcd(r,n)=d$ exactly when $\gcd(r',n/d) = 1$. The number of such $r'$ is Euler's totient $\varphi(n/d)$ (\chref{euler-totient}), where $\varphi(m)$ counts the numbers in $0,\dots,m-1$ that are coprime to $m$. So
+\[ \text{necklaces}(n,q) = \frac1n\sum_{d\mid n}\varphi(n/d)\,q^{d}. \]
+There are few divisors, at most 1344 for $n\le10^9$. For $n=6$ and $q=2$ the terms for $d=1,2,3,6$ are $\varphi(6)\cdot2 + \varphi(3)\cdot4+\varphi(2)\cdot8+\varphi(1)\cdot64 = 4+8+8+64 = 84$, and $84/6 = 14$ necklaces.
+
+\subsection{Bracelets: flipping allowed too}
+
+A bracelet can also be turned over. The group now contains $n$ rotations and $n$ reflections, for $2n$ symmetries in total. (For $n\le2$ some of these are the same permutation. The formula stays correct if we keep the list of $2n$, because then every permutation is repeated equally often and the average does not change.)
+
+The cycles of a reflection are single beads on the mirror line and pairs that swap.
+
+\begin{center}
+\begin{tikzpicture}[b/.style={circle,draw=ink,minimum size=0.36cm,inner sep=0pt,font=\scriptsize},thick]
+\begin{scope}
+\draw[accent,dashed] (0,-1.5)--(0,1.5);
+\foreach \i in {0,...,4}{\node[b,fill=soft] (a\i) at (90-72*\i:1){};}
+\node[b,fill=warm] at (90:1){};
+\draw[ink!50] (a1)--(a4) (a2)--(a3);
+\node[font=\small,align=center] at (0,-2.2) {$n$ odd, all $n$ mirrors:\\$1+\frac{n-1}2 = \frac{n+1}2$ cycles};
+\end{scope}
+\begin{scope}[xshift=5cm]
+\draw[accent,dashed] (0,-1.5)--(0,1.5);
+\foreach \i in {0,...,5}{\node[b,fill=soft] (b\i) at (90-60*\i:1){};}
+\node[b,fill=warm] at (90:1){};\node[b,fill=warm] at (270:1){};
+\draw[ink!50] (b1)--(b5) (b2)--(b4);
+\node[font=\small,align=center] at (0,-2.2) {$n$ even, $\frac n2$ mirrors:\\$2+\frac{n-2}2=\frac n2+1$ cycles};
+\end{scope}
+\begin{scope}[xshift=10cm]
+\draw[accent,dashed] (0,-1.5)--(0,1.5);
+\foreach \i in {0,...,5}{\node[b,fill=soft] (c\i) at (60-60*\i:1){};}
+\draw[ink!50] (60:1)--(120:1) (0:1)--(180:1) (300:1)--(240:1);
+\node[font=\small,align=center] at (0,-2.2) {$n$ even, other $\frac n2$ mirrors:\\$\frac n2$ cycles};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+For $n=6$, $q=2$ the reflections contribute $3\cdot2^4+3\cdot2^3 = 72$, and $(84+72)/12 = 13$. So exactly one pair among the 14 necklaces are mirror images of each other.
+
+\cppfile{burnside-polya/necklaces.hpp}{Necklaces and bracelets modulo a prime}
+
+The divisor loop takes $O(\sqrt n)$ steps, and for each divisor there is a totient by trial division. With a precomputed factorisation of $n$ one can do better, but for $n\le10^9$ and a few queries this is fast.
+
+\section{Any group: generate it from a few moves}
+
+For irregular shapes, working out all symmetries by hand invites mistakes. Usually a couple of basic moves produce all of them. Such moves are called \emph{generators}. Start with the identity and keep applying generators to everything found so far, as in a BFS, until nothing new appears. Is the inverse of each move really reached? Yes: repeating a permutation $g$ of finitely many positions must eventually return to the identity, say $g^t = e$, and then $g^{t-1}$ is the inverse of $g$.
+
+\cppfile{burnside-polya/group.hpp}{Generating a group and counting colourings}
+
+The cost is the group size times the number of generators, times the cost of one permutation, plus a factor for the \code{set}. That is fine for groups with up to about $10^5$ elements.
+
+\subsection{The cube}
+
+Paint each of the 6 faces of a cube with one of $q$ colours. Cubes that differ by a rotation are the same. How many rotations does a cube have? Any of the 6 faces can be put on top, and then there are 4 ways to turn the cube around the vertical axis, so 24.
+
+Number the faces: 0 up, 1 down, 2 front, 3 back, 4 left, 5 right. Two moves are enough to generate everything: a quarter turn about the vertical axis, and a quarter turn about the left-right axis. In the code these are \code{\{0,1,5,4,2,3\}} and \code{\{2,3,1,0,4,5\}}.
+
+\begin{center}
+\begin{tikzpicture}[scale=1.1,thick]
+\newcommand{\cubeat}[1]{\begin{scope}[xshift=#1cm]
+\coordinate (A) at (0,0);\coordinate (B) at (1.2,0);\coordinate (C) at (1.2,1.2);\coordinate (D) at (0,1.2);
+\coordinate (E) at (0.5,0.4);\coordinate (F) at (1.7,0.4);\coordinate (H) at (1.7,1.6);\coordinate (I) at (0.5,1.6);
+\draw[dashed,ink!40] (A)--(E)--(F) (E)--(I);
+\draw[ink] (A)--(B)--(C)--(D)--cycle (B)--(F)--(H)--(C) (H)--(I)--(D);\end{scope}}
+\cubeat{0}\draw[accent,dashed] (0.85,-0.55)--(0.85,2.15);
+\node[font=\small,align=center] at (0.85,-1.2) {through two faces:\\$90^\circ$, $180^\circ$, $270^\circ$; 3 axes};
+\cubeat{4.9}\draw[accent,dashed] (4.55,-0.35)--(6.95,1.95);
+\node[font=\small,align=center] at (5.75,-1.2) {through two corners:\\$120^\circ$, $240^\circ$; 4 axes};
+\cubeat{9.8}\draw[accent,dashed] (9.05,0.5)--(12.25,1.1);
+\node[font=\small,align=center] at (10.65,-1.2) {through two edge middles:\\$180^\circ$; 6 axes};
+\end{tikzpicture}
+\end{center}
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}\toprule
+Rotation & How many & Cycles of faces & Fixed colourings\\\midrule
+identity & 1 & six of length 1 & $q^6$\\
+face axis, $90^\circ$ or $270^\circ$ & $3\cdot2=6$ & lengths $1,1,4$ & $q^3$\\
+face axis, $180^\circ$ & 3 & lengths $1,1,2,2$ & $q^4$\\
+corner axis, $120^\circ$ or $240^\circ$ & $4\cdot2=8$ & lengths $3,3$ & $q^2$\\
+edge axis, $180^\circ$ & 6 & lengths $2,2,2$ & $q^3$\\\bottomrule
+\end{tabular}
+\end{center}
+The counts add up to $1+6+3+8+6 = 24$, so none is missing. The number of painted cubes is
+\[ \frac{q^6+3q^4+12q^3+8q^2}{24}. \]
+For $q = 2$: $(64+48+96+32)/24 = 10$. For $q=3$: $(729+243+324+72)/24 = 57$. The same group acts on the 8 corners or the 12 edges, with other permutations and so with other cycles. Always write down the cycles for the parts you are colouring.
+
+\section{Prescribed numbers of each colour}
+
+Suppose colour $c$ must be used exactly $m_c$ times, where the $m_c$ add up to the number of positions $n$. A colouring fixed by $g$ still gives a single colour to each cycle. So $\operatorname{Fix}(g)$ becomes the number of ways to assign the cycles to colours so that the lengths assigned to colour $c$ add up to $m_c$. That is a small knapsack over the cycles.
+
+For rotations of a ring it has a closed form. All cycles have the same length $\ell = n/g$, so every $m_c$ must be divisible by $\ell$, and there are $\frac{g!}{\prod_c(m_c/\ell)!}$ ways to hand out the $g = n/\ell$ cycles.
+
+\begin{example}
+Paint a cube with 2 red, 2 green and 2 blue faces.
+\begin{itemize}
+\item Identity: $6!/(2!\,2!\,2!) = 90$ colourings.
+\item $90^\circ$ face turns: the 4-cycle needs four faces of one colour. Impossible, 0.
+\item $180^\circ$ face turns, cycles $1,1,2,2$: the two single faces must have one colour together (otherwise two colours are left with an odd number of places). 3 choices for that colour, 2 orders for the other two: 6 each, 18 in total.
+\item Corner turns, cycles $3,3$: impossible, 0.
+\item Edge turns, cycles $2,2,2$: $3! = 6$ each, 36 in total.
+\end{itemize}
+$(90+18+36)/24 = 144/24 = 6$ different cubes.
+\end{example}
+
+\cppfile{burnside-polya/given_counts.hpp}{Orbits with a fixed number of positions per colour}
+
+The table has $\prod_c(m_c+1)$ states, so this is meant for few colours. There is also a compact way to store the group for all such questions. For every $g$, write the product of variables $z_\ell$ over its cycles, where $\ell$ is the cycle length, and average over $G$. For the faces of the cube:
+\[ \frac{z_1^6 + 6z_1^2z_4 + 3z_1^2z_2^2+8z_3^2+6z_2^3}{24}. \]
+This polynomial is the \emph{cycle index}. Setting every $z_\ell = q$ gives the count with $q$ colours. Setting $z_\ell = y_1^\ell+y_2^\ell+\dots$, with one variable $y_c$ per colour, makes the coefficient of $y_1^{m_1}y_2^{m_2}\cdots$ the count with prescribed numbers. The reason is the one above: a cycle of length $\ell$ takes one colour and uses it $\ell$ times.
+
+\section{When the group is huge}
+
+If any two positions may be swapped, $G$ contains all $n!$ permutations. We cannot list them, but $\operatorname{Fix}(g)$ depends only on the cycle lengths of $g$. So go over all ways to write $n$ as a sum of cycle lengths (the \emph{partitions} of $n$, only 5604 of them for $n=30$) and multiply by the number of permutations with those lengths. If length $\ell$ occurs $a_\ell$ times, that number is
+\[ \frac{n!}{\prod_\ell \ell^{a_\ell}\,a_\ell!}. \]
+To see this, write the $n$ items in a row and cut the row into cycles of the given lengths. All $n!$ rows occur. Starting a cycle at a different element gives the same cycle, which accounts for a factor $\ell$ per cycle, and listing the $a_\ell$ cycles of equal length in another order gives the factor $a_\ell!$.
+
+For $n=4$ the partitions $1{+}1{+}1{+}1$, $2{+}1{+}1$, $2{+}2$, $3{+}1$, $4$ give $1, 6, 3, 8, 6$ permutations, 24 together.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{A set that is not a group.} If you leave out some combinations of moves, the average is meaningless and often not even an integer. A non-integer result is a useful alarm: test small cases without the modulus.
+\item \textbf{Dividing modulo $p$.} Multiply by the inverse of $|G|$, which exists only if $p$ does not divide $|G|$. If the modulus $M$ is not suitable, compute the sum modulo $M\cdot|G|$ and then do a true division by $|G|$.
+\item \textbf{Forgetting the identity.} It contributes the largest term.
+\item \textbf{Rotation or reflection.} Read carefully whether objects can be turned over. A cube in your hand can be rotated but not mirrored.
+\item \textbf{Extra rules.} With ``adjacent beads differ'', you must count proper colourings of the cycle structure. For a rotation of a ring with $g$ cycles, a fixed colouring is a repeated block of $g$ beads, which is the same as a proper ring of $g$ beads.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Counting Necklaces}{https://cses.fi/problemset/task/2209}{Easy}
+\prob{CSES}{Counting Grids}{https://cses.fi/problemset/task/2210}{Easy}
+\prob{POJ}{Let it Bead}{http://poj.org/problem?id=2409}{Easy}
+\prob{Codeforces}{Side Transmutations}{https://codeforces.com/problemset/problem/1065/E}{2300}
+\prob{POJ}{Magic Bracelet}{http://poj.org/problem?id=2888}{Hard}
+\prob{AtCoder}{Cube}{https://atcoder.jp/contests/abc198/tasks/abc198_f}{Hard}
+\prob{AtCoder}{Count Unlabeled Graphs}{https://atcoder.jp/contests/abc284/tasks/abc284_h}{Hard}
+\prob{Codeforces}{Unique Strings}{https://codeforces.com/problemset/problem/1954/F}{3100}
+\prob{AtCoder}{Painting Graphs with AtCoDeer}{https://atcoder.jp/contests/arc062/tasks/arc062_d}{Very hard}
+\end{problems}
