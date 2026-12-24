@@ -1,0 +1,163 @@
+\chapter{Euler Tour Trees}\label{ch:euler-tour-trees}
+\chapterinfo{5}{\chref{treap}, \chref{euler-tour-flattening}, \chref{link-cut-tree}}{$O(\log n)$ expected for every operation, $O(n)$ memory}
+
+We have $n$ vertices, each with a number, and a set of edges that always forms a \emph{forest}, that is, a graph without cycles. Edges come and go. This time the questions are about whole pieces of a tree:
+
+\begin{itemize}
+\item $\mathrm{link}(u,v)$ and $\mathrm{cut}(u,v)$: add an edge between two different trees, or remove an edge;
+\item $\mathrm{connected}(u,v)$: are $u$ and $v$ in the same tree?
+\item sum over the whole tree of $v$, or add $x$ to every number in it;
+\item for an edge $p\text{--}v$: sum or addition over the part that contains $v$ when this edge is removed. If the tree is rooted and $p$ is the parent of $v$, this part is the subtree of $v$.
+\end{itemize}
+
+If the forest never changes, \chref{euler-tour-flattening} answers the last two: walk around the tree, write down the vertices in the order met, and every subtree becomes a contiguous block of an array. A link or a cut moves such a block to another place, and in an array moving a block costs $O(n)$.
+
+\chref{treap} has a structure in which cutting out a block and inserting it elsewhere costs $O(\log n)$. So we keep the walk, and store it in a balanced binary search tree instead of an array. That is an \emph{Euler tour tree}. What needs care is which walk to store, so that a link, a cut and a change of root each become a few cuts and joins of sequences.
+
+\section{A walk that uses every edge twice}
+
+Replace every edge $u\text{--}v$ by two \emph{arcs}, $u\to v$ and $v\to u$. Take a tree and walk around it, starting and ending at the same vertex, using every arc exactly once. We write down each arc when we use it. We also write down each vertex exactly once, during one of the visits to it. It does not matter which visit.
+
+\begin{definition}
+A \emph{tour} of a tree is a sequence that contains every arc once and every vertex once, such that a person who follows the arcs in this order walks without jumps and returns to the start, and is standing at $v$ at the moment the entry $v$ is read. The \emph{start} of the tour is the vertex where the person stands at the beginning.
+\end{definition}
+
+A tree with $k$ vertices has $k-1$ edges, so a tour has $k+2(k-1)=3k-2$ entries. A single vertex has the tour consisting of itself.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},
+ g/.style={v,fill=mint},
+ e/.style={draw=ink!50,minimum height=0.55cm,minimum width=0.86cm,inner sep=0pt,font=\scriptsize},
+ >=stealth]
+\node[v] (1) at (0,0){1};\node[v] (2) at (-1.2,-1.4){2};\node[g] (3) at (1.2,-1.4){3};\node[g] (4) at (0.4,-2.8){4};\node[g] (5) at (2,-2.8){5};
+\foreach \a/\b in {1/2,1/3,3/4,3/5}{\draw[->,ink!70] (\a) to[bend right=14] (\b);\draw[->,ink!70] (\b) to[bend right=14] (\a);}
+\foreach \t/\c [count=\i] in {1/soft,{$1{\to}2$}/white,2/soft,{$2{\to}1$}/white,{$1{\to}3$}/warm,3/mint,{$3{\to}4$}/white,4/mint,{$4{\to}3$}/white,{$3{\to}5$}/white,5/mint,{$5{\to}3$}/white,{$3{\to}1$}/warm}
+ \node[e,fill=\c] at (\i*0.9-5.8,-4){\t};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}] (-0.85,-4.4)--(5.45,-4.4) node[midway,below=5pt,font=\small]{everything on the side of 3};
+\end{tikzpicture}
+\end{center}
+
+This tour starts at 1. The green vertices, the ones that are separated from 1 when the edge $1\text{--}3$ is removed, stand together between the two arcs of that edge. This is no accident:
+
+\begin{lemma}\label{euler-tour-trees:inside}
+Let a tour start at $u$, and let $u\text{--}v$ be an edge. Then $u\to v$ comes before $v\to u$. The entries strictly between them form a tour, starting at $v$, of the part containing $v$ after the edge is removed. What remains when these entries and both arcs are deleted is a tour of the other part, starting at $u$.
+\end{lemma}
+\begin{proof}
+In a tree the edge $u\text{--}v$ is the only connection between its two sides. The person starts on the side of $u$. The only way over is the arc $u\to v$ and the only way back is $v\to u$, and each is used once. So the walk consists of three stretches: on the side of $u$, then on the side of $v$, then on the side of $u$ again. The crossings are the two arcs, in this order.
+
+The middle stretch begins and ends at $v$ and does not leave the side of $v$. No other stretch is on that side, so all arcs and all vertices of the side are written here. This is a tour starting at $v$. The first stretch begins at $u$ and ends at $u$, where the person leaves by $u\to v$. The third begins at $u$, where $v\to u$ arrives, and ends at $u$. Joined together they are a walk without jumps from $u$ to $u$ that contains every entry of the side of $u$.
+\end{proof}
+
+\section{Three operations on sequences}
+
+\paragraph{Reroot.} A tour is a closed walk, so we may begin it anywhere. To start at $v$, cut the sequence just before the entry $v$ and swap the two pieces:
+\[ A\;\;v\,B\quad\longrightarrow\quad v\,B\;\;A. \]
+The person stands at $v$ when that entry is read, walks $B$ to the old start, and continues with $A$ until back at $v$. No jump arises. Unlike in the link-cut tree, nothing has to be reversed.
+
+\paragraph{Link.} Let $T_u$ be a tour starting at $u$ and $T_v$ a tour of a different tree starting at $v$. Then
+\[ T_u\;\;(u\to v)\;\;T_v\;\;(v\to u) \]
+is a tour of the joined tree: after $T_u$ the person is back at $u$, crosses, walks around the second tree, and returns.
+
+\paragraph{Cut.} Reroot at $u$. By Lemma~\ref{euler-tour-trees:inside} the sequence is $A\;(u\to v)\;M\;(v\to u)\;C$, and the two new tours are $M$ and $A\,C$.
+
+Each is a constant number of cuts and joins, plus the question ``where in the sequence is this entry?''. For a vertex we know its node. For an arc we store the node in a map with the key $(u,v)$.
+
+\begin{example}[A cut and a link by hand]
+Start with the tour in the picture and do $\mathrm{cut}(3,1)$. First reroot at 3, by cutting before the entry 3 and swapping:
+\[\underbrace{3,\,3{\to}4,\,4,\,4{\to}3,\,3{\to}5,\,5,\,5{\to}3,}_{A}\;\;3{\to}1,\;\;\underbrace{1,\,1{\to}2,\,2,\,2{\to}1,}_{M}\;\;1{\to}3.\]
+Here $C$ is empty. The two trees now have the tours $A$ with 7 entries (3 vertices) and $M$ with 4 entries (2 vertices).
+
+Now $\mathrm{link}(2,4)$. Rerooting $M$ at 2 gives $2,\,2{\to}1,\,1,\,1{\to}2$. Rerooting $A$ at 4 gives $4,\,4{\to}3,\,3{\to}5,\,5,\,5{\to}3,\,3,\,3{\to}4$. Joined:
+\[2,\;2{\to}1,\;1,\;1{\to}2,\;\;2{\to}4,\;\;4,\;4{\to}3,\;3{\to}5,\;5,\;5{\to}3,\;3,\;3{\to}4,\;\;4{\to}2.\]
+That is $3\cdot5-2=13$ entries again. Notice the entry 3. The walk passes 3 twice, and the entry now stands at the second visit. Rotations can move it like this, and it is the reason why the definition allows any visit.
+\end{example}
+
+\section{The sequences}
+
+We use the implicit treap of \chref{treap}. It is a binary tree whose nodes, read from left to right, are the sequence, and whose shape is controlled by random priorities. No positions are stored anywhere. In that chapter a cut was described by a position and carried out from the root downwards. Here we are given a \emph{node}, and we do not know its position. So every node also stores \texttt{up}, its parent, or 0 at the root.
+
+This gives us two things. Following \texttt{up} to the end finds the root of the treap, and two entries are in the same sequence exactly when they have the same root. That answers $\mathrm{connected}$. And we can cut from the bottom upwards. Suppose we cut just before the node $x$. Everything in the left subtree of $x$ goes to the first part, and $x$ with its right subtree goes to the second. Then climb. For each ancestor $p$ we have already divided the child subtree that we come from into $a$ (before the cut) and $b$ (after it).
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},
+ tr/.style={regular polygon,regular polygon sides=3,draw=ink,minimum size=1cm,inner sep=0pt,font=\small},>=stealth]
+\begin{scope}
+\node[v] (p) at (0,0){$p$};\node[tr,fill=soft] (a) at (-1.3,-1.4){$a$};\node[tr,fill=warm] (b) at (-0.35,-1.4){$b$};\node[tr] (r) at (1,-1.3){$R$};
+\draw[dashed] (p)--(-0.82,-0.8);\draw (p)--(r.north);
+\draw[->,accent,thick] (1.6,-0.7)--(2.5,-0.7);
+\node[tr,fill=soft] (a2) at (3.2,-1){$a$};\node[v,fill=warm] (p2) at (5,0){$p$};\node[tr,fill=warm] (b2) at (4.3,-1.4){$b$};\node[tr,fill=warm] (r2) at (5.7,-1.4){$R$};
+\draw (p2)--(b2.north) (p2)--(r2.north);
+\node[font=\small,align=center] at (2,-2.7){we came from the left: $p$ and $R$ are after the cut};
+\end{scope}
+\begin{scope}[xshift=7.9cm]
+\node[v] (p) at (0,0){$p$};\node[tr] (l) at (-1,-1.3){$L$};\node[tr,fill=soft] (a) at (0.35,-1.4){$a$};\node[tr,fill=warm] (b) at (1.3,-1.4){$b$};
+\draw[dashed] (p)--(0.82,-0.8);\draw (p)--(l.north);
+\draw[->,accent,thick] (1.9,-0.7)--(2.8,-0.7);
+\node[v,fill=soft] (p2) at (4.1,0){$p$};\node[tr,fill=soft] (l2) at (3.4,-1.4){$L$};\node[tr,fill=soft] (a2) at (4.8,-1.4){$a$};\node[tr,fill=warm] (b2) at (5.9,-1){$b$};
+\draw (p2)--(l2.north) (p2)--(a2.north);
+\node[font=\small,align=center] at (2.4,-2.7){from the right: $L$ and $p$ are before it};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The subtree that $p$ receives is a part of the subtree it had before, so the priorities are still in heap order. Each ancestor costs constant time.
+
+\paragraph{Totals and additions.} Every node stores the sum of the numbers in its treap subtree. Only vertices carry numbers. Arcs have the number 0 and must keep it when we add $x$ to a whole block. So a node also has a flag \texttt{real}, 1 for a vertex and 0 for an arc, and stores \texttt{reals}, how many vertices are in its treap subtree. Adding $x$ to the block raises the sum by $x\cdot\texttt{reals}$. The addition is carried out lazily, as in \chref{lazy-propagation}: \texttt{add} says what both children still have to receive.
+
+Pending additions must be handed down before the shape changes. The cut starts at the bottom, so it first collects the nodes from $x$ up to the root, and pushes them in the opposite order, from the root down.
+
+\cppfile{euler-tour-trees/sequence.hpp}{Sequences that can be cut at a node}
+
+The function \texttt{setLeft} also writes the parent pointer of the child. The parent pointers of the two final roots are set to 0 at the end of the cut. If one part is empty its ``root'' is node 0, and that write is harmless because node 0 always has parent 0.
+
+\section{The forest}
+
+Vertex $v$ is node $v$. The nodes for the arcs are created by \texttt{link}.
+
+\cppfile{euler-tour-trees/ett.hpp}{Euler tour tree with sums and additions}
+
+\texttt{isolate} produces the pieces of Lemma~\ref{euler-tour-trees:inside}, but leaves the two arcs at the ends of the middle piece. They count as 0, so the sum over the middle piece is the sum over the side of $v$. Then the three pieces are joined again. Joining them in the old order gives the old sequence, and the tree has not changed.
+
+In \texttt{cut} both arcs have to go. The arc $u\to v$ is the first entry of the middle piece, so a cut directly after it separates it. The arc $v\to u$ is the last, so a cut directly before it does the same.
+
+\texttt{add} changes one number without cutting anything. The nodes whose treap subtree contains $v$ are $v$ and its ancestors, and their sums rise by $x$. Pending additions above $v$ do not interfere: they will be added to the number at $v$ later, whether or not it was changed in the meantime.
+
+\begin{example}[A question about one side of an edge]
+Continue with the tour after $\mathrm{link}(2,4)$, and give the vertices $1,\dots,5$ the numbers $10,20,30,40,50$. We ask $\mathrm{subtreeSum}(3,4)$, the part with 3 when $4\text{--}3$ is removed. Rerooting at 4 gives
+\[4,\;\;\underbrace{4{\to}3,\;3{\to}5,\;5,\;5{\to}3,\;3,\;3{\to}4,}_{\text{middle piece}}\;\;4{\to}2,\;2,\;2{\to}1,\;1,\;1{\to}2,\;2{\to}4.\]
+The middle piece contains the vertices 5 and 3, and the answer is $50+30=80$. Asking from the other side, $\mathrm{subtreeSum}(4,3)$ must be $150-80=70$, which is $40+20+10$.
+\end{example}
+
+\section{Cost}
+
+The priorities are random and independent of the operations. By the argument in \chref{treap}, a treap with $m$ nodes then has expected depth $O(\log m)$ at every node, whatever sequence of cuts and joins produced it. The reason is that the shape depends only on the order of the sequence and on the priorities, not on the history. Here $m\le 3n-2$, so climbing to the root, cutting and joining are all $O(\log n)$ expected. Every operation of the forest uses a constant number of them and at most a constant number of map lookups, which are $O(\log n)$ as well.
+
+This holds for an operation by itself, in contrast to the amortised bound of the link-cut tree, where one operation may be slow. In our tests $200\,000$ links to build a tree with $200\,000$ vertices, followed by $200\,000$ rounds with a value change and either a cut and a link or two subtree sums, took about two seconds.
+
+\section{What to use it for}
+
+\paragraph{Anything that combines.} The sum can be replaced by any operation that a treap can maintain. For the minimum over a subtree, store the minimum and give the arcs the value $+\infty$. In a link-cut tree the same thing requires a multiset at each vertex, since minima cannot be subtracted (\chref{link-cut-tree}). Here a piece is really cut out, and nothing has to be subtracted.
+
+\paragraph{Searching a tree for a marked vertex.} Store in each node how many marked entries lie in its treap subtree. Starting from the root, go into a child with a positive count until you stand on a marked entry. This finds a marked vertex in a tree of the forest in $O(\log n)$ expected. Together with sizes of trees, this is what \chref{online-dynamic-connectivity} needs to maintain connectivity in a graph that has cycles.
+
+\paragraph{Paths do not work.} The path between two vertices is not a contiguous block of the tour, because the walk makes detours into every side branch. For path questions take a link-cut tree, and for paths and subtree additions together \chref{top-trees}.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{The neighbour is part of the question.} \texttt{subtreeSum(v, p)} needs the neighbour $p$ on the side of the root. If a link always hangs a root under some vertex, store that vertex as the parent, and clear it on a cut. If the root moves around freely, you first have to find the neighbour, which a link-cut tree can do.
+\item \textbf{A question changes the tour.} \texttt{isolate} reroots. Do not remember positions or treap roots between two operations. Only the nodes themselves stay valid.
+\item \textbf{Adding to arcs.} Without the count \texttt{reals}, additions to a block would be multiplied by its number of entries, arcs included.
+\item \textbf{Pushing from the bottom.} In a cut, pushing while climbing is too late: an addition waiting at the root would be attached to the wrong part. Push from the root down first.
+\item \textbf{Memory.} Each link creates two nodes, and the code does not reuse them. With $q$ links reserve $n+2q$ nodes, or keep a list of the nodes freed by \texttt{cut}.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{SPOJ}{Dynamic Tree Connectivity}{https://www.spoj.com/problems/DYNACON1/}{Medium}
+\prob{Library Checker}{Dynamic Tree Vertex Add Subtree Sum}{https://judge.yosupo.jp/problem/dynamic_tree_vertex_add_subtree_sum}{Medium}
+\prob{Library Checker}{Dynamic Tree Subtree Add Subtree Sum}{https://judge.yosupo.jp/problem/dynamic_tree_subtree_add_subtree_sum}{Hard}
+\prob{CSES}{Dynamic Connectivity}{https://cses.fi/problemset/task/2133}{Hard}
+\prob{Codeforces}{Forced Online Queries Problem}{https://codeforces.com/problemset/problem/1217/F}{2600}
+\prob{Codeforces}{Mashmokh's Designed Problem}{https://codeforces.com/problemset/problem/414/E}{3200}
+\prob{Library Checker}{Dynamic Graph Vertex Add Component Sum}{https://judge.yosupo.jp/problem/dynamic_graph_vertex_add_component_sum}{Very hard}
+\end{problems}
