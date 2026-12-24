@@ -1,0 +1,251 @@
+\chapter{Tree Basics: Rooting, Diameter, Centre and Centroid}\label{ch:tree-basics}
+\chapterinfo{2}{\chref{graph-traversal}, \chref{complexity}}{$O(n)$ for rooting, diameter, centre and centroid; $O(n \log n)$ for comparing shapes}
+\tikzset{tb-v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},
+ tb-hot/.style={tb-v,fill=warm,draw=accent,thick},tb-e/.style={draw=ink!60,thick},tb-hote/.style={draw=accent,line width=1.6pt},
+ tb-n/.style={font=\scriptsize,text=accent}}
+
+A road network with no spare roads, a company where everybody has one boss, a folder structure on a disk: all of these are trees. Trees are the friendliest graphs there are, because between two vertices there is only one way to go. This chapter covers the facts that every later tree chapter uses without comment, and four tools: rooting, the diameter, the centre and the centroid. It ends with a way to decide whether two trees have the same shape.
+
+\section{What a tree is}
+
+A graph is a set of \emph{vertices}, some pairs of which are joined by \emph{edges}. Edges here have no direction. Throughout the chapter $n$ is the number of vertices, numbered $0$ to $n-1$. A \emph{path} is a sequence of different vertices in which each consecutive pair is joined by an edge, and its length is its number of edges. A \emph{cycle} is a path with at least three vertices whose last vertex is also joined to its first. The graph is \emph{connected} if there is a path between every two vertices.
+
+\begin{definition}
+A \emph{tree} is a connected graph with no cycle. A vertex with exactly one neighbour is a \emph{leaf}. A graph with no cycle that need not be connected is a \emph{forest}; each of its connected parts is a tree.
+\end{definition}
+
+\begin{claim}\label{tree-basics:facts}
+In a tree with $n$ vertices:
+\begin{enumerate}
+\item between any two vertices there is exactly one path;
+\item if $n \ge 2$ there is a leaf;
+\item there are exactly $n-1$ edges;
+\item removing any edge splits the tree into exactly two trees.
+\end{enumerate}
+\end{claim}
+\begin{proof}
+(1) There is at least one path because a tree is connected. Suppose two different paths lead from $u$ to $v$. Follow both from $u$ until the first moment they part, at a vertex $s$. After $s$, follow the first path until it first touches a vertex $t$ of the second path again. That must happen, at $v$ if not before. The two routes from $s$ to $t$ have nothing in common except their ends, so together they form a cycle, and a tree has none.
+
+(2) Take a longest path. Its last vertex $v$ has a neighbour on the path, the one just before it. Another neighbour $w$ on the path would close a cycle, and another neighbour off the path would make the path longer. So $v$ has exactly one neighbour.
+
+(3) Remove a leaf and its one edge. What remains has no cycle, and it is still connected, because no path between two other vertices goes \emph{through} a vertex with one neighbour. So it is a tree with $n-1$ vertices. Repeating this until a single vertex remains removes $n-1$ leaves and with them all the edges, one each.
+
+(4) Let the edge join $u$ and $v$. It is the only path from $u$ to $v$, so removing it separates them. Every other vertex reached $u$ by one path. If that path avoided the edge, the vertex is still joined to $u$, and otherwise the path passed through $v$ first and the vertex is still joined to $v$.
+\end{proof}
+
+We write $d(u, v)$ for the length of the only path between $u$ and $v$, and call it their \emph{distance}.
+
+\section{Rooting}
+
+Many tree algorithms need an order in which to handle the vertices. Pick any vertex and call it the \emph{root}. Now every edge has an upper end, the one nearer the root, and a lower end. For a vertex $v$ this gives us:
+\begin{itemize}
+\item its \emph{parent}: the next vertex on the way to the root (the root has none);
+\item its \emph{children}: all its other neighbours;
+\item its \emph{ancestors}: the vertices on the path from $v$ to the root, with $v$ itself included;
+\item its \emph{depth}: the distance to the root;
+\item its \emph{subtree}: all vertices that have $v$ as an ancestor, so $v$ and everything below it. Its \emph{size} is the number of those vertices.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.92]
+\node[tb-v] (a) at (0,0){0};\node[tb-hot] (b) at (-1.7,-1.1){1};\node[tb-v] (c) at (1.7,-1.1){2};
+\node[tb-hot] (d) at (-2.7,-2.2){3};\node[tb-hot] (e) at (-0.7,-2.2){4};\node[tb-v] (h) at (1.7,-2.2){7};
+\node[tb-hot] (f) at (-1.5,-3.3){5};\node[tb-hot] (g) at (0.1,-3.3){6};
+\foreach \x/\y in {a/b,a/c,b/d,b/e,c/h,e/f,e/g}\draw[tb-e] (\x)--(\y);
+\foreach \x/\s in {a/8,c/2,e/3,h/1,g/1}\node[tb-n,anchor=west] at ($(\x)+(0.32,0.1)$){\s};
+\foreach \x/\s in {b/5,d/1,f/1}\node[tb-n,anchor=east] at ($(\x)+(-0.32,0.1)$){\s};
+\foreach \y/\t in {0/0,-1.1/1,-2.2/2,-3.3/3}\node[font=\scriptsize,text=gray] at (4,\y){depth \t};
+\end{tikzpicture}
+
+\small A tree rooted at 0. The shaded vertices are the subtree of 1. The small numbers are subtree sizes.
+\end{center}
+
+A breadth first search from the root (\chref{graph-traversal}) finds the parents and depths. It also gives us, for free, an \emph{order in which every vertex comes after its parent}. Reading that order forwards passes information down the tree. Reading it backwards passes information up, because by the time we reach a vertex all its children are done.
+
+Sizes go up. A subtree consists of its top vertex and the subtrees of the children, which do not overlap, so
+\[ \text{size}(v) = 1 + \sum_{c \text{ child of } v} \text{size}(c). \]
+
+\cppfile{tree-basics/rooted.hpp}{Parents, depths and subtree sizes}
+
+In the picture the order is $0,1,2,3,4,7,5,6$. Going backwards, 6 and 5 each add 1 to vertex 4, which makes 3. Then 7 adds 1 to vertex 2, 4 adds 3 to vertex 1, 3 adds 1 to vertex 1, which makes 5, and so on. Each edge is looked at twice on the way down and once on the way up, so the cost is $O(n)$.
+
+You can do the same with a recursive depth first search, and later chapters often will, since it reads more naturally. The order array has one advantage: it does not use the call stack.
+
+\section{The diameter}
+
+The \emph{diameter} of a tree is the largest distance between any two vertices. The word is also used for a path of that length. A search from each vertex would find it in $O(n^2)$ time. For $n = 200\,000$ that is $4 \cdot 10^{10}$ steps. Two searches are enough.
+
+\begin{idea}
+Start anywhere, at a vertex $s$. Let $a$ be a vertex farthest from $s$. Then let $b$ be a vertex farthest from $a$. The path from $a$ to $b$ is a diameter.
+\end{idea}
+
+This works only if $a$ is an end of some diameter. If it is, the second search finds the greatest distance from that end, which is the diameter. So this is what we need to prove.
+
+\begin{theorem}\label{tree-basics:diam}
+Let $a$ be a vertex farthest from $s$. Then some diameter has $a$ as an end.
+\end{theorem}
+\begin{proof}
+Take any diameter, with ends $p$ and $q$, and call its path $P$. Walk from $s$ towards $P$ and let $x$ be the first vertex of $P$ we meet. In the same way let $y$ be the first vertex of $P$ met when walking from $a$. Since paths are unique, the path from $s$ to any vertex of $P$ goes to $x$ first and then along $P$, and the same holds for $a$ and $y$.
+
+\begin{center}
+\begin{tikzpicture}
+\foreach \n/\x in {p/0,x/2.6,y/5.2,q/8.4}\node[tb-v] (\n) at (\x,0){$\n$};
+\node[tb-hot] (s) at (2.6,-1.5){$s$};\node[tb-hot] (a) at (5.2,-1.9){$a$};
+\draw[tb-hote] (p)--(x)--(y)--(q);\draw[tb-e,dashed] (s)--(x);\draw[tb-e,dashed] (a)--(y);
+\node[tb-n,anchor=south] at (6.8,0.05){this part};\node[tb-n,anchor=west] at (5.35,-1){is not longer than this part};
+\end{tikzpicture}
+\end{center}
+
+The names $p$ and $q$ can be swapped, so assume that $x$ is not on the $q$ side of $y$. The case $x = y$ is allowed. The path from $s$ to $q$ then runs through $x$, then $y$, then to $q$:
+\[ d(s, q) = d(s, x) + d(x, y) + d(y, q). \]
+One way to walk from $s$ to $a$ is through $x$ and $y$. The true path is not longer than this walk:
+\[ d(s, a) \le d(s, x) + d(x, y) + d(y, a). \]
+Because $a$ is farthest from $s$, we have $d(s, a) \ge d(s, q)$. Comparing the two lines gives $d(y, a) \ge d(y, q)$. Therefore
+\[ d(p, a) = d(p, y) + d(y, a) \ge d(p, y) + d(y, q) = d(p, q). \]
+Nothing is longer than a diameter, so the path from $p$ to $a$ is one.
+\end{proof}
+
+\begin{example}
+Use the tree from the picture above and start at $s = 4$. The distances from 4 to the vertices $0, \dots, 7$ are $2, 1, 3, 2, 0, 1, 1, 4$. The farthest vertex is $a = 7$, at distance 4.
+
+The distances from 7 are $2, 3, 1, 4, 4, 5, 5, 0$. Vertices 5 and 6 are both at distance 5, and either will do. The diameter is 5, for example along $5, 4, 1, 0, 2, 7$. The first search alone would have reported 4, which is wrong.
+\end{example}
+
+The proof never used that edges have length 1. It used only that a walk through extra vertices is not shorter than the direct path. So two searches also work when edges have lengths that are \emph{zero or more}. A tree has one path to each vertex, so a plain search that adds up lengths is enough and Dijkstra is not needed. With negative lengths the argument breaks. \chref{tree-dp} has a method that handles them.
+
+\section{The centre}
+
+The \emph{eccentricity} of $v$, written $\text{ecc}(v)$, is the distance from $v$ to the vertex farthest from it. A \emph{centre} is a vertex with the smallest eccentricity: the best place for a fire station if the worst case matters. Here edges have length 1.
+
+\begin{claim}\label{tree-basics:ecc}
+Let $p$ and $q$ be the ends of any diameter. For every $v$, $\text{ecc}(v) = \max(d(v, p), d(v, q))$.
+\end{claim}
+\begin{proof}
+Use the previous proof with $s = v$, and let $a$ be a vertex farthest from $v$. After possibly swapping $p$ and $q$ we found $d(y, a) \ge d(y, q)$. This cannot be a strict inequality, or $d(p, a)$ would exceed the diameter. So $d(y, a) = d(y, q)$, and the two displayed lines give $d(v, a) \le d(v, q)$. Hence $q$ is as far away as $a$.
+\end{proof}
+
+This already answers a useful question. After \emph{three} searches in total (one to find $p$, one from $p$ that finds $q$, one from $q$) you know the eccentricity of every vertex.
+
+It also shows where the centre is. Let $D$ be the diameter and let $x$ be the first vertex of the path $P$ from $p$ to $q$ that we meet when walking from $v$. Then
+\[ \text{ecc}(v) = d(v, x) + \max(d(x, p), d(x, q)) \ge \lceil D/2 \rceil, \]
+because $d(x,p) + d(x,q) = D$ and the larger of two numbers with sum $D$ is at least half of it. Equality needs $v = x$, so $v$ lies on $P$, and it needs $v$ to be in the middle of $P$. If $D$ is even there is one middle vertex, and if $D$ is odd there are two neighbouring ones. In our example $D = 5$ and the centres are the third and fourth vertices of $5,4,1,0,2,7$, namely 1 and 0.
+
+\cppfile{tree-basics/diameter.hpp}{Diameter and centre}
+
+The argument did not depend on which diameter we took, and the centres are a property of the tree alone. So \emph{all} diameters have the same middle, although there may be many of them.
+
+\section{The centroid}
+
+The centre balances distances. The centroid balances \emph{numbers of vertices}. Remove a vertex $v$ and its edges, and the tree falls into one piece per neighbour of $v$.
+
+\begin{definition}
+$v$ is a \emph{centroid} if every piece left after removing $v$ has at most $n/2$ vertices.
+\end{definition}
+
+This is what divide and conquer on a tree needs, and \chref{centroid-decomposition} is built on it. It is not obvious that such a vertex exists.
+
+\begin{theorem}
+Every tree has a centroid. It has at most two, and if it has two, they are neighbours and $n$ is even.
+\end{theorem}
+\begin{proof}
+\emph{Existence.} Start at any vertex. If some piece next to the current vertex $u$ has more than $n/2$ vertices, step to the neighbour $v$ in that piece, and repeat. We show that this never steps straight back. The edge $uv$ splits the tree into a part $A$ containing $u$ and a part $B$ containing $v$. We stepped because $B$ has more than $n/2$ vertices, so $A$ has fewer than $n/2$. From $v$, the piece on the side of $u$ is exactly $A$, which is too small to attract us. A walk in a tree that never turns straight back never returns to a visited vertex, since that would close a cycle. There are finitely many vertices, so the walk stops, and it can only stop at a centroid.
+
+\emph{At most two.} Let $c \ne c'$ be centroids. Let $B$ be the piece containing $c'$ after removing $c$, and $B'$ the piece containing $c$ after removing $c'$. Any vertex $w$ is in $B$ or in $B'$: if the path from $c$ to $w$ starts in the direction of $c'$, then $w$ is in $B$, and if it does not, $w$ is still joined to $c$ after $c'$ is removed, so it is in $B'$. So the sizes of $B$ and $B'$ add up to at least $n$. Each is at most $n/2$, so each is exactly $n/2$ and they do not overlap. A vertex strictly between $c$ and $c'$ would be in both, so there is none, and $c$ and $c'$ are neighbours.
+\end{proof}
+
+To find centroids, root the tree anywhere. The pieces around $v$ are the subtrees of its children and the piece above it, which has $n - \text{size}(v)$ vertices.
+
+\begin{example}
+In the tree from before, $n = 8$, so no piece may exceed 4.
+
+\begin{center}\small
+\begin{tabular}{@{}cccc@{}}\toprule
+$v$ & pieces below & piece above & largest\\\midrule
+0 & 5, 2 & 0 & 5\\
+1 & 1, 3 & 3 & \textbf{3}\\
+2 & 1 & 6 & 6\\
+4 & 1, 1 & 5 & 5\\
+3, 5, 6, 7 & none & 7 & 7\\\bottomrule
+\end{tabular}
+\end{center}
+Vertex 1 is the only centroid. The centres were 0 and 1. In general the two notions can be far apart: hang many leaves on one end of a long path, and the centroid is at that end while the centre stays near the middle.
+\end{example}
+
+\cppfile{tree-basics/centroid.hpp}{All centroids}
+
+\subsection{The centroid minimises the total distance}
+
+Let $S(v)$ be the sum of the distances from $v$ to all vertices. Step from $u$ to a neighbour $v$. Let $|A|$ be the number of vertices on the side of $u$ and $|B|$ the number on the side of $v$. Everything in $A$ becomes one step farther away, everything in $B$ one step closer, and so
+\[ S(v) = S(u) + |A| - |B|. \]
+Walk away from a centroid $c$ to any other vertex. In every step the part $B$ ahead of us lies inside one of the pieces around $c$, so $|B| \le n/2 \le |A|$ and $S$ does not decrease. Therefore a centroid has the smallest possible $S$. Moreover $B$ gets strictly smaller with each step. So $S$ can stay equal only in the first step, and only if $|B| = n/2$, which is the case where that neighbour is the second centroid. The vertices with the smallest $S$ are exactly the centroids.
+
+\section{Do two trees have the same shape?}
+
+Two trees are \emph{isomorphic} if we can rename the vertices of one so that it becomes the other. Trying all $n!$ renamings is hopeless.
+
+\subsection{Rooted trees}
+
+Suppose first that each tree has a root and that roots must match. The order of children is irrelevant. Two rooted trees have the same shape exactly when the shapes of the subtrees hanging from their roots are the same, counted with multiplicity.
+
+So give each shape a number. A leaf has no children, and its list of child shapes is empty. For any other vertex, write down the numbers of its children's shapes and sort them. If this sorted list has been seen before, reuse its number, otherwise hand out a new one. Working from the bottom up, equal numbers mean equal shapes: two vertices have the same list exactly when their children can be paired up with equal shapes.
+
+\begin{example}
+For our tree rooted at 0, in reverse BFS order:
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}\toprule
+vertices & sorted child numbers & new list? & shape number\\\midrule
+6, 5, 7, 3 & $[\,]$ & yes, the first time & 0\\
+4 & $[0,0]$ & yes & 1\\
+2 & $[0]$ & yes & 2\\
+1 & $[0,1]$ & yes & 3\\
+0 & $[2,3]$ & yes & 4\\\bottomrule
+\end{tabular}
+\end{center}
+Any other tree processed with the same table gets number 4 for its root exactly when it has this shape.
+\end{example}
+
+The lists contain $n - 1$ numbers in total. Sorting them costs $O(n \log n)$. A lookup in the \code{map} makes $O(\log n)$ comparisons, each costing at most the length of the list, so all lookups together are $O(n \log n)$ as well.
+
+\subsection{Unrooted trees}
+
+Without a given root we need one that every renaming respects. The centroid is defined by the shape alone, so a renaming that turns one tree into the other must send centroids to centroids. Compute the shape number once from each centroid, at most two times, and sort the results. If the trees are isomorphic, the two sorted lists agree. If the lists agree, there is a centroid in each tree from which the rooted shapes are equal, and so the trees are isomorphic. The centre would do equally well.
+
+\cppfile{tree-basics/isomorphism.hpp}{Exact comparison of shapes}
+
+\subsection{Hashing instead of a table}
+
+Sometimes you want a number per subtree that can be updated by adding and subtracting, for example when the root moves. Then a hash is handy. Let $f$ be a function that scrambles 64-bit numbers, and define
+\[ h(v) = 1 + \sum_{c \text{ child of } v} f(h(c)) \pmod{2^{64}}. \]
+A sum does not depend on the order of its terms, so equal shapes always get equal hashes. The converse can fail, but only by bad luck.
+
+Here is a sketch of why the luck has to be very bad. Pretend that $f$ gives an independent random value for every input. Take two different shapes whose children's shapes all have different hashes. In the difference of the two sums, some value $f(z)$ appears $k$ times, where $1 \le |k| < n$. With all other terms fixed, the sums agree only if $k \cdot f(z)$ equals one particular number modulo $2^{64}$. At most $n$ of the $2^{64}$ values of $f(z)$ do that, so the chance is at most $n / 2^{64}$. A tree with $n$ vertices has fewer than $n^2/2$ pairs of shapes. For $n = 10^5$ this gives a total chance below $10^{15}/2^{65} < 10^{-4}$. The bound is generous, since a multiplier $k$ close to $n$ is rare.
+
+This is not a full proof for the code, because \code{scramble} is a fixed formula with a random offset and not a truly random function. The offset still matters: without it, someone who has read your code could prepare two trees that collide.
+
+\cppfile{tree-basics/tree_hash.hpp}{Hash of every subtree}
+
+Do not replace $f$ by a multiplication by a constant. The hash would then depend only on how many vertices each depth has, and many different trees agree on that.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Centre and centroid are different.} The centre minimises the largest distance. The centroid minimises the total distance and the largest piece.
+\item \textbf{Edges or vertices.} Some problems measure a path by its vertices. A path with $k$ edges has $k+1$ vertices.
+\item \textbf{A single vertex.} With $n=1$ there is no edge, the diameter is 0, and the only vertex is centre and centroid but not a leaf under our definition.
+\item \textbf{Forests.} The code starts one search, so it sees only one tree. Run it once per connected part.
+\item \textbf{Deep recursion.} A path is a tree of depth $n-1$. Most judges allow a deep call stack, but the default on your own machine may be 8 MB. If a recursive version crashes only there, raise the limit or use the order array.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Farthest Vertex}{https://atcoder.jp/contests/abc428/tasks/abc428_e}{Easy}
+\prob{Codeforces}{White-Black Balanced Subtrees}{https://codeforces.com/problemset/problem/1676/G}{1300}
+\prob{Codeforces}{Link Cut Centroids}{https://codeforces.com/problemset/problem/1406/C}{1700}
+\prob{Codeforces}{A Wide, Wide Graph}{https://codeforces.com/problemset/problem/1805/D}{1800}
+\prob{AtCoder}{Shorten Diameter}{https://atcoder.jp/contests/agc001/tasks/agc001_c}{Medium}
+\prob{Codeforces}{Kay and Snowflake}{https://codeforces.com/problemset/problem/685/B}{1900}
+\prob{Codeforces}{Three Paths on a Tree}{https://codeforces.com/problemset/problem/1294/F}{2000}
+\prob{Codeforces}{Civilization}{https://codeforces.com/problemset/problem/455/C}{2100}
+\prob{oj.uz}{Dreaming}{https://oj.uz/problem/view/IOI13_dreaming}{Medium}
+\prob{Codeforces}{Symmetree}{https://codeforces.com/problemset/problem/1800/G}{2200}
+\prob{Codeforces}{Centroids}{https://codeforces.com/problemset/problem/708/C}{2300}
+\end{problems}
