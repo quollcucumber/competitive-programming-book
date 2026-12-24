@@ -1,0 +1,194 @@
+\chapter{Permutation Trees}\label{ch:permutation-tree}
+\chapterinfo{5}{\chref{monotonic-stack-queue}, \chref{lazy-propagation}, \chref{lca}}{$O(n \log n)$ to build, at most $2n - 1$ nodes}
+
+Let $p$ be a permutation of $0, 1, \dots, n-1$, written as an array $p[0], \dots, p[n-1]$. Call a range of positions $[l, r]$, both ends included, a \emph{common interval} if the values $p[l], \dots, p[r]$ are consecutive integers in some order. In $p = [1, 3, 0, 2, 4, 7, 6, 5]$ the range $[5, 7]$ is one, because it holds $7, 6, 5$. The range $[0, 1]$ is not: it holds $1$ and $3$ but not $2$. In this chapter we just say \emph{interval} for a common interval.
+
+There can be about $n^2/2$ intervals. In the sorted permutation every range is one. The permutation tree is a tree with fewer than $2n$ nodes from which every interval can be read off. Once we have it, questions about intervals become questions about a tree, and those we know how to handle.
+
+\section{How intervals interact}
+
+A range $[l, r]$ has $r - l + 1$ distinct values. They are consecutive exactly when the largest minus the smallest equals $r - l$. The difference can never be smaller than that, since $r - l + 1$ distinct integers spread over at least $r - l$. So define
+\[ \mathrm{gap}(l, r) = \max(p[l..r]) - \min(p[l..r]) - (r - l) \ \ge 0, \]
+and $[l, r]$ is an interval exactly when the gap is $0$.
+
+Two ranges \emph{overlap} if they share a position and neither contains the other.
+
+\begin{lemma}\label{permutation-tree:overlap}
+If two intervals $X$ and $Y$ overlap, then $X \cup Y$, $X \cap Y$, $X \setminus Y$ and $Y \setminus X$ are intervals too.
+\end{lemma}
+\begin{proof}
+All four are ranges of positions, because $X$ and $Y$ are ranges that overlap. Now look at the values. The values of $X$ form a block of consecutive integers and so do those of $Y$. The two blocks share a value, since $X$ and $Y$ share a position, and neither block contains the other. So the blocks overlap like two ranges on a line. Their union, their intersection and both differences are blocks of consecutive integers.
+\end{proof}
+
+Overlapping intervals are what makes the family large and messy. So look first at the intervals that never overlap.
+
+\begin{definition}
+An interval is \emph{strong} if no other interval overlaps it.
+\end{definition}
+
+Single positions are strong, since nothing can overlap a set of size one. The whole range $[0, n-1]$ is strong as well. Any two strong intervals are either disjoint or one contains the other. Sets with that property form a tree: the parent of a strong interval is the smallest strong interval that properly contains it. This is the \emph{permutation tree}. Its root is $[0, n-1]$ and its leaves are the single positions. Each inner node has at least two children, so $n$ leaves allow at most $n - 1$ inner nodes.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.48]
+\draw[ink!25,step=1](0,0)grid(8,8);
+\draw[accent,thick,fill=warm,fill opacity=0.6](0.06,0.06)rectangle(3.94,3.94);
+\draw[leaf,thick,fill=mint,fill opacity=0.6](5.06,5.06)rectangle(7.94,7.94);
+\foreach \v[count=\i from 0] in {1,3,0,2,4,7,6,5}{\fill[ink](\i+0.5,\v+0.5)circle(3.5pt);\node[font=\scriptsize]at(\i+0.5,-0.45){\i};\node[font=\scriptsize]at(-0.4,\i+0.5){\i};}
+\node[font=\small]at(4,-1.2){position};\node[font=\small,rotate=90]at(-1.1,4){value};
+\begin{scope}[shift={(12.5,0)},every node/.style={font=\small},lf/.style={circle,draw=ink!60,fill=white,inner sep=1pt,minimum size=0.5cm},jn/.style={draw=leaf,fill=mint,rounded corners=2pt,inner sep=4pt},ct/.style={draw=accent,fill=warm,inner sep=4pt}]
+\node[jn](r)at(6,7){join, $[0,7]$};
+\node[ct](c)at(2.4,4.4){cut, $[0,3]$};\node[lf](f)at(6,4.4){4};\node[jn](j)at(9.3,4.4){join, $[5,7]$};
+\foreach \v/\x in {1/0,3/1.6,0/3.2,2/4.8}{\node[lf](v\v)at(\x,1.8){\v};\draw(c)--(v\v);}
+\foreach \v/\x in {7/7.7,6/9.3,5/10.9}{\node[lf](v\v)at(\x,1.8){\v};\draw(j)--(v\v);}
+\draw(r)--(c);\draw(r)--(f);\draw(r)--(j);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+On the left is $p = [1, 3, 0, 2, 4, 7, 6, 5]$ as a set of points. An interval is a square block whose rows and columns contain no points outside it. The tree is on the right. A leaf shows its value.
+
+\section{Two kinds of nodes}
+
+The strong intervals are nodes of the tree. Where are the others? Each of them turns out to be a run of neighbouring children of one node, and there are only two possible patterns.
+
+\begin{theorem}\label{permutation-tree:structure}
+Let a node $S$ have children $C_1, \dots, C_k$ from left to right, with $k \ge 2$. Then one of these holds.
+\begin{itemize}
+\item \textbf{Join node:} for all $i \le j$, the union $C_i \cup \dots \cup C_j$ is an interval.
+\item \textbf{Cut node:} no such union is an interval, apart from the single children and all of $S$. This needs $k \ge 4$.
+\end{itemize}
+Every interval of $p$ is a node or a run of at least two neighbouring children of a join node.
+\end{theorem}
+\begin{proof}
+The last sentence comes first. Let $X$ be an interval and $S$ the smallest node containing it. If $X \ne S$, then $X$ is in no single child. No child overlaps $X$, since children are strong. So $X$ is a union of whole children, which are neighbours because $X$ is a range.
+
+Now suppose that $S$ is not a cut node. So there is some run of at least two children, but not all of them, whose union is an interval. Let $U$ be a longest such union. $U$ is not strong: it lies strictly between $S$ and one of its children. So some interval $V$ overlaps $U$. The strong interval $S$ does not overlap $V$, and $V$ cannot contain $S$, as then it would contain $U$. So $V$ lies inside $S$, and by the first paragraph it is a union of children too. By Lemma~\ref{permutation-tree:overlap}, $U \cup V$ is an interval. It is longer than $U$, so it must be all of $S$.
+
+Call a boundary between two neighbouring children \emph{good} if the part of $S$ to its left and the part to its right are both intervals. Also call the two ends of $S$ good. We have found an inner good boundary: say $U$ is the left one of $U$ and $V$. Then $U$ and $V \setminus U$ are intervals and together they fill $S$.
+
+We claim that all boundaries are good. If not, there are two good boundaries, next to each other among the good ones, with at least two children between them. Let $W$ be the part between them. It is the intersection of a right part and a left part, so it is an interval. It is not all of $S$, because there is an inner good boundary. It is not strong, because it properly contains a child and lies properly inside $S$. Let $X$ be an interval that overlaps $W$. As before, $X$ is a union of children inside $S$. By symmetry assume $X$ sticks out of $W$ on the left and ends inside $W$, at a boundary $b$.
+
+Let $L$ be the part of $S$ to the left of $W$ and $Q$ the part of $S$ from the start of $W$ onwards. Both are intervals. $X$ and $L$ share positions, so $X \cup L$ is an interval, either by the lemma or because $X$ contains $L$. That is everything to the left of $b$. Also $X$ and $Q$ overlap, so $Q \setminus X$ is an interval, and that is everything to the right of $b$. So $b$ is good, although it lies strictly between two neighbouring good boundaries. Contradiction.
+
+With all boundaries good, a run $C_i \cup \dots \cup C_j$ is the intersection of a left part and a right part, and hence an interval. So $S$ is a join node.
+
+A cut node cannot have two children, because their union is $S$ and the join condition would hold. With three children, the values of the children form three blocks, low, middle and high. The child with the middle block sits next to one of the other two, and those two together would be an interval. So $k \ge 4$.
+\end{proof}
+
+In a join node the blocks of values are sorted. $C_1 \cup C_2$ and $C_2 \cup C_3$ are intervals, so the block of $C_2$ touches the blocks of $C_1$ and $C_3$, one from above and one from below. Continuing, the values go up from child to child, or go down from child to child.
+
+\begin{example}[All intervals of the example]
+In the picture, the leaves give 8 intervals. The cut node gives $[0,3]$ and nothing else: neither $1, 3$ nor $3, 0$ nor $0, 2$ are neighbours in value, and the triples $1,3,0$ and $3,0,2$ have a hole. The join node $[5,7]$ gives itself, $[5,6]$ and $[6,7]$. The root gives itself, $[0,4]$ and $[4,7]$. That makes 15 intervals among the 36 ranges.
+\end{example}
+
+\section{Building the tree}
+
+We add positions one at a time from left to right. After adding position $i$, look only at the intervals inside $[0, i]$. Whether a range is an interval depends only on its own values, so intervals never disappear later.
+
+The prefix need not be an interval, so instead of one tree we have a row of trees standing side by side. We keep their roots on a stack, with the rightmost on top. Together they cover positions $0$ to $i$.
+
+\begin{idea}[What a new position changes]
+Every new interval ends at position $i$. Let $\mathit{left}$ be the smallest $l$ for which $[l, i]$ is an interval. Then all trees starting before $\mathit{left}$ stay as they are, and all trees from $\mathit{left}$ on are merged into one.
+\end{idea}
+
+\subsection{Finding the longest new interval}
+
+Keep an array with the values $\mathrm{gap}(l, i)$ for all $l \le i$. When $i$ grows by one, $i - l$ grows by one, so subtract $1$ for every $l < i$. The maximum over $[l, i]$ changes for those $l$ where it was smaller than $p[i]$. A stack with decreasing values groups the left ends by their maximum (\chref{monotonic-stack-queue}). For every element popped from it, a whole range of left ends gets the same amount added. The minimum works the same way. Each element is popped once, so in total there are $O(n)$ range additions.
+
+All gaps are at least $0$ and $\mathrm{gap}(i, i) = 0$, so the minimum of the array is $0$, and we want the leftmost position where it is reached. A segment tree with range add and range minimum finds it by walking down, going left whenever the left half contains the minimum. Positions after $i$ hold $0$ and do no harm, because we want the leftmost one.
+
+\cppfile{permutation-tree/leftmost_zero.hpp}{Range add and leftmost zero}
+
+\subsection{Merging the trees}
+
+Let $\mathit{cur}$ be the tree that ends at $i$, at first only the leaf $i$. While $\mathit{cur}$ starts to the right of $\mathit{left}$, let $R$ be the tree on top of the stack and do one of three things.
+
+\begin{enumerate}
+\item \textbf{Append.} $R$ is a join node, and its last child together with $\mathit{cur}$ is an interval. Then $\mathit{cur}$ becomes a new last child of $R$.
+\item \textbf{New join.} Otherwise, if $R \cup \mathit{cur}$ is an interval, make a join node with the two children $R$ and $\mathit{cur}$.
+\item \textbf{New cut.} Otherwise keep popping trees until all popped ones together with $\mathit{cur}$ form an interval. Make a cut node with all of them as children.
+\end{enumerate}
+The result is the new $\mathit{cur}$. In the end push it on the stack.
+
+\begin{example}[Building the example]
+$p = [1, 3, 0, 2, 4, 7, 6, 5]$. We write a tree by its values, with \textbf{J} for join and \textbf{C} for cut.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}ccc>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+$i$ & $p[i]$ & $\mathit{left}$ & What happens & Stack afterwards\\\midrule
+0 & 1 & 0 & nothing to merge & 1\\
+1 & 3 & 1 & $1,3$ has a hole & 1 \,|\, 3\\
+2 & 0 & 2 & $3,0$ and $1,3,0$ have holes & 1 \,|\, 3 \,|\, 0\\
+3 & 2 & 0 & $0,2$ no; $3,0,2$ no; $1,3,0,2$ yes: new cut & C(1 3 0 2)\\
+4 & 4 & 0 & $0..3$ and $4$ fit: new join & J(C 4)\\
+5 & 7 & 5 & nothing fits & J(C 4) \,|\, 7\\
+6 & 6 & 5 & $7,6$ fit: new join & J(C 4) \,|\, J(7 6)\\
+7 & 5 & 0 & $5$ fits the last child $6$: append. Then $\mathit{cur}$ has values $5..7$ and fits the last child $4$: append & J(C 4 J(7 6 5))\\\bottomrule
+\end{tabularx}
+\end{center}
+\end{example}
+
+Each node stores the smallest and largest value in its range, so testing whether neighbouring nodes form an interval takes $O(1)$ time.
+
+\cppfile{permutation-tree/permutation_tree.hpp}{Building the permutation tree}
+
+Every round of the merging loop either creates an inner node or appends a child, and every node becomes a child at most once. So the merging costs $O(n)$ in total. The segment tree costs $O(n \log n)$ and is the slower part. For $n = 500\,000$ the build takes about a quarter of a second.
+
+There are also fully linear algorithms. The best known, by Bergeron, Chauve, de Montgolfier and Raffinot, replaces the segment tree by a few passes with stacks. We do not cover it, since reading the input already takes a similar time.
+
+\section{Why the merging is right}
+
+``Strong'' now means strong among the intervals inside $[0, i]$. We show by induction that the stack holds exactly the trees of the longest strong intervals. Assume it does for $i - 1$, and call the trees on the stack at that time \emph{old roots}. We need one fact about them.
+
+\textbf{Fact.} No interval inside $[0, i-1]$ is a union of two or more old roots. Take a longest interval containing such a union. If something overlapped it, the union with that would be longer. So it is strong, and the old roots inside it were not the longest strong intervals. Contradiction. Also, no interval inside $[0, i-1]$ overlaps an old root, as the roots are strong.
+
+\textbf{The new root.} Let $T = [\mathit{left}, i]$. An interval that overlaps $T$ would start before $\mathit{left}$ and end before $i$, or it would share the end $i$ and be longer than $T$, which is impossible. In the first case its union with $T$ is an interval ending at $i$ that is longer than $T$, also impossible. So $T$ is strong. No old root overlaps $T$, so $T$ consists of whole old roots and the position $i$, and old roots outside $T$ are not affected.
+
+\textbf{One round of the loop.} Say $\mathit{cur}$ covers $[l, i]$ with $l > \mathit{left}$, and its tree is correct inside $[l, i]$. Let $X = [l', i]$ be the shortest interval that ends at $i$ and is longer than $\mathit{cur}$, and let $R = [a, l-1]$ be the top old root.
+
+\emph{Suppose $l' > a$.} Then $X$ overlaps $R$, and $R \cup \mathit{cur} = R \cup X$ is an interval. The part $X \cap R$ is a proper suffix of $R$ and $R \setminus X$ is an interval. If $X \cap R$ began strictly inside the last child of $R$, then $R \setminus X$ would overlap this child, but the child is strong. So $X \cap R$ is a run of last children of $R$. If $R$ were a cut node, $X \cap R$ would be one child and $R \setminus X$ a run of at least three children. That contradicts the definition of a cut node. So $R$ is a join node. If $X \cap R$ had two or more children, let $P$ be $R$ without its last child. $P$ is an interval that overlaps $X$, and $X \setminus P$ is a shorter choice for $X$. So $X \cap R$ is the last child, and this is rule 1. All neighbouring pairs of children, including the new one, form intervals, so all runs do by repeated union, and the new node is a join node.
+
+\emph{Suppose $l' = a$.} Then $X = R \cup \mathit{cur}$ is an interval, and nothing shorter works. This is rule 2.
+
+\emph{Suppose $l' < a$.} If $l'$ were strictly inside some old root $R'$, then $X \setminus R'$ would be a shorter choice for $X$. So $X$ consists of whole old roots and $\mathit{cur}$, at least three parts. A run of these parts ending with $\mathit{cur}$ is not an interval by the choice of $X$, and a run of at least two parts without $\mathit{cur}$ is not one by the Fact. This is the definition of a cut node, and it is rule 3.
+
+\textbf{Nothing inside is damaged.} Could a node strictly inside $\mathit{cur}$, or $\mathit{cur}$ itself, be overlapped by an interval $Y$ that starts before $l$? If $Y$ ends at $i$, it contains $\mathit{cur}$. If $Y$ ends earlier but not before $l$, it lies inside $[0, i-1]$ and crosses the boundary between two old roots. It overlaps neither, so it contains at least two old roots, against the Fact. So $\mathit{cur}$ and all nodes in it remain strong. For $R$ and the nodes in it, an overlapping interval would have to end at $i$ and start inside $R$, which is exactly the case of rule 1, where $R$ is extended.
+
+\section{Using the tree}
+
+\textbf{Two positions.} Which intervals contain both positions $u < v$? Let $S$ be the lowest common ancestor of the two leaves (\chref{lca}), with $u$ in child $C_a$ and $v$ in child $C_b$. An interval containing both is a node above, or a run of children, by Theorem~\ref{permutation-tree:structure}. If $S$ is a cut node, the shortest one is $S$. If $S$ is a join node, the shortest one is $C_a \cup \dots \cup C_b$.
+
+\textbf{Recursion.} A property of permutations that respects blocks can be computed bottom up: handle a join node as a sorted sequence of blocks and a cut node as one rigid pattern of $k \ge 4$ blocks. Here is a small example of the kind.
+
+Start with single elements. You may take two finished blocks, place one directly after the other, and require that all values of one block are above all values of the other. The permutations you can build like this are called \emph{separable}. For example $[1, 0, 2]$ is separable. Is a given $p$ separable?
+
+\begin{claim}
+A permutation is separable exactly when its tree has no cut node.
+\end{claim}
+\begin{proof}
+If there is no cut node, split every join node into its first child and the rest, and repeat. Every split is an allowed step in reverse.
+
+Now let $p$ be separable with at least two elements. The last step put two blocks $A$ and $B$ side by side, and both are intervals. If the root were a cut node with $k \ge 4$ children, neither $A$ nor $B$ could be a run of two or more children. Both would lie inside a single child, so $k \le 2$. So the root is a join node. A child of the root, looked at as its own permutation, is separable too: repeat the construction of $p$ and ignore all other elements. By induction, its tree has no cut node.
+\end{proof}
+
+\cppfile{permutation-tree/separable.hpp}{Testing for separable permutations}
+
+There is a well-known second description: a permutation is separable exactly when no four positions in it are ordered like $2, 4, 1, 3$ or like $3, 1, 4, 2$. One direction follows from the tree. Take four such positions in a tree without cut nodes, and the lowest node containing all of them. Its children split the four into a left part and a right part, with all values of one part above the other. Neither pattern can be split like that. We do not prove the other direction. Our test confirms it for all permutations with up to 7 elements.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Order of the rules.} Check ``append'' before ``new join''. For $[0, 1, 2]$ the wrong order gives a join node inside a join node, and the interval $1, 2$ is lost.
+\item \textbf{Values that are not a permutation.} With repeated values the gap can become negative and the whole theory breaks.
+\item \textbf{Recursing.} The tree can be about $n$ deep. Children are created before their parents except when a join node is extended later, so do not rely on the node numbers for a bottom-up order. Compute an order from the root.
+\item \textbf{Using the tree when a sweep is enough.} Some questions about intervals need only the sweep over right ends. See \chref{offline-range-advanced}.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Common Interval Decomposition Tree}{https://judge.yosupo.jp/problem/common_interval_decomposition_tree}{Medium}
+\prob{Codeforces}{Interval-Free Permutations}{https://codeforces.com/problemset/problem/1089/I}{2600}
+\prob{yukicoder}{Division Permutation}{https://yukicoder.me/problems/no/1720}{Hard}
+\prob{Codeforces}{Pudding Monsters}{https://codeforces.com/problemset/problem/526/F}{3000}
+\prob{Codeforces}{Good Subsegments}{https://codeforces.com/problemset/problem/997/E}{3000}
+\prob{Codeforces}{Beauty of a Permutation}{https://codeforces.com/problemset/problem/1205/F}{3400}
+\end{problems}

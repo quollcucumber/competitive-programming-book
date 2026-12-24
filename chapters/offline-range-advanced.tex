@@ -1,0 +1,203 @@
+\chapter{Sweep with History and Advanced Offline Range Queries}\label{ch:offline-range-advanced}
+\chapterinfo{5}{\chref{lazy-propagation}, \chref{monotonic-stack-queue}, \chref{matrix-exponentiation}}{$O((n + q) \log n)$ for $n$ elements and $q$ queries}
+
+Here is a question that ordinary segment trees do not answer. We have an array $v[0], \dots, v[n-1]$. For a query $[L, R]$, take \emph{every} subarray $[l, r]$ inside it, find the largest value in each, and add these maxima up. A query of length $m$ talks about $m(m+1)/2$ subarrays. With $n$ and the number of queries $q$ both around $200\,000$, even listing the subarrays of one query is too slow.
+
+If all queries are known in advance, we may answer them in any order. That is called working \emph{offline}. This chapter shows how to move through the array once and keep a structure that remembers not only the present but also its whole past. Sums over all subarrays turn into sums over time.
+
+\section{Turning subarrays into time}
+
+Let $f(l, r)$ be a number attached to each subarray, here the maximum of $v[l..r]$. The answer for a query $[L, R]$ is
+\[ \sum_{r = L}^{R} \ \sum_{l = L}^{r} f(l, r). \]
+Picture each subarray as a cell in a grid, with $l$ to the right and $r$ upwards. Cells with $l > r$ are empty. The query is a triangle.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62,>={Stealth[length=2.2mm]}]
+\foreach \r in {0,...,5}{\foreach \l in {0,...,\r}{\draw[ink!35,fill=white](\l,\r)rectangle(\l+1,\r+1);}}
+\foreach \r in {1,...,4}{\foreach \l in {1,...,\r}{\draw[ink!50,fill=soft](\l,\r)rectangle(\l+1,\r+1);}}
+\draw[accent,very thick](0,4)rectangle(5,5);
+\node[accent,anchor=west,font=\small]at(6.2,4.5){row of the current $r$: the array $a$};
+\draw[->,thick,accent](5.5,2)--(5.5,3.7);\node[accent,anchor=west,font=\small]at(5.6,2.6){the sweep moves up};
+\foreach \i in {0,...,5}{\node[font=\scriptsize]at(\i+0.5,-0.35){\i};\node[font=\scriptsize]at(-0.35,\i+0.5){\i};}
+\node[font=\small]at(3,-0.95){$l$};\node[font=\small]at(-0.95,3){$r$};
+\node[anchor=west,font=\small]at(6.2,0.9){shaded: the query $[1, 4]$};
+\end{tikzpicture}
+\end{center}
+
+Move $r$ from $0$ to $n - 1$. Keep an array $a$ with $a[l] = f(l, r)$ for the current $r$, and $0$ for $l > r$. This is one row of the grid. When $r$ grows, $a$ changes, and if we are lucky it changes by few range updates. Keep a second array $h$, the \emph{history}: after each step add the current row to it,
+\[ h[l] \leftarrow h[l] + a[l] \quad\text{for all } l. \]
+We call this a \emph{tick}. After the tick for $r = R$, the entry $h[l]$ is $f(l, 0) + f(l, 1) + \dots + f(l, R)$, where terms with $r < l$ are zero. So the answer to the query is just the range sum $h[L] + \dots + h[R]$ at that moment. Nothing must be subtracted, because for $l \ge L$ there are no nonzero terms with $r < L$.
+
+\begin{idea}
+Sort the queries by $R$. Sweep $r$ from left to right with $a[l] = f(l, r)$. A question about all subarrays inside $[L, R]$ is a range sum over the history of $a$.
+\end{idea}
+
+\begin{example}
+Let $v = [2, 1, 3]$ and let $f$ be the maximum.
+\begin{center}\small
+\begin{tabular}{@{}clll@{}}
+\toprule
+$r$ & changes to $a$ & $a$ & $h$ after the tick\\\midrule
+0 & set $a[0]$ to 2 & $2, 0, 0$ & $2, 0, 0$\\
+1 & set $a[1]$ to 1 & $2, 1, 0$ & $4, 1, 0$\\
+2 & add 2 to $a[1]$, add 1 to $a[0]$, set $a[2]$ to 3 & $3, 3, 3$ & $7, 4, 3$\\\bottomrule
+\end{tabular}
+\end{center}
+The query $[0, 2]$ gives $7 + 4 + 3 = 14$. Check: the maxima of $[2], [1], [3], [2,1], [1,3], [2,1,3]$ are $2, 1, 3, 2, 3, 3$, with sum $14$. The query $[1, 2]$ gives $4 + 3 = 7 = 1 + 3 + 3$.
+\end{example}
+
+So we need a structure with three operations: add $x$ to a range of $a$, tick, and sum a range of $h$. A tick changes $h$ at every position, by different amounts. That looks expensive.
+
+\section{A lazy tag that knows about time}
+
+Use a segment tree. For a node covering $\mathit{len}$ positions, store $s$, the sum of $a$ over them, and $H$, the sum of $h$. Both operations are simple for a whole node:
+\begin{align*}
+\text{add } x: &\quad s \leftarrow s + x \cdot \mathit{len}\\
+\text{tick}: &\quad H \leftarrow H + s
+\end{align*}
+A tick is therefore one update at the root. The question is what to write in the lazy tag, so that a child can later catch up on a whole sequence of adds and ticks.
+
+\subsection{The matrix view}
+
+Put the three numbers in a column. Each operation replaces them by fixed combinations of themselves, so it is a matrix:
+\[
+\text{add } x:\ \begin{pmatrix} 1 & 0 & 0\\ 0 & 1 & x\\ 0 & 0 & 1 \end{pmatrix}
+\begin{pmatrix} H\\ s\\ \mathit{len} \end{pmatrix},
+\qquad
+\text{tick}:\ \begin{pmatrix} 1 & 1 & 0\\ 0 & 1 & 0\\ 0 & 0 & 1 \end{pmatrix}
+\begin{pmatrix} H\\ s\\ \mathit{len} \end{pmatrix}.
+\]
+Doing one operation after another means multiplying the matrices, with the later one on the left. Matrix multiplication is associative, so a tag can be a matrix, and combining tags is a product. This settles correctness once and for all. No case analysis is needed.
+
+A $3 \times 3$ product has 27 multiplications, which is slow. But most entries never change. Every product of these matrices has the form
+\[ \begin{pmatrix} 1 & p & e\\ 0 & 1 & d\\ 0 & 0 & 1 \end{pmatrix},
+\qquad\text{which means}\qquad
+H \leftarrow H + p\,s + e \cdot \mathit{len}, \quad s \leftarrow s + d \cdot \mathit{len}. \]
+So three numbers are enough. Here $d$ is the total added, and $p$ is the number of ticks. The number $e$ is what one position gained in history \emph{because of the pending adds}: at every tick, it grew by the amount added so far.
+
+Multiply out to see how an old tag $(p_1, e_1, d_1)$ combines with a newer one $(p_2, e_2, d_2)$:
+\[ p = p_1 + p_2, \qquad e = e_1 + e_2 + p_2 d_1, \qquad d = d_1 + d_2. \]
+The product $p_2 d_1$ has a direct meaning. During the $p_2$ newer ticks, the older additions $d_1$ were already in place and counted every time.
+
+\begin{example}[A tag by hand]
+A node has $\mathit{len} = 2$, $s = 5$ and $H = 0$. Apply: add $3$, tick, tick, add $-1$, tick.
+\begin{center}\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Operation & $p$ & $e$ & $d$ & $s$ & $H$\\\midrule
+start & 0 & 0 & 0 & 5 & 0\\
+add $3$ & 0 & 0 & 3 & 11 & 0\\
+tick & 1 & 3 & 3 & 11 & 11\\
+tick & 2 & 6 & 3 & 11 & 22\\
+add $-1$ & 2 & 6 & 2 & 9 & 22\\
+tick & 3 & 8 & 2 & 9 & 31\\\bottomrule
+\end{tabular}
+\end{center}
+The tag alone gives $H = 0 + p \cdot 5 + e \cdot 2 = 15 + 16 = 31$ and $s = 5 + 2 \cdot 2 = 9$, from the values at the start. It agrees.
+\end{example}
+
+In the code, the members \code{ticks}, \code{extra} and \code{add} are $p$, $e$ and $d$.
+
+\cppfile{offline-range-advanced/history_sum.hpp}{Range add, tick, and historic range sum}
+
+An add and a query visit $O(\log n)$ nodes. A tick costs $O(1)$.
+
+\subsection{Back to the maxima}
+
+When $r$ arrives, $a[l]$ becomes $\max(a[l], v[r])$ for $l < r$. Keep a stack of positions with decreasing values (\chref{monotonic-stack-queue}). If position $j$ is on the stack and $i$ is the one below it, then the left ends $i + 1, \dots, j$ all have $v[j]$ as their maximum. When $v[r]$ pops $j$, exactly these left ends rise from $v[j]$ to $v[r]$, so add $v[r] - v[j]$ to that range. Every position is popped at most once, so all adds together cost $O(n \log n)$.
+
+\cppfile{offline-range-advanced/subarray_maxima.hpp}{Sum of maxima over all subarrays of a query}
+
+With $n = q = 200\,000$ our test runs in under half a second. Any other function $f$ works if the row changes by few range additions per step. If $f(l, r)$ is a product or a combination of two such quantities, keep more numbers in the column. For example, for the sum of $a[l] \cdot b[l]$ store the sums of $ab$, $a$, $b$, the length and the history. Each update is still a matrix, now $5 \times 5$ with many fixed entries.
+
+\textbf{Range assignment.} Setting a range of $a$ to $x$ is the matrix $s \leftarrow x \cdot \mathit{len}$. It also fits the scheme, but then the middle entry of the matrix can be $0$ and one more number is needed in the tag. Find out which entries can change by multiplying general matrices of your shape, and store those. If this feels risky, write the version with full matrices first and use it for stress testing.
+
+\section{Without a history: time as a variable}
+
+If ticks happen regularly, at times $1, 2, 3, \dots$, there is an alternative. An addition of $x$ just before the tick at time $t$ contributes to every tick from $t$ on. At a later time $T$ (after its tick) that is a contribution of
+\[ x \cdot (T - t + 1) = x \cdot T - x \cdot (t - 1) \]
+to the history. The time $T$ of the question appears only as a factor. So keep two ordinary range-add, range-sum structures, one receiving $x$ and the other $-x(t-1)$. At time $T$ the historic sum of a range is $T$ times the first range sum plus the second.
+
+No new kind of tag is needed, and Fenwick trees with range updates (\chref{fenwick-tree}) do the job. The limit is that every change must be a plain addition whose amount you know. Another view of the same fact: adding $x$ to positions $l_1..l_2$ during the times $t_1..t_2$ is adding $x$ to a rectangle, and a query is a rectangle sum.
+
+\section{Counting how long something is at its minimum}
+
+Now a different past. An array $c$ of counters changes by range additions, and at each tick we want to know, for every position, whether its counter is $0$. The query is the number of pairs (position in $[l, r]$, tick so far) for which it was. The guarantee is that $c$ is never negative at a tick.
+
+A source of such questions is a grid partly covered by rectangles. Sweep over the columns, so that a column is a point in time. A rectangle adds $1$ to its rows when it begins and $-1$ after it ends, and a cell is uncovered exactly when its counter is $0$ in that column. Then ``uncovered cells in rows $l..r$ and columns $1..t$'' is the query after tick $t$. For columns $t_1..t_2$, subtract the value after tick $t_1 - 1$.
+
+Being zero is not a linear function of $c$, so the sums above do not help. The way out is the usual one for counting zeros under range additions: store the minimum $m$ of a node, and the number $k$ of positions that reach it. As values are never below $0$ at a tick, the zeros of the whole array are the minima of the root, provided that $m = 0$ there.
+
+\begin{idea}[A tag for time]
+A tick says ``all positions in this node that are at the minimum get one more''. Store this as a tag $\mathit{time}$. When it is pushed to the children, it goes only to a child whose minimum equals the minimum of the parent.
+\end{idea}
+
+\begin{claim}
+Pushing works correctly even when additions and ticks were mixed while the tags waited in the node.
+\end{claim}
+\begin{proof}
+While tags wait in a node, all operations reaching it apply to the entire node. An addition for the entire node shifts all its values equally. So \emph{which} positions are at the minimum does not change, and all waiting ticks count the same set of positions. That set can be determined when pushing: it lies in the children that have the smaller minimum, or in both if these are equal. In each such child it is the set of positions at the child's own minimum. So the order of the additions and the ticks in the tag does not matter.
+\end{proof}
+
+In the code, \code{push} first passes on the additions, so that the minima of the children can be compared, and then the time.
+
+\begin{example}
+Three rows, all counters $0$. A rectangle begins on rows $0$ and $1$: $c = [1, 1, 0]$. Tick: only row $2$ is at the minimum $0$. The rectangle ends in row $0$ but goes on in row $1$: $c = [0, 1, 0]$. Tick: rows $0$ and $2$. The history is now $[1, 0, 2]$, so three of the six cells are uncovered. At the second tick the root has $m = 0$ and $k = 2$, and the update at the root adds $2$ to its answer in one step.
+\end{example}
+
+\cppfile{offline-range-advanced/zero_time.hpp}{Counting pairs of position and time with counter zero}
+
+An add costs $O(\log n)$, a tick $O(1)$ and a query $O(\log n)$. If at some tick the minimum of the root is above $0$, no position is zero and the tick does nothing.
+
+This works for any quantity that has a known lower bound. To count when a value \emph{equals} some bound that it can never fall below, store the difference to the bound.
+
+\section{The largest value of all time}
+
+A third kind of history is the maximum. The operations are: add $x$ to a range, ask for the largest value in a range now, and ask for the largest value that any position in the range \emph{ever} had.
+
+For a node store $\mathit{now}$, the current maximum, and $\mathit{best}$, the largest value so far. In a tag, the total $\mathit{add}$ is not enough. Take a node whose maximum is $2$ and apply $+3$, then $-4$, then $+2$. In total this is $+1$, but on the way the value was $5$. So the tag also needs its $\mathit{peak}$: the largest total it reached on the way, starting from $0$. Here the totals are $0, 3, -1, 1$, so the peak is $3$. When such a tag arrives at a node:
+\[ \mathit{best} \leftarrow \max(\mathit{best},\ \mathit{now} + \mathit{peak}), \qquad \mathit{now} \leftarrow \mathit{now} + \mathit{add}. \]
+The first line has to come first, since $\mathit{peak}$ is measured from the old value. It is right for whole nodes because all positions move together, so the one that is largest now was largest during the entire waiting time.
+
+To combine an old tag $(\mathit{add}_1, \mathit{peak}_1)$ with a newer one $(\mathit{add}_2, \mathit{peak}_2)$, note that the newer one starts at height $\mathit{add}_1$:
+\[ \mathit{add} = \mathit{add}_1 + \mathit{add}_2, \qquad \mathit{peak} = \max(\mathit{peak}_1,\ \mathit{add}_1 + \mathit{peak}_2). \]
+
+\cppfile{offline-range-advanced/historic_max.hpp}{Range add with the largest value ever}
+
+This version treats the initial zeros as part of the history. Here too there is a matrix behind the tag. Replace addition by $\max$ and multiplication by $+$ in the definition of the matrix product (\chref{matrix-exponentiation}). In that algebra, a tag is the matrix that sends $(\mathit{best}, \mathit{now})$ to $(\max(\mathit{best}, \mathit{now} + \mathit{peak}), \mathit{now} + \mathit{add})$. The product stays associative, and so the tags compose.
+
+Historic maxima together with operations such as ``replace $a[i]$ by $\max(a[i], x)$'' need the ideas of \chref{segment-tree-beats} as well.
+
+\section{Designing such a solution}
+
+Work through these questions in order.
+\begin{enumerate}
+\item \textbf{What is the row?} Fix $r$ and write down $a[l]$ as a function of the left end. Sometimes sweeping over $l$, or over values, is more natural.
+\item \textbf{How does the row change?} List the updates from $r$ to $r + 1$ and bound their total number. Monotonic stacks and ``last position with the same value'' are the usual sources.
+\item \textbf{What does a query ask?} A value of the row now, a sum over time, the time spent in some state, or a maximum over time.
+\item \textbf{What does a node need?} Write the smallest column of numbers that every update turns into combinations of itself. If the update is a matrix, the tags compose by themselves.
+\item \textbf{Which entries of the tag move?} Multiply two general tags by hand once, and store only those entries.
+\end{enumerate}
+
+If the queries must be answered online, the same sweeps can be stored in a persistent tree (\chref{persistent-segment-tree}). Tags for time make that heavy, but the version with two ordinary sums from the section on time as a variable works well.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Order in the tag.} $H$ or $\mathit{best}$ has to be updated with the old $s$ or $\mathit{now}$, before these change. In combining, the newer tag uses the old $d$. Swapping either gives errors that small tests often miss.
+\item \textbf{Tick before or after?} Do all updates for $r$, then tick, then answer the queries with $R = r$.
+\item \textbf{Overflow.} For $n = 2 \cdot 10^5$ and values up to $10^9$ the sum over all subarrays can reach $2 \cdot 10^{19}$, which does not fit in a signed 64-bit integer. Check the bounds. Unsigned arithmetic wraps around safely if the statement asks for the answer modulo $2^{64}$.
+\item \textbf{Recomputing history from children after a tick.} The tick stopped at a node whose children do not know it yet. Push before going down, always.
+\item \textbf{Negative counters.} The zero-counting tree relies on $c \ge 0$ at each tick. Process endings and beginnings of the same column before that column's tick.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Distinct Values Queries}{https://cses.fi/problemset/task/1734}{Easy}
+\prob{Library Checker}{Static Range Count Distinct}{https://judge.yosupo.jp/problem/static_range_count_distinct}{Medium}
+\prob{Codeforces}{Yaroslav and Divisors}{https://codeforces.com/problemset/problem/301/D}{2200}
+\prob{Codeforces}{One Occurrence}{https://codeforces.com/problemset/problem/1000/F}{2400}
+\prob{SPOJ}{Can you answer these queries II}{https://www.spoj.com/problems/GSS2/}{Hard}
+\prob{Codeforces}{Tokitsukaze and Beautiful Subsegments}{https://codeforces.com/problemset/problem/1677/E}{2900}
+\prob{Codeforces}{Good Subsegments}{https://codeforces.com/problemset/problem/997/E}{3000}
+\prob{Codeforces}{LuoTianyi and the Function}{https://codeforces.com/problemset/problem/1824/D}{3000}
+\end{problems}
