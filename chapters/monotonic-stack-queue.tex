@@ -1,0 +1,252 @@
+\chapter{Monotonic Stacks and Queues}\label{ch:monotonic-stack-queue}
+\chapterinfo{2}{\chref{complexity}, \chref{two-pointers}, \chref{stacks-queues-deques}}{$O(n)$ for a whole array, that is, constant amortised time per element}
+
+People stand in a line, and each looks to the right. Person $i$ has height $a_i$. Whom does each person see first who is taller than they are?
+
+The direct method walks right from every person until it meets someone taller. If the heights are decreasing, nobody ever does, and the walks take about $n^2/2$ steps, where $n$ is the number of people. For $n = 10^6$ that is $5 \cdot 10^{11}$ steps, which is hopeless.
+
+This chapter is built on one observation about such problems. As you scan an array, most of the elements you have passed can never matter again. If you throw those away at once, what is left is \emph{sorted}, and the answers sit at its ends.
+
+\section{The next greater element}
+
+We are given $a_0, \dots, a_{n-1}$. For each position $i$ we want the smallest $j > i$ with $a_j > a_i$. We write $n$ when there is no such $j$.
+
+Scan from left to right, and keep the positions whose answer is not known yet. Call them the \emph{waiting} positions. Suppose $p < q$ are both waiting. Then $a_q \le a_p$, since otherwise $q$ (or something before it) would have been the answer for $p$. So the waiting values never increase from left to right, and the most recent one is the smallest.
+
+Now a new value $a_i$ arrives. It answers every waiting position with a smaller value. Because the waiting values are sorted, those positions are the last few in the list. We remove them from the end until we meet a value that is at least $a_i$. Then $i$ itself starts waiting, at the end.
+
+We only ever add and remove at the end, so the list is a stack. Its values stay sorted, so it is called a \emph{monotonic} stack.
+
+\begin{example}
+Let $a = [4, 2, 3, 1, 5, 2]$. The stack holds positions; we show the values too, bottom on the left.
+\begin{center}\small
+\begin{tabular}{@{}ccll@{}}\toprule
+$i$ & $a_i$ & answers found & values waiting afterwards\\\midrule
+0 & 4 & none & 4\\
+1 & 2 & none & 4, 2\\
+2 & 3 & position 1 (value 2) gets 2 & 4, 3\\
+3 & 1 & none & 4, 3, 1\\
+4 & 5 & positions 3, 2, 0 get 4 & 5\\
+5 & 2 & none & 5, 2\\\bottomrule
+\end{tabular}
+
+\medskip
+\begin{tikzpicture}[x=0.95cm,y=0.36cm,font=\small]
+\foreach \h [count=\i from 0] in {4,2,3,1,5,2}{\draw[draw=ink!60,fill=soft] (\i-0.3,0) rectangle (\i+0.3,\h);\node at (\i,-0.8){\h};}
+\begin{scope}[-{Stealth[length=5pt]},accent,thick]
+\draw (0.3,3.8)--(3.7,3.8);\draw (1.3,1.8)--(1.7,1.8);\draw (2.3,2.7)--(3.7,2.7);\draw (3.3,0.8)--(3.7,0.8);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+Each arrow points to the next greater element. Positions 4 and 5 are still waiting at the end, so their answer is $n = 6$.
+\end{example}
+
+\cppfile{monotonic-stack-queue/next_greater.hpp}{Next greater element of every position}
+
+Although there is a loop inside a loop, every position is pushed once and popped at most once. So the inner loop runs at most $n$ times in total, and the running time is $O(n)$.
+
+\subsection{Four versions, one loop}
+
+You may need the previous element instead of the next, or smaller instead of greater. You can get these by reversing the array or negating the values, but it is quicker to see that one scan finds two answers. Suppose we keep a stack with values increasing and, on arrival of $a_i$, pop while the top is \emph{greater than} $a_i$. Then:
+\begin{itemize}
+\item for each popped position, $i$ is the first strictly smaller element to its right;
+\item once the popping stops, the top is the last element to the left of $i$ with value at most $a_i$.
+\end{itemize}
+The second fact holds because everything between that top and $i$ has been popped, by $a_i$ or by something in between, and so is greater than $a_i$. To be exact: suppose position $m$ lies between the top $t$ and $i$, and $a_m \le a_i$. Among all such $m$ take the last one with the smallest value. Nothing after it, up to $i$, is strictly smaller, so nothing could have popped it. Then it would be on the stack above $t$, a contradiction.
+
+Watch the word \emph{strictly}. One side stops at equal values and the other does not. The next section shows why that is useful.
+
+\section{Sum of subarray minima}
+
+An array of length $n$ has $n(n+1)/2$ nonempty subarrays. Take the minimum of each one and add them all up. How fast can we do it?
+
+Turn the question around. Instead of asking each subarray for its minimum, ask each element \emph{how many subarrays it is the minimum of}. If element $i$ is the minimum of $c_i$ subarrays, the answer is $\sum_i a_i c_i$.
+
+A subarray containing position $i$ has $a_i$ as its minimum as long as it does not include anything smaller. It can stretch left until just before the nearest smaller element, and right until just before the nearest smaller element on that side. If those obstacles are at positions $L_i$ and $R_i$ (use $-1$ and $n$ when there are none), then the left end can be any of $L_i + 1, \dots, i$ and the right end any of $i, \dots, R_i - 1$. The choices are independent, so
+\[ c_i = (i - L_i)(R_i - i). \]
+
+There is one trap. In $[1, 2, 1]$ the whole array has two minima, and we must count it for only one of them. Let the \emph{leftmost} minimum own the subarray. Then nothing to the left of $i$ may be smaller \emph{or equal}, while equal values on the right are fine. So
+\begin{itemize}
+\item $L_i$ is the last position before $i$ with $a_{L_i} \le a_i$,
+\item $R_i$ is the first position after $i$ with $a_{R_i} < a_i$.
+\end{itemize}
+Every subarray has exactly one leftmost minimum, so every subarray is counted exactly once. These are the two values that the single scan above gives us.
+
+\begin{example}
+Let $a = [3, 1, 2, 1]$.
+\begin{center}\small
+\begin{tabular}{@{}ccccccl@{}}\toprule
+$i$ & $a_i$ & $L_i$ & $R_i$ & $c_i$ & $a_i c_i$ & subarrays it owns\\\midrule
+0 & 3 & $-1$ & 1 & $1 \cdot 1$ & 3 & $[3]$\\
+1 & 1 & $-1$ & 4 & $2 \cdot 3$ & 6 & starts at 0 or 1, ends at 1, 2 or 3\\
+2 & 2 & 1 & 3 & $1 \cdot 1$ & 2 & $[2]$\\
+3 & 1 & 1 & 4 & $2 \cdot 1$ & 2 & $[2,1]$ and $[1]$\\\bottomrule
+\end{tabular}
+\end{center}
+The counts add up to $1 + 6 + 1 + 2 = 10 = 4 \cdot 5 / 2$, as they must, and the answer is 13.
+\end{example}
+
+\cppfile{monotonic-stack-queue/sum_minima.hpp}{Sum of the minima of all subarrays}
+
+``How much does each element contribute?'' is worth asking whenever a problem sums something over all subarrays. For maxima, flip the comparisons.
+
+\section{The largest rectangle under a skyline}
+
+There are $n$ bars standing side by side, each of width 1, with heights $h_0, \dots, h_{n-1}$. What is the largest area of an axis-parallel rectangle that fits inside the bars?
+
+A best rectangle must touch the top of some bar inside its range, or we could make it taller. So its height is the \emph{minimum} height of the bars it covers. Fix the bar $i$ that provides this minimum. The rectangle should then be as wide as possible: it stretches both ways until it meets a lower bar. That is the previous and next smaller element again.
+
+\begin{example}
+Heights $2, 1, 4, 5, 3, 2$. The rectangle of height 3 from the bar at position 4 stretches left to position 2 and cannot go further, because bar 1 is lower. On the right, bar 5 stops it.
+\begin{center}
+\begin{tikzpicture}[x=0.9cm,y=0.5cm,font=\small]
+\foreach \h [count=\i from 0] in {2,1,4,5,3,2}{\draw[draw=ink!60,fill=soft] (\i,0) rectangle (\i+1,\h);\node at (\i+0.5,-0.6){\i};}
+\draw[accent,very thick,pattern=north east lines,pattern color=accent!60] (2,0) rectangle (5,3);
+\node[anchor=west] at (6.6,2.6){area $3 \times 3 = 9$};\draw[ink!50] (6.5,2.6)--(4.6,2.1);
+\end{tikzpicture}
+\end{center}
+Now the scan. A bar leaves the stack when a bar of equal or smaller height arrives, and at that moment we know both sides of its rectangle.
+\begin{center}\small
+\begin{tabular}{@{}ccll@{}}\toprule
+$i$ & height & bars popped, with area & positions on the stack\\\midrule
+0 & 2 & & 0\\
+1 & 1 & bar 0: $2 \times 1 = 2$ & 1\\
+2 & 4 & & 1, 2\\
+3 & 5 & & 1, 2, 3\\
+4 & 3 & bar 3: $5 \times 1 = 5$; bar 2: $4 \times 2 = 8$ & 1, 4\\
+5 & 2 & bar 4: $3 \times 3 = 9$ & 1, 5\\
+6 & end & bar 5: $2 \times 4 = 8$; bar 1: $1 \times 6 = 6$ & \\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\cppfile{monotonic-stack-queue/histogram.hpp}{Largest rectangle in a histogram}
+
+The left side of a popped bar is the element \emph{below it on the stack}, not the bar next to it in the array. In the example, when bar 4 is popped, the stack holds position 1 under it, and the rectangle covers columns 2 to 4.
+
+What about ties? Suppose two equal bars belong to the same rectangle. The first is popped by the second and reports a rectangle that is too narrow. The second one is popped later and has the first one's lower neighbour as its left side, so it reports the full width. With several equal bars, the last one gives the correct value. The reported areas are never too large, so the maximum is right.
+
+\subsection{Rectangles in a grid}
+
+In a grid with some blocked cells, find the largest rectangle without a blocked cell. Fix the row containing the bottom side. For every column, count how many free cells stand on top of each other ending in this row. These counts form a skyline, and rectangles under the skyline are the free rectangles with that bottom row. When we go down one row, a column's count grows by one, or drops to zero if the new cell is blocked. For $R$ rows and $C$ columns the total is $O(RC)$.
+
+\cppfile{monotonic-stack-queue/empty_rectangle.hpp}{Largest free rectangle in a grid}
+
+\section{Minimum of a sliding window}
+
+Next we want the minimum of every block of $k$ neighbouring elements. Rescanning each window costs $O(nk)$. In \chref{two-pointers} we moved a window by adding an element on the right and removing one on the left. A sum can be updated both ways, but a minimum cannot: when the minimum leaves, we do not know the second smallest.
+
+Again ask which elements can still matter. Let $p < q$ be two positions in the window with $a_p \ge a_q$. Position $p$ leaves the window before $q$ does, and as long as it is there, $q$ is there too with a value at least as small. So $p$ is useless from the moment $q$ arrives.
+
+\begin{idea}
+Keep only the positions that have no smaller or equal element after them. From left to right their values strictly increase, so the minimum is at the front. New elements arrive at the back and push out everything there that is not smaller. Old elements leave from the front when the window passes them.
+\end{idea}
+
+We need to remove at both ends, so the structure is a deque (a queue open at both ends) instead of a stack.
+
+\begin{example}
+Let $a = [4, 2, 5, 3, 6, 1]$ and $k = 3$.
+\begin{center}\small
+\begin{tabular}{@{}cclll@{}}\toprule
+$r$ & $a_r$ & pushed out at the back & expired at the front & deque as position:value\\\midrule
+0 & 4 & & & 0:4\\
+1 & 2 & 4 & & 1:2\\
+2 & 5 & & & 1:2, 2:5 \hfill minimum 2\\
+3 & 3 & 5 & & 1:2, 3:3 \hfill minimum 2\\
+4 & 6 & & position 1 & 3:3, 4:6 \hfill minimum 3\\
+5 & 1 & 6, 3 & & 5:1 \hfill minimum 1\\\bottomrule
+\end{tabular}
+\end{center}
+In the last row, position 3 was still inside the window. It was removed because 1 beats it.
+\end{example}
+
+\cppfile{monotonic-stack-queue/mono_queue.hpp}{A queue with minimum, and window minima}
+
+Every index enters once and leaves at most once, so the whole scan is $O(n)$ for any $k$.
+
+The struct does not care whether the window has a fixed size. Any window whose two ends only move right will do. For example, take the longest subarray in which the largest and the smallest value differ by at most $d$. If a window satisfies this, so does every smaller window inside it, so the sliding loop from \chref{two-pointers} is valid. We need the minimum and the maximum, and for the maximum we store negated values.
+
+\cppfile{monotonic-stack-queue/bounded_spread.hpp}{Longest subarray with a bounded spread}
+
+If the operation is something like gcd, where neither of two elements beats the other, no element becomes useless and this method fails. The queue built from two stacks (\chref{stacks-queues-deques}) handles that case.
+
+\section{Shortest subarray with a large sum}
+
+Find the shortest nonempty subarray whose sum is at least some $K \ge 1$. If all values were nonnegative, a sliding window would do it. With negative values it does not, because making a window longer can make its sum smaller. The idea of useless candidates still works, once we put it on the right array.
+
+Let $P_j = a_0 + \dots + a_{j-1}$, so that $P_0 = 0$ and the sum of $a_i, \dots, a_{j-1}$ is $P_j - P_i$. For each end $j$ we want the largest start $i < j$ with $P_j - P_i \ge K$. Go through $j = 0, 1, \dots, n$, and keep a list of starts. Two kinds of starts can be deleted.
+
+\textbf{A later start that is no larger.} If $i < i'$ and $P_{i'} \le P_i$, then whenever $i$ works for some end after $i'$, $i'$ works too and gives a shorter subarray. So $i$ is useless once $i'$ arrives. Hence the $P$ values of the kept starts are strictly increasing.
+
+\textbf{A start that has been used.} If start $i$ works for end $j$, then every later end would give a longer subarray with the same start. So after recording $j - i$ we can forget $i$.
+
+The starts that work for $j$ are those with $P_i \le P_j - K$. As the values are increasing, they are at the front. So we check and remove at the front, then clean up at the back, and add $j$.
+
+\begin{example}
+Let $a = [4, -3, 3, 5]$ and $K = 7$. Then $P = [0, 4, 1, 4, 9]$.
+\begin{center}\small
+\begin{tabular}{@{}cclll@{}}\toprule
+$j$ & $P_j$ & starts used at the front & removed at the back & starts kept as $i$:$P_i$\\\midrule
+0 & 0 & & & 0:0\\
+1 & 4 & & & 0:0, 1:4\\
+2 & 1 & & 1:4 & 0:0, 2:1\\
+3 & 4 & & & 0:0, 2:1, 3:4\\
+4 & 9 & 0:0 (length 4), 2:1 (length 2) & & 3:4, 4:9\\\bottomrule
+\end{tabular}
+\end{center}
+The answer is 2, from $3 + 5 = 8$.
+\end{example}
+
+\cppfile{monotonic-stack-queue/shortest_sum.hpp}{Shortest subarray with sum at least $K$, negatives allowed}
+
+\section{Binary search on the stack}
+
+A monotonic stack also stores information about the past in compressed form. After processing positions $0$ to $r$ (popping when the top is greater than or equal to the new value), the stack contains exactly the positions whose value is smaller than everything after them, up to $r$. Now ask for the minimum of $a_l, \dots, a_r$ for some $l$. The \emph{last} position where this minimum occurs is smaller than everything after it, so it is on the stack. Every stack position from $l$ on has at least this value, and values increase along the stack. So it is the \emph{first} stack position that is at least $l$, and binary search finds it.
+
+\begin{center}
+\begin{tikzpicture}[x=0.8cm,y=0.33cm,font=\small]
+\foreach \h/\c [count=\i from 0] in {3/black!12,1/mint,6/black!12,4/black!12,2/mint,7/black!12,5/mint,6/mint}{\draw[draw=ink!60,fill=\c] (\i,0) rectangle (\i+0.8,\h);\node at (\i+0.4,-0.8){\i};\node[font=\scriptsize] at (\i+0.4,\h+0.65){\h};}
+\draw[accent,thick] (2,-1.6)--(2,-2)--(7.8,-2)--(7.8,-1.6);\node[accent] at (4.9,-2.8){query $l = 2$, $r = 7$};
+\node[anchor=west,align=left] at (8.6,3.5){stack: 1, 4, 6, 7 (green)\\first one $\ge 2$: position 4\\minimum: $a_4 = 2$};
+\end{tikzpicture}
+\end{center}
+
+If all queries are known in advance, group them by their right end and answer each group when the scan gets there. That costs $O(n + q \log n)$ for $q$ queries.
+
+\cppfile{monotonic-stack-queue/offline_min.hpp}{Range minimum queries read in advance}
+
+When queries cannot be read in advance, use a sparse table (\chref{sparse-table}).
+
+\section{How to recognise these problems}
+
+Say in words when one candidate makes another useless. If the sentence is ``newer and better, so the old one is finished'', then the survivors are sorted by age and by quality at once, and one of these structures fits.
+\begin{itemize}
+\item The arriving element settles the question for those it removes: a stack.
+\item Candidates also expire with age: a deque.
+\item You need the best candidate with some limit on its position: binary search in the stack.
+\end{itemize}
+Dynamic programming often asks for the smallest earlier value in a moving range, and a monotonic deque provides it. \chref{dp-with-data-structures} develops that use.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Store positions, not values.} The value can be looked up from the position, but not the other way round, and widths and expiry need positions.
+\item \textbf{Equal values.} When counting, let an equal value stop the stretch on one side only. If it stops neither side, some subarrays are counted twice; if it stops both, some are missed.
+\item \textbf{Leftovers.} Elements still on the stack at the end also need an answer. Give arrays default values, or add one last element that pops everything.
+\item \textbf{Order of steps in a window.} The queue must not be empty when you ask for its minimum. Push the new element before you drop old ones.
+\item \textbf{Overflow.} A sum over all subarrays has about $n^2/2$ terms. With $n = 10^6$ and values near $10^9$ that is $5 \cdot 10^{20}$, more than a 64-bit integer can hold.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Buildings}{https://atcoder.jp/contests/abc372/tasks/abc372_d}{Easy}
+\prob{USACO Silver 2022}{Cow Frisbee}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=1183}{Medium}
+\prob{CSES}{Maximum Subarray Sum II}{https://cses.fi/problemset/task/1644}{Medium}
+\prob{Codeforces}{Maximum Xor Secondary}{https://codeforces.com/problemset/problem/280/B}{1800}
+\prob{Codeforces}{Mike and Feet}{https://codeforces.com/problemset/problem/547/B}{1900}
+\prob{Codeforces}{Skyscrapers (hard version)}{https://codeforces.com/problemset/problem/1313/C2}{1900}
+\prob{Codeforces}{Watching Fireworks is Fun}{https://codeforces.com/problemset/problem/372/C}{2100}
+\prob{Codeforces}{Discrete Centrifugal Jumps}{https://codeforces.com/problemset/problem/1407/D}{2200}
+\prob{AtCoder}{Divide a Sequence}{https://atcoder.jp/contests/abc234/tasks/abc234_g}{Hard}
+\prob{AtCoder}{One More Grid Task}{https://atcoder.jp/contests/abc311/tasks/abc311_g}{Hard}
+\prob{Codeforces}{Bindian Signalizing}{https://codeforces.com/problemset/problem/5/E}{2400}
+\end{problems}
