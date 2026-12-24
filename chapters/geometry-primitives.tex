@@ -1,0 +1,238 @@
+\chapter{Points, Vectors and Lines}\label{ch:geometry-primitives}
+\chapterinfo{2}{\chref{cpp-toolkit}}{$O(1)$ for every operation in this chapter}
+
+School geometry solves problems with slopes and angles. Both are awkward in a program. A vertical line has no slope, a slope is a fraction, and an angle computed with \code{atan2} is rounded. After a few steps you no longer know whether three points are really on one line or only almost.
+
+Nearly everything in the geometry part of this book is built from two small formulas instead, the dot product and the cross product. They use only multiplication and subtraction, so with integer input they are exact. This chapter derives both, and then uses them to decide which side of a line a point is on, whether two segments meet, and how far apart things are.
+
+\section{Points and vectors}
+
+A \emph{point} is a position, given by its coordinates $(x, y)$. A \emph{vector} is a movement: ``go $x$ to the right and $y$ up''. Both are stored as a pair of numbers, so one struct serves for both. The movement that takes point $a$ to point $b$ is the vector
+\[ b - a = (b_x - a_x,\; b_y - a_y), \]
+where $a_x$ and $a_y$ are the coordinates of $a$. Adding two vectors means making one movement after the other. Multiplying a vector by a number $k$ makes it $k$ times as long, and turns it round if $k$ is negative.
+
+The \emph{length} of $v = (x, y)$, written $|v|$, is $\sqrt{x^2 + y^2}$ by Pythagoras. Whenever you only need to \emph{compare} lengths, compare the squared lengths $x^2 + y^2$: they are in the same order, and they are integers.
+
+\section{Dot and cross product}
+
+Let $u = (u_x, u_y)$ and $v = (v_x, v_y)$ be two vectors that are not zero. Let $\alpha$ be the angle from the positive $x$-axis to $u$, measured counterclockwise, and $\beta$ the same for $v$. We want to know about the angle $\theta = \beta - \alpha$, which is how far you turn counterclockwise to get from the direction of $u$ to the direction of $v$.
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,scale=0.85]
+\draw[->,black!50] (-0.4,0)--(5.2,0) node[right]{$x$};
+\draw[->,black!50] (0,-0.4)--(0,3.6) node[above]{$y$};
+\draw[->,very thick,ink] (0,0)--(4.4,1.2) node[right]{$u$};
+\draw[->,very thick,accent] (0,0)--(1.8,3.2) node[above]{$v$};
+\draw[ink] (2.6,0) arc (0:15.3:2.6);\node[ink,font=\small] at (2.9,0.36){$\alpha$};
+\draw[accent] (0.8,0) arc (0:60.6:0.8);\node[accent,font=\small] at (0.98,0.52){$\beta$};
+\draw[leaf,thick] (1.64,0.45) arc (15.3:60.6:1.7);\node[leaf,font=\small] at (1.6,1.3){$\theta$};
+\end{tikzpicture}
+\end{center}
+
+By the definition of cosine and sine, $u = (|u|\cos\alpha,\ |u|\sin\alpha)$ and $v = (|v|\cos\beta,\ |v|\sin\beta)$. The addition formulas from trigonometry say
+\begin{align*}
+\cos(\beta-\alpha) &= \cos\alpha\cos\beta + \sin\alpha\sin\beta,\\
+\sin(\beta-\alpha) &= \cos\alpha\sin\beta - \sin\alpha\cos\beta.
+\end{align*}
+Multiply both by $|u|\,|v|$. On the right, every length joins a cosine or a sine and turns into a coordinate:
+\begin{align*}
+|u|\,|v|\cos\theta &= u_xv_x + u_yv_y &&\text{the \emph{dot product} } u\cdot v,\\
+|u|\,|v|\sin\theta &= u_xv_y - u_yv_x &&\text{the \emph{cross product} } u\times v.
+\end{align*}
+
+The right-hand sides are integers when the coordinates are. The left-hand sides tell us what they mean. Lengths are positive, so the sign of each product is the sign of $\cos\theta$ or of $\sin\theta$:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & Dot product $u \cdot v$ & Cross product $u \times v$\\\midrule
+Positive & less than $90^\circ$ between them & $v$ is to the left of $u$\\
+Zero & exactly $90^\circ$ & same or opposite direction\\
+Negative & more than $90^\circ$ between them & $v$ is to the right of $u$\\\bottomrule
+\end{tabular}
+\end{center}
+
+``Left'' means that turning counterclockwise by less than $180^\circ$ takes you from $u$ to $v$. Swapping the two vectors leaves the dot product alone but flips the sign of the cross product.
+
+\subsection{The cross product as an area}
+
+A parallelogram with sides $u$ and $v$ has base $|u|$ and height $|v|\,|\sin\theta|$. So $|u \times v|$ is its area, and half of that is the area of the triangle with sides $u$ and $v$. Most formulas for areas and distances come from this one fact.
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,scale=0.72]
+\fill[soft] (0,0)--(4,1)--(5.5,4)--(1.5,3)--cycle;
+\fill[warm] (0,0)--(4,1)--(1.5,3)--cycle;
+\draw[->,very thick,ink] (0,0)--(4,1) node[below right]{$u=(4,1)$};
+\draw[->,very thick,accent] (0,0)--(1.5,3) node[above left]{$v=(1.5,3)$};
+\draw[dashed] (4,1)--(5.5,4)--(1.5,3);\draw (4,1)--(1.5,3);
+\node[anchor=west,align=left,font=\small] at (7,2.2){$u\times v = 4\cdot 3 - 1\cdot 1.5 = 10.5$\\[2pt] whole parallelogram: $10.5$\\[2pt] triangle: $5.25$};
+\end{tikzpicture}
+\end{center}
+
+\cppfile{geometry-primitives/point.hpp}{The point type used in all geometry chapters}
+
+\section{Orientation: which way do three points turn?}
+
+Walk from $a$ to $b$ and then on to $c$. Do you turn left, turn right, or keep to the line? The answer is the sign of the cross product of $b - a$ and $c - a$, which the code calls \code{cross(a, b, c)}. It also tells you on which side of the directed line from $a$ to $b$ the point $c$ lies. This test is called the \emph{orientation} of $a, b, c$.
+
+\begin{example}[Worked example: three orientations]
+Let $a = (1, 1)$ and $b = (4, 5)$, so $b - a = (3, 4)$.
+\begin{center}
+\begin{minipage}{0.4\linewidth}\centering
+\begin{tikzpicture}[scale=0.62]
+\draw[black!15] (0,0) grid (6,6);
+\draw[thick,ink,-Stealth] (1,1)--(4,5);
+\draw[ink,dashed] (0.25,0)--(1,1) (4,5)--(4.75,6);
+\foreach \x/\y/\n/\p in {1/1/a/below right,4/5/b/right,1/4/c/above,5/2/d/right}{\fill (\x,\y) circle (2.6pt);\node[\p,font=\small] at (\x,\y){$\n$};}
+\end{tikzpicture}
+\end{minipage}\begin{minipage}{0.55\linewidth}\small
+$c = (1,4)$: $c - a = (0, 3)$ and the cross product is $3\cdot3 - 4\cdot0 = 9 > 0$. So $c$ is on the left.
+
+$d = (5,2)$: $d - a = (4, 1)$ and the cross product is $3\cdot1 - 4\cdot4 = -13 < 0$. So $d$ is on the right.
+
+$(7, 9)$: subtracting $a$ gives $(6, 8)$, and $3\cdot8 - 4\cdot6 = 0$. This point is on the line.
+\end{minipage}
+\end{center}
+\end{example}
+
+\section{Do two segments meet?}
+
+A \emph{segment} $ab$ is the straight piece from $a$ to $b$, both ends included. Given segments $ab$ and $cd$, we want to know whether they have a point in common.
+
+Solving for the crossing point means dividing, and parallel segments break the division. Orientations avoid both problems.
+
+\begin{idea}
+If the segments cross properly, then $c$ and $d$ are on different sides of the line $ab$, and $a$ and $b$ are on different sides of the line $cd$. If they touch in any other way, some endpoint lies on the other segment.
+\end{idea}
+
+\begin{claim}\label{geometry-primitives:meet}
+Segments $ab$ and $cd$ have a common point exactly when at least one of these holds:
+\begin{enumerate}
+\item $c$ and $d$ are strictly on opposite sides of line $ab$, and $a$ and $b$ are strictly on opposite sides of line $cd$;
+\item one of the four endpoints lies on the other segment.
+\end{enumerate}
+\end{claim}
+\begin{proof}
+Suppose (1) holds. The segment $cd$ goes from one side of line $ab$ to the other, so it passes through that line at some point $X$. In the same way the segment $ab$ passes through line $cd$ at some point $Y$. The two lines are not parallel, since $c$ and $d$ are on different sides of line $ab$. Two such lines have only one common point, and both $X$ and $Y$ are on both lines. So $X = Y$, and this point is on both segments. If (2) holds, that endpoint is a common point.
+
+For the other direction, let $X$ be a common point and suppose no endpoint lies on the other segment. Then $X$ is strictly between $a$ and $b$ and strictly between $c$ and $d$. If all four points were on one line, the segments would overlap, and an end of the overlap would be an endpoint lying on the other segment, which we excluded. So the lines are different and cross at $X$. A line that crosses line $ab$ has its two halves, before and after $X$, on opposite sides of it. So $c$ and $d$ are strictly on opposite sides, and by the same argument so are $a$ and $b$.
+\end{proof}
+
+We still need to test whether a point $p$ is on the segment $ab$. First, $p$ must be on the line, so \code{cross(a, b, p)} is $0$. Then look at the vectors from $p$ to the two ends. If $p$ is between $a$ and $b$ they point in opposite directions, so their dot product is negative. If $p$ is outside they point the same way and it is positive. It is zero when $p$ is one of the ends.
+
+\cppfile{geometry-primitives/segments.hpp}{Point on segment, and whether two segments meet}
+
+\begin{example}[Worked example: two segments]
+Take $a = (1,1)$, $b = (4,5)$ from before, and $c = (1,4)$, $d = (5,2)$. We found that $c$ is left of $ab$ and $d$ is right of it, so they are on opposite sides.
+
+For the line $cd$, the direction is $d - c = (4,-2)$. With $a - c = (0,-3)$ we get $4\cdot(-3) - (-2)\cdot 0 = -12$, and with $b - c = (3, 1)$ we get $4\cdot 1 - (-2)\cdot 3 = 10$. The signs differ, so $a$ and $b$ are also on opposite sides. The segments meet.
+\end{example}
+
+\section{Where do two lines meet?}
+
+Let one line pass through $a$ with direction $u = b - a$, and the other through $c$ with direction $v = d - c$. Every point of the first line is $a + tu$ for some real number $t$: $t = 0$ gives $a$, $t = 1$ gives $b$, and $t = \frac12$ the middle. We look for the $t$ whose point is also on the second line.
+
+A point $q$ is on the second line exactly when $q - c$ is parallel to $v$, that is, $(q - c)\times v = 0$. Put in $q = a + tu$. The cross product can be multiplied out like an ordinary product, because each of its terms contains one coordinate of each vector. So
+\[ (a - c + tu)\times v = 0 \quad\Longrightarrow\quad t\,(u\times v) = (c-a)\times v \quad\Longrightarrow\quad t = \frac{(c-a)\times v}{u\times v}. \]
+If $u\times v = 0$ the lines are parallel and there is either no common point or a whole line of them. Check that first.
+
+In the example, $u = (3,4)$, $v = (4,-2)$ and $c - a = (0,3)$. Then $u \times v = -6 - 16 = -22$ and $(c-a)\times v = 0 - 12 = -12$, so $t = \frac{12}{22} = \frac{6}{11}$. The lines meet at $(1 + \frac{18}{11},\ 1 + \frac{24}{11}) = (\frac{29}{11}, \frac{35}{11})$. As $t$ is between $0$ and $1$, the point is inside $ab$, which agrees with the previous test.
+
+\subsection{Comparing lines exactly}
+
+Sometimes you need to know whether two pairs of points give the \emph{same} line, for example to count different lines. Write the line as $Ax + By = C$. We need $A(b_x - a_x) + B(b_y - a_y) = 0$, and $A = b_y - a_y$, $B = a_x - b_x$ does that. The triple $(A, B, C)$ is not unique, because multiplying it by any number gives the same line. Dividing by the greatest common divisor of $A$ and $B$ and making the first non-zero one of them positive leaves exactly one triple per line.
+
+\cppfile{geometry-primitives/line_intersection.hpp}{Intersection point, and an exact key for a line}
+
+\section{Distances}
+
+\subsection{From a point to a line}
+
+Let $p$ be a point and take the line through $a$ and $b$. The parallelogram with sides $b - a$ and $p - a$ has area $|(b-a)\times(p-a)|$. Its area is also base times height, where the base is $|b - a|$ and the height is the distance we want. So
+\[ \text{distance} = \frac{|(b-a)\times(p-a)|}{|b-a|}. \]
+
+\subsection{From a point to a segment}
+
+The nearest point of the \emph{line} is the foot of the perpendicular from $p$. If the foot is on the segment, the formula above is the answer. If it is not, the nearest point of the segment is the end closer to the foot.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.8]
+\fill[warm!60] (-2.2,-0.3) rectangle (0,2.5);\fill[mint!80] (0,-0.3) rectangle (4,2.5);\fill[warm!60] (4,-0.3) rectangle (6.2,2.5);
+\draw[very thick,ink] (0,0)--(4,0);\draw[ink,dashed] (-2.2,0)--(0,0) (4,0)--(6.2,0);
+\draw[black!40] (0,-0.3)--(0,2.5) (4,-0.3)--(4,2.5);
+\fill (0,0) circle (2.3pt) node[below]{$a$};\fill (4,0) circle (2.3pt) node[below]{$b$};
+\foreach \x/\y/\t in {-1.5/1.4/0,1.8/1.7/1.8,5.4/1.2/4}{\fill[accent] (\x,\y) circle (2.3pt);\draw[accent,thick] (\x,\y)--(\t,0);}
+\node[font=\scriptsize] at (-1.1,2.25){$a$ is nearest};\node[font=\scriptsize] at (2,2.25){the foot is nearest};\node[font=\scriptsize] at (5.1,2.25){$b$ is nearest};
+\end{tikzpicture}
+\end{center}
+
+Which zone is $p$ in? It is in the left zone when the angle at $a$ between $b - a$ and $p - a$ is at least $90^\circ$, which the dot product tells us. The right zone is the same test at $b$.
+
+The foot itself is $a + tu$ with $u = b - a$, where $p - a - tu$ must be perpendicular to $u$. Setting $(p - a - tu)\cdot u = 0$ gives $t = \frac{(p-a)\cdot u}{u\cdot u}$. The mirror image of $p$ in the line is then $2f - p$, where $f$ is the foot.
+
+\subsection{Between two segments}
+
+\begin{claim}
+If two segments do not meet, the smallest distance between them is reached at an endpoint of one of them.
+\end{claim}
+\begin{proof}
+Take a closest pair of points, $X$ on one segment and $Y$ on the other, and suppose neither is an endpoint. Then the line $XY$ is perpendicular to both segments, since otherwise moving one of the points a little along its segment would shorten the distance. So the segments are parallel. Now slide $X$ and $Y$ together, in the same direction and at the same speed. Their distance stays the same until one of them reaches an endpoint.
+\end{proof}
+
+So four point-to-segment distances are enough.
+
+\cppfile{geometry-primitives/distance.hpp}{Distances and projection}
+
+\section{Integers or doubles?}
+
+Use integers for every \emph{decision} whenever the input is integer. Use doubles only for numbers you are going to print.
+
+\textbf{Overflow.} Suppose coordinates are at most $C$ in absolute value. A difference is at most $2C$, so each product inside \code{cross(a, b, c)} is at most $4C^2$. The result is twice the area of a triangle that fits in a square of side $2C$, and such a triangle covers at most half the square, so the result is also at most $4C^2$. With $C = 10^9$ that is $4\cdot10^{18}$, and \code{long long} holds up to about $9.2\cdot10^{18}$. A dot product or squared length can reach $8C^2 = 8\cdot10^{18}$, which still fits. With larger coordinates, or if you add several such values, use \code{\_\_int128}.
+
+\textbf{Rounding.} A \code{double} keeps about 16 significant decimal digits. That is not enough to get every sign right.
+
+\begin{example}[Worked example: a double gets the sign wrong]
+Let $u = (10^9,\ 10^9-1)$ and $v = (10^9-1,\ 10^9-2)$. The two products in $u\times v$ are
+\begin{align*}
+10^9(10^9-2) &= 999\,999\,998\,000\,000\,000,\\
+(10^9-1)^2 &= 999\,999\,998\,000\,000\,001.
+\end{align*}
+The true cross product is $-1$: $v$ is to the right of $u$. Near $10^{18}$ consecutive doubles are $128$ apart, so both products round to the same double and the difference is $0$. A program with doubles says that the vectors are parallel.
+\end{example}
+
+\textbf{When the input is real.} Then exact tests are impossible, and you compare with a small tolerance, usually called $\varepsilon$ (epsilon): treat $v$ as zero if $|v| < \varepsilon$. The tolerance has to fit the size of the numbers. A cross product of vectors of length $L$ with relative rounding error $10^{-16}$ can be off by about $10^{-16}L^2$. So for coordinates up to $10^4$ something like $\varepsilon = 10^{-7}$ is reasonable for cross products, while for coordinates up to $1$ it could be far smaller. If the input has a fixed number of decimals, such as two, multiply everything by $100$, read integers, and avoid the question.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Skipping the touching cases.} Two segments that share only an endpoint, or that lie on one line and overlap, do meet. Read the statement to see whether touching counts.
+\item \textbf{Multiplying two cross products.} \code{cross(..) * cross(..) < 0} overflows. Take signs first.
+\item \textbf{Zero-length segments.} If $a = b$, every orientation \code{cross(a, b, p)} is $0$, and the formula for the distance to a line divides by $0$. The listings say which functions allow it.
+\item \textbf{Using \code{double} for squared distances} and comparing with \code{==}. Keep them as \code{long long}.
+\item \textbf{The direction of the $y$-axis.} On a screen or a grid with rows numbered downwards, left and right swap.
+\item \textbf{\code{acos} of a number just above 1.} If you really need an angle, use \code{atan2(cross, dot)}. It gives the signed angle and never fails for non-zero vectors.
+\end{itemize}
+\end{pitfall}
+
+\section{Rotating a vector}
+
+Turning $v = (x, y)$ counterclockwise by $90^\circ$ gives $(-y, x)$. You can check it with the two products: the dot product $x\cdot(-y) + y\cdot x$ is $0$, and the cross product $x\cdot x - y\cdot(-y) = x^2 + y^2$ is positive, so the new vector is at a right angle and on the left. It has the same length.
+
+For a general angle $\varphi$, note that $v = x\,(1, 0) + y\,(0, 1)$. Turning $(1, 0)$ gives $(\cos\varphi, \sin\varphi)$, and turning $(0, 1)$ gives that vector turned a further $90^\circ$, which is $(-\sin\varphi, \cos\varphi)$. Adding the pieces,
+\[ (x\cos\varphi - y\sin\varphi,\ \ x\sin\varphi + y\cos\varphi). \]
+Rotation by $90^\circ$ keeps integers, so it is often the better tool. A dot product with $v$, for example, is a cross product with $v$ turned by $90^\circ$.
+
+Sorting vectors by their direction also needs no angles. That is in \chref{sweep-line-geometry}, where it is used for angular sweeps.
+
+\begin{problems}
+\prob{CSES}{Point Location Test}{https://cses.fi/problemset/task/2189}{Easy}
+\prob{AtCoder}{Collinearity}{https://atcoder.jp/contests/abc181/tasks/abc181_c}{Easy}
+\prob{Codeforces}{Where do I Turn?}{https://codeforces.com/problemset/problem/227/A}{1300}
+\prob{CSES}{Line Segment Intersection}{https://cses.fi/problemset/task/2190}{Medium}
+\prob{Codeforces}{Crazy Town}{https://codeforces.com/problemset/problem/498/A}{1700}
+\prob{Kattis}{Line Segment Distance}{https://open.kattis.com/problems/segmentdistance}{Medium}
+\prob{Kattis}{White Water Rafting}{https://open.kattis.com/problems/rafting}{Medium}
+\prob{Codeforces}{Peter and Snow Blower}{https://codeforces.com/problemset/problem/613/A}{1900}
+\prob{Codeforces}{Power Transmission (Hard Edition)}{https://codeforces.com/problemset/problem/1163/C2}{1900}
+\prob{Kattis}{Line Segment Intersection}{https://open.kattis.com/problems/segmentintersection}{Medium}
+\prob{Codeforces}{Point Ordering}{https://codeforces.com/problemset/problem/1254/C}{2300}
+\end{problems}
