@@ -6,7 +6,7 @@ using namespace std;
 int chromaticNumber(const vector<int>& adj) {
     int n = adj.size(), full = 1 << n;
     if (n == 0) return 0;
-    const long long P = 1'000'000'007;
+    const long long P = 1000000007;
     vector<int> sets(full, 1), power(full);  // sets[S]: independent subsets of S
     for (int S = 1; S < full; S++) {
         int v = __builtin_ctz(S), rest = S & (S - 1);
