@@ -192,7 +192,7 @@ Every permutation of $1,\dots,n$ comes from exactly one sequence of moves that e
 Take a permutation. For each $x$, hiding the values above $x$ gives a definite ordered list of blocks. Going from the list for $x-1$ to the list for $x$ adds the single element $x$, and its two neighbours are either visible already or not. That determines which move was made and in which place, so there is at most one sequence of moves. That sequence consists of legal moves, so there is at least one. In the other direction, a sequence of moves ending with one block gives one row containing every value once.
 \end{proof}
 
-Let $f_x[j][m]$ be the number of ways after placing $1,\dots,x$ to have $j$ blocks and $m$ merges so far. The answer is $f_n[1][k]$. There seem to be $n^3$ states. However, for each fixed $x$, all entries with $j+m>x$ are zero, and the total work over all $x$ is $O(n^3)$ with a small constant.
+Let $f_x[j][m]$ be the number of ways after placing $1,\dots,x$ to have $j$ blocks and $m$ merges so far. The answer is $f_n[1][k]$. For each $x$ only the states with $j+m\le x$ can be non-zero, so there are $O(n^2)$ of them, and the total work over all $x$ is $O(n^3)$.
 
 \begin{example}[Worked example: $n=3$]
 \begin{center}\small
@@ -264,7 +264,7 @@ Over all 6 orders the roughness is 3 for $1,3,4$ and $4,3,1$, it is 4 for $1,4,3
 
 \cppfile{counting-dp/smooth_orders.hpp}{Counting orders with small total difference}
 
-The same block picture works when we want the \emph{best} order instead of the number of orders. Replace $+$ by $\max$ or $\min$, ignore the numbers of ways except to check that they are not zero, and charge each value according to how many of its neighbours are smaller.
+The same block picture also works when we want the \emph{best} order instead of the number of orders. Keep the best value for each state instead of a count, and use the numbers of ways only to check that a move is possible.
 
 \begin{pitfall}
 \begin{itemize}
