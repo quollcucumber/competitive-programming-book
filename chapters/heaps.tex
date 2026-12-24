@@ -1,0 +1,288 @@
+\chapter{Heaps and Priority Queues}\label{ch:heaps}
+\chapterinfo{2}{\chref{complexity}, \chref{cpp-toolkit}}{$O(\log n)$ to insert or remove the minimum, $O(1)$ to read it, $O(n)$ to build}
+
+Tasks arrive over time, each with a number saying how urgent it is, and whenever we are free we want the most urgent one. A structure that supports ``insert a value'' and ``take out the smallest value'' is called a \emph{priority queue}.
+
+Two simple attempts fail in opposite ways. In an unsorted array, inserting is instant, but finding the smallest of $n$ values means reading all $n$. In a sorted array the smallest is easy to find, but an insertion has to shift up to $n$ values to make room. With $200\,000$ of each operation, both need around $10^{10}$ steps in the worst case.
+
+A sorted array does more than we asked for: it knows the complete order, although we only ever want the first element. A heap keeps just enough order to find the minimum and to repair itself cheaply when the minimum leaves.
+
+\section{The binary heap}
+
+A \emph{binary tree} is made of nodes, where each node has at most two \emph{children} below it, called left and right. A node is the \emph{parent} of its children, the node at the top is the \emph{root}, and a node with no children is a \emph{leaf}. The \emph{subtree} of a node is that node with everything below it.
+
+A \emph{binary min-heap} is a binary tree with one value, or \emph{key}, in each node and two properties:
+\begin{itemize}
+\item \textbf{Order.} No node has a smaller key than its parent.
+\item \textbf{Shape.} Every level is full, except perhaps the last, which is filled from the left.
+\end{itemize}
+Walking down from the root, keys never get smaller, so the minimum is at the root. Nothing is promised about two nodes in different branches.
+
+The shape property means that no pointers are needed. Number the nodes level by level, from left to right, starting with 0 at the root, and store the key of node $i$ in \code{h[i]}.
+
+\begin{center}
+\begin{tikzpicture}[nd/.style={circle,draw=ink!60,fill=soft,minimum size=0.72cm,inner sep=0pt,font=\small},ix/.style={font=\scriptsize,text=accent},cell/.style={draw=ink!50,minimum size=0.66cm,font=\small}]
+\foreach \i/\v/\x/\y in {0/2/0/0,1/5/-1.6/-1,2/3/1.6/-1,3/9/-2.4/-2,4/6/-0.8/-2,5/8/0.8/-2,6/4/2.4/-2}{
+ \node[nd] (n\i) at (\x,\y){\v};\node[ix] at (\x+0.52,\y+0.18){\i};}
+\foreach \a/\b in {0/1,0/2,1/3,1/4,2/5,2/6}\draw[ink!60] (n\a)--(n\b);
+\foreach \v [count=\i from 0] in {2,5,3,9,6,8,4}{\node[cell,fill=white] at (4.6+\i*0.66,-1){\v};\node[ix] at (4.6+\i*0.66,-0.45){\i};}
+\node[font=\small] at (6.6,-1.75){the array \code{h}};
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}
+The children of node $i$ are nodes $2i+1$ and $2i+2$, so the parent of node $i > 0$ is node $\lfloor (i-1)/2 \rfloor$. Here $\lfloor x \rfloor$ means $x$ rounded down.
+\end{claim}
+\begin{proof}
+Node 0 has the children 1 and 2. In level order, the children of node $i+1$ come directly after the children of node $i$. (At the end of a level this is still true: the next level's first node comes next, and its children start the level after that.) So the left child's number grows by 2 each time $i$ grows by 1, which gives $2i+1$.
+\end{proof}
+
+How deep is the tree? If the last level has depth $d$, with the root at depth 0, all levels above are full and hold $1 + 2 + \dots + 2^{d-1} = 2^d - 1$ nodes. At least one more node is on the last level, so the number of nodes $n$ satisfies $n \ge 2^d$, which means $d \le \log_2 n$. For a million elements the tree has depth 19.
+
+\subsection{Inserting}
+
+The shape leaves only one place for a new node: the next free position, at the end of the array. Put the new key $x$ there. The order may now be broken, but only between $x$ and its parent. If the parent is larger, swap the two and look again one level higher. This is called \emph{sifting up}.
+
+\begin{claim}
+After sifting up, the order property holds everywhere.
+\end{claim}
+\begin{proof}
+We keep this true: if $x$ is at node $i$, the only pair of parent and child that can be in the wrong order is the one of $i$ and its parent, and every key below $i$ is at least as large as the key of $i$'s parent. Before the first swap $x$ is a leaf, so this holds.
+
+Suppose the parent $p$ of $i$ holds a key $y > x$, and we swap. Now $y$ is at node $i$. The keys below it are at least $y$ by the second half of the statement, so that part is in order. The other child of $p$ was at least $y$, hence larger than $x$. The only pair left to doubt is $p$ with its own parent $g$. Finally, everything below $p$ was in order with $g$'s key before: $y$ and all the other old keys are at least as large as the key at $g$. So the statement holds with $p$ in place of $i$.
+
+We stop when $x$ is at the root or is not smaller than its parent. Then no pair is wrong.
+\end{proof}
+
+\subsection{Removing the minimum}
+
+The root has to go, but the shape says that the position to disappear is the last one. So move the last key into the root and delete the last position. The key now at the root is probably too large. Compare it with its children, and if one of them is smaller, swap with the \emph{smaller} of the two. Repeat one level lower. This is \emph{sifting down}. Taking the smaller child is essential: it becomes the parent of the other child, so it must not be the larger one.
+
+\begin{example}
+Start with the heap in the picture above and remove the minimum, 2. The last key, 4, moves to the root. Its children are 5 and 3, so it swaps with 3. Now its only child is 8, which is larger, so it stays.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.82,nd/.style={circle,draw=ink!60,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},hot/.style={nd,fill=warm,draw=accent}]
+\newcommand{\hp}[8]{\begin{scope}[xshift=#1cm]
+ \foreach \i/\v/\x/\y/\s in {0/#2/0/0/#7,1/#3/-1.1/-1/nd,2/#4/1.1/-1/#8,3/9/-1.7/-2/nd,4/6/-0.5/-2/nd,5/#5/0.6/-2/nd}\node[\s] (n\i) at (\x,\y){\v};
+ \foreach \a/\b in {0/1,0/2,1/3,1/4,2/5}\draw[ink!60] (n\a)--(n\b);\node[font=\small] at (0,-2.9){#6};\end{scope}}
+\hp{0}{4}{5}{3}{8}{4 moved to the root}{hot}{nd}
+\draw[-{Stealth},thick,accent] (2.2,-1)--(3.6,-1);
+\hp{6}{3}{5}{4}{8}{swapped with 3, done}{nd}{hot}
+\end{tikzpicture}
+\end{center}
+
+As an array, $[2,5,3,9,6,8,4]$ became $[3,5,4,9,6,8]$. If we insert 1 into the \emph{original} heap instead, it starts at position 7 and passes 9, 5 and 2 on its way to the root, giving $[1,2,3,5,6,8,4,9]$.
+\end{example}
+
+The order is restored for the same kind of reason as before. While $x$ sinks, the only pairs that can be wrong are those of $x$ with its children. After a swap with the smaller child $c$, the key $c$ is above $x$ and above the other child, both of which are at least $c$, and it is not smaller than the key above it because it was already below that key.
+
+Both operations do a constant amount of work per level, so they take $O(\log n)$.
+
+\section{Building a heap in linear time}
+
+Given $n$ keys at once, we could insert them one by one. If they come in decreasing order, each new key travels all the way to the root, and the total is about $n \log_2 n$.
+
+There is a better way. Put the keys in the array in any order. Then go through the nodes from the last one to the first, and sift each one down. When we reach node $i$, its children have larger numbers, so their subtrees are heaps already, and sifting $i$ down makes a heap out of its subtree. After node 0 the whole array is a heap. The leaves have nothing below them, so we may start at the last node with a child, which is $\lfloor n/2\rfloor - 1$.
+
+\begin{example}
+Take the keys $[7,4,6,1,3,2]$, so $n = 6$ and we start at $i = 2$.
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}
+\toprule
+$i$ & what happens & array afterwards\\\midrule
+2 & 6 swaps with its child 2 & $[7,4,2,1,3,6]$\\
+1 & 4 swaps with its smaller child 1 & $[7,1,2,4,3,6]$\\
+0 & 7 swaps with 1, then with 3 & $[1,3,2,4,7,6]$\\\bottomrule
+\end{tabular}
+\end{center}
+Four swaps were enough.
+\end{example}
+
+One sift can take $\log_2 n$ steps, so the total is at most $O(n\log n)$. That is true, and too pessimistic. Most nodes are close to the bottom and cannot sink far.
+
+\begin{claim}
+Building a heap this way takes $O(n)$ time.
+\end{claim}
+\begin{proof}
+Let the \emph{height} of a node be the number of steps on the longest path from it down to a leaf. A key starting at height $k$ is swapped at most $k$ times, so we want to know how many nodes have height $k$.
+
+By the shape property, the subtree of a node of height $k$ has all its levels full except possibly the lowest. It contains at least $2^k - 1$ nodes on the full levels and at least one below, so at least $2^k$ nodes. Two different nodes of the same height are never above one another, so their subtrees do not overlap. Therefore at most $n/2^k$ nodes have height $k$, and the number of swaps is at most
+\[ \sum_{k\ge 1} k\cdot\frac{n}{2^k} = n\left(\frac12 + \frac24 + \frac38 + \frac4{16} + \dots\right) = 2n. \]
+To see that the sum in brackets is 2, write each term $k/2^k$ as $k$ copies of $1/2^k$ and add them up in another order: $(\frac12 + \frac14 + \frac18 + \dots) + (\frac14 + \frac18 + \dots) + (\frac18 + \dots) + \dots = 1 + \frac12 + \frac14 + \dots = 2$.
+\end{proof}
+
+\cppfile{heaps/binary_heap.hpp}{A binary min-heap}
+
+Removing the minimum cannot be made $O(1)$ in the same spirit. Building a heap and removing everything produces the keys in sorted order, and sorting by comparisons needs about $n\log_2 n$ of them (\chref{sorting}). This way of sorting is called heapsort.
+
+In a contest you use \code{std::priority\_queue}. It is a \emph{max}-heap: \code{top()} is the largest element. For a min-heap write \code{priority\_queue<T, vector<T>, greater<T>{}>}. Constructing it from a pair of iterators builds it in $O(n)$.
+
+\section{Deleting something that is not on top}
+
+\code{std::priority\_queue} cannot delete an arbitrary element. The trick is to be lazy: write down that the element is dead, and do nothing until it comes to the top. As long as it is buried inside the heap, it does no harm, because we only ever read the top.
+
+If deletions are given by value, keep a second heap with all the values that should be deleted. Call the heaps \emph{alive} and \emph{dead}. Before reading the top, compare the two tops. While they are equal, pop both.
+
+\begin{claim}
+If every erased value was present when it was erased, then after this cleaning the top of \emph{alive} is the smallest value that has not been erased.
+\end{claim}
+\begin{proof}
+The dead values are always part of the alive heap, counted with repetitions: that is the assumption, and popping an equal pair keeps it true. So the top $d$ of \emph{dead} is also somewhere in \emph{alive}, which means that the top $a$ of \emph{alive} satisfies $a \le d$. If $a < d$, then $a$ is smaller than every dead value, so it is not dead and is the true minimum. If $a = d$, one copy of $a$ is dead, and removing the pair is right.
+\end{proof}
+
+Every value is pushed at most once into each heap and popped at most once from each, so $q$ operations cost $O(q\log q)$ in total. A single \code{top} may be slow if a lot of rubbish has collected, but that cost was paid for by the earlier deletions.
+
+\cppfile{heaps/erasable_heap.hpp}{Heap with deletion by value}
+
+The same idea works in another form when the key of an object changes over time. Push a new pair (key, object) at every change and leave the old pairs where they are. When a pair comes to the top, compare it with the object's current key and throw it away if they differ. The usual implementation of Dijkstra's algorithm (\chref{dijkstra}) does this.
+
+A \code{multiset} can do all of the above and more, in the same $O(\log n)$. Heaps are typically a few times faster and use less memory.
+
+\section{Running median}
+
+Numbers arrive one at a time. After each one we want the \emph{median} of all numbers so far: the one in the middle when they are sorted. For $m$ numbers, we take the element with rank $\lceil m/2 \rceil$, where rank 1 is the smallest and $\lceil x\rceil$ means $x$ rounded up. For $m = 4$ this is the second smallest.
+
+A heap gives us the end of an order and we want the middle. So cut the sorted order in the middle. The left half needs its largest element at hand, and the right half its smallest, and those are jobs for two heaps.
+
+\begin{center}
+\begin{tikzpicture}[box/.style={draw=ink!50,minimum width=3.4cm,minimum height=0.8cm,font=\small}]
+\node[box,fill=soft] (l) at (0,0){\code{low}: smaller half};\node[box,fill=mint] (h) at (4.4,0){\code{high}: larger half};
+\draw[-{Stealth},accent] (1.55,-1.05) node[below,font=\small]{largest on top = median}--(1.55,-0.42);
+\draw[-{Stealth},accent] (2.9,1.0) node[above,font=\small]{smallest on top}--(2.9,0.42);
+\end{tikzpicture}
+\end{center}
+
+We keep two promises. Every number in \code{low} is at most every number in \code{high}, and \code{low} holds as many numbers as \code{high} or one more. Then \code{low} has exactly $\lceil m/2\rceil$ elements, and its largest is the median. A new number goes to the side where it belongs, found by comparing with the top of \code{low}. If the sizes are now wrong, moving one top across repairs them, and the first promise survives because the element that moves is the one next to the cut.
+
+\begin{example}
+Insert 5, 2, 8, 1, 4.
+\begin{center}\small
+\begin{tabular}{@{}cllllc@{}}
+\toprule
+new & goes to & moved across & \code{low} & \code{high} & median\\\midrule
+5 & \code{low} & & 5 & empty & 5\\
+2 & \code{low} & 5 to \code{high} & 2 & 5 & 2\\
+8 & \code{high} & 5 to \code{low} & 2, 5 & 8 & 5\\
+1 & \code{low} & 5 to \code{high} & 1, 2 & 5, 8 & 2\\
+4 & \code{high} & 4 to \code{low} & 1, 2, 4 & 5, 8 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\cppfile{heaps/running_median.hpp}{Median of a growing collection}
+
+Nothing here is special to the middle. Any fixed cut works, for instance ``the $k$ largest'' against the rest, and you can keep the sum of each side as you move elements across.
+
+\section{Merging many sorted lists}
+
+Given $k$ sorted lists with $n$ elements in total, we want one sorted list. The next element of the output is always the first unused element of one of the lists, so there are only $k$ candidates at any time. Looking at all of them for each output costs $O(nk)$. Keep the candidates in a heap instead: take out the smallest, and put in its successor from the same list. The heap never holds more than $k$ elements, so the total time is $O(k + n\log k)$.
+
+\begin{example}
+Merge $[1,6]$, $[2,3,9]$ and $[4]$. The heap starts as $\{1,2,4\}$. We take 1 and add 6: $\{2,4,6\}$. Take 2, add 3: $\{3,4,6\}$. Take 3, add 9: $\{4,6,9\}$. Take 4, whose list is finished: $\{6,9\}$. Then come 6 and 9.
+\end{example}
+
+\cppfile{heaps/kway_merge.hpp}{Merging $k$ sorted lists}
+
+The lists do not have to exist in memory. Suppose $a$ and $b$ are sorted arrays with $k$ elements each, and we want the $k$ smallest of the $k^2$ sums $a[i] + b[j]$. For each fixed $i$, the sums $a[i] + b[0] \le a[i] + b[1] \le \dots$ form a sorted list. Merge these $k$ lists and stop after $k$ outputs. The time is $O(k\log k)$, and most sums are never computed.
+
+\section{Heaps that can be merged}
+
+Now suppose there are many heaps, and sometimes two of them have to become one. With binary heaps the best simple method is to insert the elements of the smaller heap into the larger one. Over a whole run this costs $O(n\log^2 n)$, as \chref{small-to-large} proves. By giving up the strict shape, we can merge in $O(\log n)$.
+
+\subsection{Leftist heaps}
+
+Keep the order property and allow any tree shape. How would we merge two heaps with roots $a$ and $b$? The smaller root, say $a$, must be the root of the result. That leaves $a$'s two subtrees and the whole heap $b$ to be placed under $a$, where there are only two places. So merge one of the subtrees with $b$, using the same method again. If we always go into the right subtree, the time depends only on how long the path is that starts at the root and always goes right. Let us call it the \emph{right spine}. We have to keep right spines short, and we are free to swap the two children of any node, since the order property does not care about left and right.
+
+For a node $v$, let $\mathrm{dist}(v)$ be the number of nodes on the shortest way down from $v$ to a missing child, counting $v$. A leaf has $\mathrm{dist} = 1$, and we set $\mathrm{dist} = 0$ for a missing node. A heap is \emph{leftist} if at every node the left child has at least the $\mathrm{dist}$ of the right child. The shortest way out then always goes right, so
+\[ \mathrm{dist}(v) = \mathrm{dist}(\text{right child of }v) + 1, \]
+and $\mathrm{dist}(v)$ is also the number of nodes on the right spine from $v$.
+
+\begin{claim}
+If the root of a tree has $\mathrm{dist} = d$, the tree has at least $2^d - 1$ nodes. So a leftist heap with $n$ nodes has at most $\log_2(n+1)$ nodes on its right spine.
+\end{claim}
+\begin{proof}
+Every way down from the root to a missing child passes at least $d$ nodes. So no node is missing on the first $d$ levels, and those have $1 + 2 + \dots + 2^{d-1} = 2^d - 1$ nodes.
+\end{proof}
+
+The left side may be extremely deep. That does not matter, since no operation ever walks down there.
+
+\begin{example}
+We merge a heap with root 1 and one with root 2. The small number next to a node is its $\mathrm{dist}$.
+\begin{center}
+\begin{tikzpicture}[scale=0.8,nd/.style={circle,draw=ink!60,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},b/.style={nd,fill=mint},d/.style={font=\scriptsize,text=accent},lab/.style={font=\small}]
+\newcommand{\nn}[6]{\node[#1] (#2) at (#3,#4){#5};\node[d] at (#3+0.5,#4+0.2){#6};}
+\nn{nd}{a}{0}{0}{1}{2}\nn{nd}{b}{-0.9}{-1.1}{3}{1}\nn{nd}{c}{0.9}{-1.1}{6}{1}\nn{nd}{e}{-1.5}{-2.2}{8}{1}
+\draw[ink!60] (a)--(b)--(e) (a)--(c);
+\nn{b}{f}{3.6}{0}{2}{2}\nn{b}{g}{2.8}{-1.1}{7}{1}\nn{b}{h}{4.4}{-1.1}{5}{1}\draw[ink!60] (f)--(g) (f)--(h);
+\node[lab] at (1.7,-4.1){before};
+\draw[-{Stealth},thick,accent] (5.5,-1.1)--(6.7,-1.1);
+\begin{scope}[xshift=10.3cm]
+\nn{nd}{A}{0}{0}{1}{2}\nn{b}{B}{-1.3}{-1.1}{2}{2}\nn{nd}{C}{1.3}{-1.1}{3}{1}\nn{nd}{D}{0.6}{-2.2}{8}{1}
+\nn{b}{E}{-2.2}{-2.2}{7}{1}\nn{b}{F}{-0.6}{-2.2}{5}{1}\nn{nd}{G}{-1.3}{-3.3}{6}{1}
+\draw[ink!60] (A)--(B)--(E) (B)--(F)--(G) (A)--(C)--(D);\node[lab] at (0,-4.1){after};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}
+\item $1 < 2$, so 1 is the root. Merge its right subtree, the single node 6, with the heap of 2.
+\item $2 < 6$, so 2 is on top. Merge its right subtree, the node 5, with 6.
+\item $5 < 6$, so 5 is on top. Its right side is empty, so 6 goes there. Now the right $\mathrm{dist}$ is 1 and the left is 0, so we swap: 6 becomes the left child.
+\item Back at 2: left child 7 and right child 5 both have $\mathrm{dist}$ 1, nothing to swap. The $\mathrm{dist}$ of 2 is 2.
+\item Back at 1: the right child 2 has $\mathrm{dist}$ 2 and the left child 3 only 1, so we swap.
+\end{enumerate}
+\end{example}
+
+Each recursive call moves one step down one of the two right spines, so merging heaps with $n_1$ and $n_2$ nodes takes at most $\log_2(n_1+1) + \log_2(n_2+1)$ calls. On the way back, each visited node has its children compared, swapped if necessary, and its $\mathrm{dist}$ recomputed. Nodes that were not visited have not changed. Everything else is a merge as well: to insert, merge with a heap of one node, and to remove the minimum, merge the two children of the root.
+
+\cppfile{heaps/leftist_heap.hpp}{Leftist heaps}
+
+The nodes above a merged part keep their identity, so a heap can also carry a pending change for all its keys, such as ``add 5 to everything'', stored at the root and passed on to the children whenever a node is opened. This is the technique of \chref{lazy-propagation}, and the algorithm in \chref{directed-mst} depends on it.
+
+\subsection{Pairing heaps}
+
+A pairing heap is even less organised. A node may have any number of children, kept as a linked list: \code{child} is the first one, and \code{sibling} leads to the next. Merging compares the two roots and hangs the larger one under the smaller one as a new first child. That is $O(1)$, and so is inserting.
+
+The work was only postponed. When the root is removed, its children are left over, possibly a lot of them, and must become one heap. We do this in two passes. First merge them in pairs: the first with the second, the third with the fourth, and so on. Then go through the resulting heaps from the last to the first and merge them into one.
+
+\begin{center}
+\begin{tikzpicture}[nd/.style={circle,draw=ink!60,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},lab/.style={font=\small}]
+\foreach \v/\x in {4/0,7/0.75,3/1.5,9/2.25,6/3}\node[nd] at (\x,0){\v};\node[lab] at (1.5,-2.7){children of the old root};
+\draw[-{Stealth},thick,accent] (3.6,0)--node[above,font=\scriptsize]{pass 1}(4.7,0);
+\begin{scope}[xshift=5.4cm]\node[nd] (a) at (0,0){4};\node[nd] (b) at (0,-0.95){7};\node[nd] (c) at (0.9,0){3};\node[nd] (d) at (0.9,-0.95){9};\node[nd] at (1.8,0){6};\draw[ink!60] (a)--(b) (c)--(d);\node[lab] at (0.9,-2.7){pairs};\end{scope}
+\draw[-{Stealth},thick,accent] (7.8,0)--node[above,font=\scriptsize]{pass 2}(8.9,0);
+\begin{scope}[xshift=10.4cm]\node[nd] (r) at (0,0){3};\node[nd] (x) at (-0.85,-0.95){4};\node[nd] (y) at (0,-0.95){6};\node[nd] (z) at (0.85,-0.95){9};\node[nd] (w) at (-0.85,-1.9){7};\draw[ink!60] (r)--(x)--(w) (r)--(y) (r)--(z);\node[lab] at (0,-2.7){one heap};\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Here pass 2 first merges 3 with 6, so 6 goes under 3, and then 4 with 3, so 4 goes under 3.
+
+A single removal can cost $n$ steps, for example right after $n$ insertions in increasing order. The pairs ensure that such a wide root does not stay wide: after each expensive removal the number of children is roughly halved. The inventors of the structure (Fredman, Sedgewick, Sleator and Tarjan, 1986) proved that every operation takes $O(\log n)$ amortised time. The proof uses the same potential as splay trees (\chref{splay-tree}), and we do not give it here. If you prefer something fully proved in this book, use the leftist heap; in practice the pairing heap is usually at least as fast.
+
+\cppfile{heaps/pairing_heap.hpp}{Pairing heaps}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Max or min.} \code{priority\_queue<int>} has the largest on top. Pushing negated values also works, but do not forget to negate again when reading.
+\item \textbf{Comparators are the wrong way round.} A comparator \code{cmp(a, b)} for \code{priority\_queue} says that \code{a} comes out \emph{after} \code{b}.
+\item \textbf{Keys that change inside the heap.} If a comparator looks up values in an outside array and you change that array, the heap is silently broken. Store the key in the element.
+\item \textbf{Lazy deletion of something absent.} The two-heap version is wrong if you erase a value that is not there. The value stays in \emph{dead} and kills a later insertion.
+\item \textbf{Using a root after a merge.} After \code{r = merge(a, b)} the names \code{a} and \code{b} no longer stand for whole heaps. Store \code{r}. To know which heap a given element is in, use a disjoint set union (\chref{dsu}) next to the heaps.
+\item \textbf{A merged heap with itself.} \code{merge(a, a)} makes a node its own descendant and never ends.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Powering the Hero (hard version)}{https://codeforces.com/problemset/problem/1800/C2}{1100}
+\prob{AtCoder}{Powerful Discount Tickets}{https://atcoder.jp/contests/abc141/tasks/abc141_d}{Easy}
+\prob{CSES}{Room Allocation}{https://cses.fi/problemset/task/1164}{Easy}
+\prob{Kattis}{Cookie Selection}{https://open.kattis.com/problems/cookieselection}{Medium}
+\prob{Codeforces}{Potions (Hard Version)}{https://codeforces.com/problemset/problem/1526/C2}{1600}
+\prob{Codeforces}{Heap Operations}{https://codeforces.com/problemset/problem/681/C}{1600}
+\prob{AtCoder}{3N Numbers}{https://atcoder.jp/contests/arc074/tasks/arc074_b}{Medium}
+\prob{CSES}{Sliding Window Median}{https://cses.fi/problemset/task/1076}{Medium}
+\prob{Library Checker}{Double-Ended Priority Queue}{https://judge.yosupo.jp/problem/double_ended_priority_queue}{Medium}
+\prob{Codeforces}{Voting (Hard Version)}{https://codeforces.com/problemset/problem/1251/E2}{2400}
+\prob{Codeforces}{Buy Low Sell High}{https://codeforces.com/problemset/problem/865/D}{2400}
+\prob{oj.uz}{Last supper}{https://oj.uz/problem/view/IOI12_supper}{Hard}
+\end{problems}

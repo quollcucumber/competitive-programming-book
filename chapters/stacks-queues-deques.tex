@@ -1,0 +1,245 @@
+\chapter{Stacks, Queues, Deques and Linked Lists}\label{ch:stacks-queues-deques}
+\chapterinfo{1}{\chref{complexity}, \chref{cpp-toolkit}}{$O(1)$ per operation, amortised for growing arrays and for queues that keep an aggregate}
+
+This chapter is about keeping a sequence while elements arrive and leave. An array makes that easy at one end and expensive everywhere else: deleting the first of $n$ elements means moving the other $n-1$ one place to the left. With $n = 200\,000$ and as many deletions, that is about $2\cdot 10^{10}$ moves.
+
+Each structure here gives up something in return for speed. A \emph{stack} can only be changed at one end. A \emph{queue} takes elements in at the back and lets them out at the front. A \emph{deque} (double-ended queue, said ``deck'') allows both at both ends. A \emph{linked list} can be changed in the middle, but you can no longer jump to the $i$-th element.
+
+C++ has all of them ready-made. It is still worth building each once, because the contest versions often need one extra feature that the library lacks.
+
+\section{Arrays that grow}
+
+A block of memory has a fixed size, chosen when it is requested. So how can \code{vector} accept as many elements as you like? It holds a block that is larger than it needs, and when the block is full it asks for a bigger one and copies everything over. The number of elements stored is the \emph{size}, and the number of slots in the block is the \emph{capacity}.
+
+The question is how much bigger the new block should be. Suppose we add 1000 slots each time and push $n = 10^6$ elements. The copies cost $1000 + 2000 + 3000 + \dots$, with about $1000$ terms, which is about $5\cdot 10^8$ element copies. In general that total grows like $n^2$. Doubling behaves very differently.
+
+\begin{claim}
+Starting from an empty array and doubling the capacity whenever the array is full, $n$ pushes cause fewer than $2n$ element copies in total.
+\end{claim}
+\begin{proof}
+A copy of the whole array happens when the size equals the capacity, and the capacity is always a power of two. So the copies move $1, 2, 4, \dots, 2^j$ elements, where $2^j$ is the last size at which the array was full before the $n$-th push, and therefore $2^j < n$. The sum is
+\[ 1 + 2 + 4 + \dots + 2^j = 2^{j+1} - 1 < 2n. \qedhere \]
+\end{proof}
+
+A single push can still cost $n$ copies. Averaged over all pushes the price is at most 2 copies each, and we say that a push takes $O(1)$ \emph{amortised} time. Another way to see it: each time an element is pushed, put two coins aside. When a block of capacity $c$ fills up, at least $c/2$ elements have been pushed since the last copy, so there are at least $c$ coins to pay for copying $c$ elements.
+
+\cppfile{stacks-queues-deques/growing_array.hpp}{A minimal \code{vector}}
+
+Copying to a new block also explains a common crash. A pointer, reference or iterator into a \code{vector} points into the old block, so it is dead after a push that made the block move. If you know the final size, call \code{reserve(n)} first.
+
+\section{Stacks and bracket matching}
+
+With a stack, the element that comes out is always the one that went in last. A \code{vector} is already a stack: use \code{push\_back}, \code{back} and \code{pop\_back}. Any process with nesting, where the thing opened last has to be finished first, is a good fit. Function calls work this way, and so do brackets.
+
+Take a string $s$ made of the characters \code{()[]\{\}}. Call a string \emph{balanced} if it can be built with these rules: the empty string is balanced; if $A$ is balanced, so are $(A)$, $[A]$ and $\{A\}$; if $A$ and $B$ are balanced, so is $AB$. We want to know whether $s$ is balanced, and which brackets belong together.
+
+Counting is not enough: \code{([)]} has the right number of everything, but it is not balanced. What we need when a closing bracket arrives is the latest opening bracket that is still waiting for its partner. ``Latest'' is what a stack gives us. Read $s$ from left to right, push the position of each opening bracket, and let each closing bracket take the top position from the stack. If the stack is empty, or the two are of different kinds, or something is left over at the end, $s$ is not balanced.
+
+\begin{example}
+Let $s = $ \code{([]\{\})}, with positions counted from 0. The stack is written with its top on the right.
+\begin{center}\small
+\begin{tabular}{@{}cclll@{}}
+\toprule
+$i$ & $s[i]$ & stack before & action & stack after\\\midrule
+0 & \code{(} & empty & push 0 & 0\\
+1 & \code{[} & 0 & push 1 & 0, 1\\
+2 & \code{]} & 0, 1 & matches position 1 & 0\\
+3 & \code{\{} & 0 & push 3 & 0, 3\\
+4 & \code{\}} & 0, 3 & matches position 3 & 0\\
+5 & \code{)} & 0 & matches position 0 & empty\\\bottomrule
+\end{tabular}
+\end{center}
+The stack ends empty and no step failed, so $s$ is balanced. For \code{([)]} the step $i=2$ fails: a \code{)} arrives while the top of the stack is a \code{[}.
+\end{example}
+
+\begin{claim}
+The algorithm accepts exactly the balanced strings.
+\end{claim}
+\begin{proof}
+\emph{A balanced string is accepted.} We show a little more: reading a balanced string never fails, and it leaves the stack as it was before, whatever was on it. This is true for the empty string. If it is true for $A$, then reading $(A)$ pushes one position, returns to that same stack after $A$, and removes that position with a bracket of the right kind; the same goes for the other two kinds. If it is true for $A$ and for $B$, reading one after the other also leaves the stack alone. These are all the ways to build a balanced string. Starting with an empty stack, we end with an empty stack.
+
+\emph{An accepted string is balanced.} Use induction on the length. If the string is not empty, look at its first closing bracket, at position $i$. Everything before it is an opening bracket and has been pushed, so its partner is at position $i-1$. Delete these two neighbours. The rest of the run is unchanged, so the shorter string is accepted too, and by induction it is balanced. Putting an adjacent pair such as \code{()} back into a balanced string keeps it balanced: if the pair goes in between $A$ and $B$ or at an end, use the rule for $AB$ (twice if needed), and if it goes inside $A$, repeat the argument for the shorter string $A$.
+\end{proof}
+
+Each position is pushed at most once and popped at most once, so the time is $O(n)$ for a string of length $n$.
+
+\cppfile{stacks-queues-deques/brackets.hpp}{Matching brackets of several kinds}
+
+If there is only one kind of bracket and you only need yes or no, the stack holds nothing of interest except its size, so a counter is enough. It goes up at \code{(} and down at \code{)}, it must never go below zero, and it must end at zero.
+
+A stack that is kept sorted by value answers questions such as ``where is the next greater element?''. That is the subject of \chref{monotonic-stack-queue}.
+
+\section{Queues and deques in a ring}
+
+For a queue in an array, there is no need to move elements when the front one leaves. Keep a variable \code{head} with the slot of the front element, and add 1 to it. The slots before \code{head} are now wasted, and the natural fix is to use them again when we run off the right end. The array becomes a ring.
+
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum size=0.75cm,font=\small},full/.style={cell,fill=soft},num/.style={font=\scriptsize,text=black!50}]
+\foreach \v/\s [count=\i from 0] in {G/full,H/full,{}/cell,{}/cell,{}/cell,D/full,E/full,F/full}{
+ \node[\s] (c\i) at (\i*0.75,0){\v};\node[num] at (\i*0.75,0.6){\i};}
+\node[font=\small,text=accent] (h) at (3.75,-1.0){\code{head} $=5$};\draw[-{Stealth},accent] (h)--(c5);
+\node[font=\small,text=accent] (e) at (1.5,-1.0){next \code{pushBack}};\draw[-{Stealth},accent] (e)--(c2);
+\draw[-{Stealth},ink] (c7.east) -- ++(0.4,0) -- ++(0,1.25) -| node[pos=0.25,above,font=\scriptsize]{wraps round} ($(c0.north)+(-0.7,0.3)$) |- (c0.west);
+\end{tikzpicture}
+\end{center}
+
+The picture shows a ring of capacity $C = 8$ holding the $5$ elements D, E, F, G, H in this order. Element number $i$ of the sequence, counting from 0, lives in slot $(\code{head} + i) \bmod C$. For example, element 3 (the G) is in slot $(5+3) \bmod 8 = 0$. Pushing at the front moves \code{head} one step to the left, so the ring is a deque and not only a queue.
+
+If $C$ is a power of two, the remainder modulo $C$ is given by the lowest $\log_2 C$ bits, so \code{x \& (C - 1)} computes it without a division. It also gives the right answer for $\code{head} - 1 = -1$, namely $C-1$, where C++'s \code{\%} would give $-1$.
+
+\cppfile{stacks-queues-deques/ring_deque.hpp}{A deque with fixed room}
+
+This version uses a fixed capacity because in most problems the number of pushes is known in advance. \code{std::deque} needs no such limit and is fine for almost everything, but it uses more memory per object: with $10^5$ separate deques of a few elements each, the overhead alone can break a memory limit, since common implementations reserve several hundred bytes even for an empty one.
+
+\section{A queue that knows its total}
+
+Here is a queue problem that the library does not solve. Elements enter at the back and leave at the front, and after each step we want some combined value of everything inside, such as the minimum or the greatest common divisor.
+
+Let us name what we need. An \emph{operation} $\circ$ takes two values and returns one. It is \emph{associative} if $(x \circ y) \circ z = x \circ (y \circ z)$ for all $x,y,z$, so that $x \circ y \circ z$ has a meaning without brackets. Minimum, gcd, sum, matrix product and string concatenation are all associative. For a sequence $x_1, \dots, x_m$ we call $x_1 \circ x_2 \circ \dots \circ x_m$ its \emph{fold}.
+
+If $\circ$ is addition, keep a running sum, add what enters and subtract what leaves. That needs an inverse operation, and the minimum has none: once 2 has been folded into $\min(2, 5) = 2$, nothing tells us that 5 was there.
+
+A \emph{stack} has no such trouble. Next to each element, store the fold of everything from the bottom up to it. Pushing computes one new fold from the previous one, and popping throws the top fold away, so the one below is valid again. The remaining question is how to make a queue out of stacks.
+
+\begin{idea}
+Use two stacks. New elements go on the \emph{back} stack. Elements leave from the \emph{front} stack. When the front stack is empty, turn the back stack over: pop its elements one by one and push them on the front stack. That reverses their order, so the oldest one lands on top, ready to leave.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[el/.style={draw=ink!60,fill=soft,minimum width=0.95cm,minimum height=0.55cm,font=\small},new/.style={el,fill=mint}]
+\newcommand{\stk}[3]{\draw[thick,ink] (#1-0.6,2.2)--(#1-0.6,-0.32)--(#1+0.6,-0.32)--(#1+0.6,2.2);\node[font=\small\sffamily] at (#1,-0.65){#2};\node[font=\scriptsize] at (#1,-1.0){#3};}
+\stk{0}{front}{empty}\stk{1.8}{back}{A came first}
+\node[new] at (1.8,0){A};\node[new] at (1.8,0.58){B};\node[new] at (1.8,1.16){C};
+\draw[-{Stealth},thick,accent] (2.9,0.9)--node[above,font=\small]{turn over}(4.9,0.9);
+\stk{6}{front}{A can leave}\stk{7.8}{back}{D arrives later}
+\node[el] at (6,0){C};\node[el] at (6,0.58){B};\node[el] at (6,1.16){A};\node[new] at (7.8,0){D};
+\draw[-{Stealth},accent] (6,1.5)--(6,2.75) node[above,font=\small]{pop};
+\draw[-{Stealth},accent] (7.8,2.75) node[above,font=\small]{push}--(7.8,0.4);
+\end{tikzpicture}
+\end{center}
+
+The queue, read from front to back, is the front stack from top to bottom followed by the back stack from bottom to top. So its fold is
+\[ (\text{fold of the front stack, top to bottom}) \circ (\text{fold of the back stack, bottom to top}). \]
+Watch the direction if $\circ$ is not commutative, meaning that $x \circ y$ and $y \circ x$ can differ. In the front stack a new element $x$ goes \emph{before} everything already there, so the new fold is $x \circ f$, where $f$ is the fold that was on top. In the back stack it goes after, giving $f \circ x$. The back stack is only ever popped when it is turned over completely, so for it one variable with the current fold is enough.
+
+\begin{example}
+Take $\circ = \min$. Stacks are written with the top on the right, and each entry of the front stack is written as element/fold.
+\begin{center}\small
+\begin{tabular}{@{}lllcl@{}}
+\toprule
+step & front stack & back stack & back fold & minimum of the queue\\\midrule
+push 4 & empty & 4 & 4 & 4\\
+push 2 & empty & 4, 2 & 2 & 2\\
+push 5 & empty & 4, 2, 5 & 2 & 2\\
+turn over & 5/5, 2/2, 4/2 & empty & & 2\\
+pop (4 leaves) & 5/5, 2/2 & empty & & 2\\
+push 3 & 5/5, 2/2 & 3 & 3 & $\min(2,3) = 2$\\
+pop (2 leaves) & 5/5 & 3 & 3 & $\min(5,3) = 3$\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\begin{claim}
+In any sequence of pushes and pops, starting with an empty queue, the total number of moves between the stacks is at most the number of pushes.
+\end{claim}
+\begin{proof}
+An element enters the back stack once, moves to the front stack at most once, and never goes back.
+\end{proof}
+
+So push and pop take $O(1)$ amortised operations, and asking for the fold uses at most one.
+
+\cppfile{stacks-queues-deques/fold_queue.hpp}{Queue with the fold of its contents}
+
+This is what you want for a sliding window (\chref{two-pointers}) whose condition involves an operation that cannot be undone. The window lets elements in on the right and out on the left, which is a queue. A gcd in a window costs one gcd per step this way, with no $\log n$ factor for a tree.
+
+\subsection{Both ends}
+
+If elements may also leave at the back, turning the \emph{whole} stack over is a bad idea. Take $m$ elements that are all in the back stack. A pop at the front moves all of them to the front stack, then a pop at the back moves the other $m-1$ back again, and so on. Every pop costs about $m$.
+
+Moving \emph{half} of them repairs this. When a pop finds its stack empty and the other stack holds $m$ elements, share them out so that both stacks get half, and compute the folds again.
+
+\begin{claim}
+With this rule, any sequence of $q$ operations on an initially empty deque does $O(q)$ work.
+\end{claim}
+\begin{proof}
+Let $\Phi$ be the difference between the two stack sizes, larger minus smaller. (A quantity like this, used to save up for later costs, is called a \emph{potential}.) It starts at 0 and is never negative. A push or a pop that does not rebuild changes $\Phi$ by exactly 1, up or down. A rebuild with $m$ elements costs $O(m)$ work, and it happens when one stack holds all $m$ and the other none, so $\Phi = m$ before it and $\Phi \le 1$ after it.
+
+So a rebuild of cost about $m$ lowers $\Phi$ by at least $m - 1$. In total $\Phi$ goes up by at most $q$ (the pushes and pops), so it can come down by at most $q$, and there are at most $q$ rebuilds. The sum of $m$ over all rebuilds is at most $q + q = 2q$.
+\end{proof}
+
+\cppfile{stacks-queues-deques/fold_deque.hpp}{Deque with the fold of its contents}
+
+\section{Linked lists}
+
+In a \emph{linked list} every element stores where its neighbours are. Give the elements the ids $1, \dots, n$, and keep two arrays: \code{next[v]} is the id of the element after $v$ and \code{prev[v]} the id of the one before. No pointers and no memory allocation are needed. If we know the id of an element, we can take it out by changing two numbers.
+
+\begin{center}
+\begin{tikzpicture}[nd/.style={draw=ink!60,fill=soft,minimum width=0.9cm,minimum height=0.65cm,font=\small},>=Stealth]
+\foreach \i/\n in {0/p,2/v,4/q}{\node[nd] (\n) at (\i,0){$\n$};}
+\draw[->,ink] ([yshift=3pt]p.east)--([yshift=3pt]v.west);\draw[->,ink] ([yshift=3pt]v.east)--([yshift=3pt]q.west);
+\draw[->,ink] ([yshift=-3pt]v.west)--([yshift=-3pt]p.east);\draw[->,ink] ([yshift=-3pt]q.west)--([yshift=-3pt]v.east);
+\node[font=\small] at (2,-1.15){before};
+\begin{scope}[xshift=7cm]
+\node[nd] (a) at (0,0){$p$};\node[nd,fill=black!10,text=black!45,draw=black!30] (b) at (2,0){$v$};\node[nd] (c) at (4,0){$q$};
+\draw[->,accent,thick] (a.north) to[bend left=28] node[above,font=\scriptsize]{\code{next[p] = q}} (c.north);
+\draw[->,accent,thick] (c.south) to[bend left=28] node[below,font=\scriptsize]{\code{prev[q] = p}} (a.south);
+\draw[->,black!35] (b.east)--(c.west);\draw[->,black!35] (b.west)--(a.east);
+\node[font=\small] at (2,-1.65){after \code{erase(v)}};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The first and last elements would need special cases, since they lack a neighbour. A dummy element with id 0 removes those cases. It sits between the last element and the first, so the list becomes a circle, and every real element always has two neighbours.
+
+Look at the grey arrows in the picture. After the erasure, $v$ still remembers $p$ and $q$. If $p$ and $q$ are neighbours again at some later moment, we can put $v$ back with two assignments. When erasures are undone in the reverse of the order in which they were made, this is always the case, because everything that changed after $v$ was erased has already been undone. Knuth's ``dancing links'' for backtracking are built on this.
+
+\cppfile{stacks-queues-deques/linked_list.hpp}{Linked list over the ids $1..n$}
+
+\subsection{What a list is good for}
+
+Finding the $i$-th element of a list takes $i$ steps, so a list alone is rarely the answer. It shines when the elements to change come from somewhere else and we already know their ids. In that case it answers ``who is next to $v$ now?'' in $O(1)$ while elements disappear.
+
+A useful consequence is that a problem about \emph{insertions} can sometimes be run backwards, so that it becomes a problem about deletions. Take this one: for an array $a$ of $n$ different numbers, find for each position $i$ the smallest difference $|a[i] - a[j]|$ over all earlier positions $j < i$.
+
+Going forwards, we would have to insert into a sorted sequence, which needs a search tree. Going backwards, sort all positions by value once and link them in that order. Now handle $i = n-1, n-2, \dots, 1$. At that moment the list contains exactly the positions $0, \dots, i$, so the best partners for $i$ are its two neighbours in the list. Look at them, then erase $i$.
+
+\begin{example}
+Let $a = [5, 1, 8, 4, 6]$. The sorted list of values is $1, 4, 5, 6, 8$.
+\begin{center}\small
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+$i$ & $a[i]$ & list of values & neighbours of $a[i]$ & smallest difference\\\midrule
+4 & 6 & $1, 4, 5, 6, 8$ & 5 and 8 & 1\\
+3 & 4 & $1, 4, 5, 8$ & 1 and 5 & 1\\
+2 & 8 & $1, 5, 8$ & 5 & 3\\
+1 & 1 & $1, 5$ & 5 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+Position 0 has no earlier position. After sorting, the whole computation takes $O(n)$ time.
+\end{example}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Popping from an empty container.} \code{pop\_back}, \code{front} and \code{top} on an empty container are undefined behaviour. They may appear to work on your machine. Check \code{empty()} first.
+\item \textbf{\code{pop()} returns nothing.} For \code{std::stack} and \code{std::queue}, read \code{top()} or \code{front()} before calling \code{pop()}.
+\item \textbf{\code{size() - 1} on an empty container.} \code{size()} is unsigned, so the result is a huge positive number. Convert to \code{int} first.
+\item \textbf{Shrinking too eagerly.} If you write your own array that also gives memory back, do not halve the capacity as soon as the array is half full. Pushing and popping around that size would copy everything each time. Halve when it is only a quarter full.
+\item \textbf{Erasing twice.} In a linked list, \code{erase(v)} on an element that is already out connects $v$'s old neighbours again, and damages the list if they have changed. Keep a flag if this can happen.
+\item \textbf{Using \code{std::list} by default.} Each node is allocated separately, and walking along it jumps around in memory. Arrays \code{prev} and \code{next} are faster and easier to print.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Backspace}{https://open.kattis.com/problems/backspace}{Easy}
+\prob{AtCoder}{pushpush}{https://atcoder.jp/contests/arc077/tasks/arc077_a}{Easy}
+\prob{Kattis}{Teque}{https://open.kattis.com/problems/teque}{Easy}
+\prob{CSES}{Josephus Problem I}{https://cses.fi/problemset/task/2162}{Easy}
+\prob{AtCoder}{Insert or Erase}{https://atcoder.jp/contests/abc344/tasks/abc344_e}{Easy}
+\prob{Kattis}{Join Strings}{https://open.kattis.com/problems/joinstrings}{Medium}
+\prob{Codeforces}{Alternating Current}{https://codeforces.com/problemset/problem/343/B}{1600}
+\prob{Codeforces}{Minimal string}{https://codeforces.com/problemset/problem/797/C}{1700}
+\prob{Codeforces}{Longest Regular Bracket Sequence}{https://codeforces.com/problemset/problem/5/C}{1900}
+\prob{Library Checker}{Queue Operate All Composite}{https://judge.yosupo.jp/problem/queue_operate_all_composite}{Medium}
+\prob{Codeforces}{Segments Removal}{https://codeforces.com/problemset/problem/899/E}{2000}
+\prob{Library Checker}{Deque Operate All Composite}{https://judge.yosupo.jp/problem/deque_operate_all_composite}{Hard}
+\end{problems}

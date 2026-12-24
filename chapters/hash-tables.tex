@@ -1,0 +1,192 @@
+\chapter{Hash Tables}\label{ch:hash-tables}
+\chapterinfo{2}{\chref{complexity}, \chref{bit-manipulation}, \chref{cpp-toolkit}}{$O(1)$ expected per operation for a table with random behaviour}
+
+We want to store pairs of a \emph{key} and a \emph{value}, and later ask for the value of a given key. If the keys are small non-negative integers, an array does this at once: the value of key $x$ is in cell $x$. If the keys go up to $10^{18}$, that array would not fit in any memory, even though perhaps only $n = 200\,000$ keys ever occur.
+
+A balanced search tree (\code{std::map}) handles this with about $\log_2 n$ comparisons per operation. A hash table tries to rescue the array. It squeezes the huge range of keys into a small range of cells, and has a plan for keys that end up in the same cell.
+
+\section{Squeezing the keys}
+
+Let the table have $B$ cells, called \emph{buckets}, numbered $0$ to $B-1$. A \emph{hash function} $h$ gives every possible key $x$ a bucket $h(x)$. The simplest choice is the remainder $h(x) = x \bmod B$. The same key must always get the same bucket, or we would never find it again.
+
+There are more possible keys than buckets, so different keys can share a bucket. That is called a \emph{collision}. How often should we expect one? To have something to calculate with, assume that each key's bucket is chosen uniformly at random and independently of the others. We come back to this assumption later, because it is exactly what an opponent will attack.
+
+\begin{claim}[Birthday bound]
+Put $n$ different keys into $B$ buckets at random. The expected number of colliding pairs of keys is $\frac{n(n-1)}{2B}$. The probability that there is any collision is at most this number, and at least $1 - e^{-n(n-1)/(2B)}$, where $e \approx 2.718$.
+\end{claim}
+\begin{proof}
+There are $\frac{n(n-1)}2$ pairs. The second key of a pair lands in the bucket of the first with probability $\frac1B$. By linearity of expectation (\chref{probability-expectation-dp}), the expected number of colliding pairs is the sum of these probabilities. The probability that at least one of several events happens is never more than the sum of their probabilities, which gives the upper bound.
+
+For the lower bound, throw in the keys one at a time. If there has been no collision so far, key number $i+1$ has to avoid $i$ occupied buckets, and does so with probability $1 - \frac iB$. So the probability of no collision at all is the product of $1-\frac iB$ for $i = 0,\dots,n-1$. For every real $x$ we have $1 - x \le e^{-x}$, so the product is at most $e^{-(0+1+\dots+(n-1))/B} = e^{-n(n-1)/(2B)}$.
+\end{proof}
+
+\begin{example}
+Take 23 people and $B = 365$ birthdays. Then $\frac{23\cdot 22}{2\cdot 365} = \frac{253}{365} \approx 0.69$, so the chance that two share a birthday is at least $1 - e^{-0.69} \approx 0.50$. (Multiplying out the product gives $0.507$.)
+\end{example}
+
+Collisions become likely when $n$ is around $\sqrt B$, long before the table is full. To make them unlikely for $n = 10^6$ keys, we would need far more than $10^{12}$ buckets. So a table of reasonable size has to live with collisions.
+
+The same calculation has a second use, when we replace objects by random-looking numbers and compare the numbers instead. With values up to about $10^9$ and $10^6$ objects we expect about $\frac{10^{12}}{2\cdot 10^9} = 500$ false matches. With 64-bit numbers there are $2^{64} \approx 1.8\cdot10^{19}$ values, and the expected number drops to about $3\cdot10^{-8}$.
+
+\section{Chaining}
+
+The first plan for collisions: each bucket holds a list of all entries that landed there. To look up a key, compute its bucket and walk along the list, comparing the actual keys. The answer is always right. Only the time depends on luck.
+
+\begin{claim}
+If the $n$ stored keys are thrown into $B$ buckets at random, looking up a key meets at most $1 + \frac nB$ entries in expectation.
+\end{claim}
+\begin{proof}
+Every stored key other than the one we look for is in the same bucket with probability $\frac1B$. There are at most $n$ of them, so we expect at most $\frac nB$ in our way. The key itself adds at most 1.
+\end{proof}
+
+The ratio $\frac nB$ is the \emph{load factor}. We keep it at most 1 by doubling $B$ whenever $n$ would exceed it, and putting every entry in its new place. By the argument for growing arrays in \chref{stacks-queues-deques}, this moves fewer than $2n$ entries in total. So all operations take $O(1)$ expected time, with the rebuilding averaged over the insertions.
+
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,fill=soft,minimum width=0.7cm,minimum height=0.55cm,font=\small},en/.style={draw=ink!50,fill=mint,minimum width=0.8cm,minimum height=0.5cm,font=\small},>={Stealth}]
+\foreach \i in {0,...,3}{\node[cell] (c\i) at (0,-\i*0.72){\i};}
+\node[en] (a) at (1.6,-0.72){9};\node[en] (b) at (3.1,-0.72){21};\node[en] (c) at (4.6,-0.72){5};\node[en] (d) at (1.6,-2.16){7};
+\draw[->,ink!70] (c1)--(a);\draw[->,ink!70] (a)--(b);\draw[->,ink!70] (b)--(c);\draw[->,ink!70] (c3)--(d);
+\node[font=\small,align=left,anchor=west] at (6.1,-1.08){$B = 4$ and $h(x) = x \bmod 4$.\\Keys 5, 21, 7, 9 were inserted\\in this order. New entries go\\to the front of their list.};
+\end{tikzpicture}
+\end{center}
+
+\section{An opponent who knows your hash function}
+
+The assumption that keys fall at random is false for a fixed function such as $x \bmod B$. If all keys are multiples of $B$, they all go to bucket 0. The table becomes one long list, and $n$ insertions take about $n^2/2$ steps.
+
+This happens in practice. The standard \code{unordered\_map} of GCC uses the integer itself as its hash, modulo a bucket count taken from a fixed list of primes. The list is public. On Codeforces, other contestants can submit tests against your program, and tests that break \code{unordered\_map} are routine. With the compiler used for this book, one of the bucket counts is 85\,229. Inserting 80\,000 multiples of 85\,229 took 7.2 seconds, while the keys $1,\dots,80\,000$ took 0.005 seconds.
+
+The defence is to make the function unpredictable. It needs two ingredients:
+\begin{itemize}
+\item \textbf{Mixing.} Every bit of the key should influence every bit of the result, so that patterns in the keys disappear.
+\item \textbf{A secret.} Add a number taken from the clock when the program starts. The opponent has to write the test before knowing it.
+\end{itemize}
+
+\cppfile{hash-tables/safe_hash.hpp}{A hash function that is hard to attack}
+
+What does \code{mix} do? Multiplying by a large odd constant, where the result is taken modulo $2^{64}$, spreads each bit towards the higher positions, but never towards lower ones. Shifting $x$ to the right by 30 places and xoring the result into $x$ copies high bits back down. Alternating the two spreads everything everywhere. The constants come from the random number generator \emph{splitmix64} and were chosen by experiment.
+
+\begin{claim}
+\code{mix} never gives the same result for two different 64-bit inputs.
+\end{claim}
+\begin{proof}
+We show that each step can be undone. Adding a constant is undone by subtracting it. An odd number $c$ has no common factor with $2^{64}$, so there is a $c'$ with $c\,c' \equiv 1 \pmod{2^{64}}$ (\chref{modular-arithmetic}), and multiplying by $c'$ undoes multiplying by $c$. In $y = x \oplus \lfloor x/2^{s} \rfloor$, where $\oplus$ is bitwise xor and $s > 0$ is the shift, the top $s$ bits of $y$ equal those of $x$. Each lower bit of $x$ is the same bit of $y$ xored with the bit of $x$ that is $s$ places higher, so we can recover the bits from top to bottom.
+\end{proof}
+
+So collisions appear only when we cut the 64-bit result down to a bucket number. Nobody has proved that the bucket numbers behave like independent random ones for every set of keys, and strictly speaking they do not. It is a well tested heuristic, and it has held up in contests for years. On the attack above, the same \code{unordered\_map} with \code{SafeHash} took 0.01 seconds.
+
+Here is a complete table with chaining. All entries are in one array, and each stores the index of the next entry in its bucket. The number of buckets is a power of two, so the remainder is a bitwise \emph{and}. That uses the lowest bits only, which is fine after good mixing and would be terrible without it.
+
+\cppfile{hash-tables/chained_map.hpp}{Hash map with chaining}
+
+\section{Open addressing}
+
+Following a list means jumping around in memory, and each jump may have to wait for the main memory. The second plan has no lists: every entry sits in the table itself. If the slot $h(x)$, the \emph{home} of $x$, is taken by another key, try the next slot, and the next, going round at the end. This is \emph{linear probing}. A lookup walks the same way and stops when it sees the key or an empty slot.
+
+Why may it stop at an empty slot? Because the table always obeys this rule:
+\begin{quote}
+\emph{If key $x$ is in slot $j$, then all slots from the home of $x$ up to $j$ (going round) are occupied.}
+\end{quote}
+Insertion respects the rule, since it takes the first empty slot it meets. Deletion is dangerous: emptying a slot may cut a later key off from its home.
+
+To delete, make a hole and then walk to the right through the occupied slots. When we meet a key whose way from its home passes over the hole, move that key into the hole. Its old slot is the new hole. Stop at the first empty slot.
+
+\begin{example}
+Take 8 slots and $h(x) = x \bmod 8$, to keep it readable. Insert 10, 18, 11, 5, 4. Key 10 goes home to slot 2. Key 18 also wants slot 2 and gets 3. Key 11 wants 3 and gets 4. Key 5 gets 5. Key 4 wants 4, tries 5, and gets 6.
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=ink!50,minimum size=0.72cm,font=\small},ix/.style={font=\scriptsize,text=ink!60},rl/.style={font=\small,anchor=east},>={Stealth}]
+\foreach \i in {0,...,7}\node[ix] at (\i*0.72,0.55){\i};
+\foreach \v/\c [count=\i from 0] in {/white,/white,10/soft,18/warm,11/soft,5/soft,4/soft,/white}\node[cell,fill=\c] at (\i*0.72,0){\v};
+\foreach \v/\c [count=\i from 0] in {/white,/white,10/soft,11/mint,/warm,5/soft,4/soft,/white}\node[cell,fill=\c] at (\i*0.72,-1.35){\v};
+\foreach \v/\c [count=\i from 0] in {/white,/white,10/soft,11/mint,4/mint,5/soft,/white,/white}\node[cell,fill=\c] at (\i*0.72,-2.7){\v};
+\node[rl] at (-0.7,0){erase 18};\node[rl] at (-0.7,-1.35){move 11};\node[rl] at (-0.7,-2.7){move 4};
+\draw[->,accent,thick] (4*0.72,-0.4)--(3*0.72,-0.95);\draw[->,accent,thick] (6*0.72,-1.75)--(4*0.72,-2.3);
+\end{tikzpicture}
+\end{center}
+Now erase 18, which makes a hole in slot 3. Key 11 in slot 4 has home 3, so its way includes the hole: move it. The hole is now slot 4. Key 5 is at its home, slot 5, and stays. Key 4 in slot 6 has home 4: move it. The hole is slot 6, slot 7 is empty, and we are done.
+\end{example}
+
+\begin{claim}
+After the deletion, the rule holds for every remaining key.
+\end{claim}
+\begin{proof}
+Going round the table, call a key \emph{safe} if its way, the slots from its home to its own slot, does not contain the current hole. All other slots of a way are occupied, so the rule holds for exactly the safe keys. A key can only be unsafe if it lies to the right of the hole with no empty slot in between, and the walk visits all those slots in order.
+
+If the visited key is safe, we leave it. Every later hole is the slot of a key visited later, so it lies further to the right and is not on this key's way. The key stays safe. If the visited key is not safe, its way contains the hole, and we move it there. Its new way is the part from its home up to the old hole, which is now filled, and the new hole is further right. So this key is safe too, and stays safe. When we reach an empty slot, every key that could have been unsafe has been dealt with.
+\end{proof}
+
+\cppfile{hash-tables/open_map.hpp}{Hash map with linear probing}
+
+The test in \code{erase} computes with distances to the right, modulo the table size. Key $k$ in slot $j$ has walked $j - h(k)$ steps, and the hole is $j - \text{hole}$ steps behind $j$. The way includes the hole exactly when the first number is at least as large as the second.
+
+Occupied slots form blocks, and long blocks are likely to grow, because a new key falling anywhere in a block extends it. So the load factor $\alpha$ must stay clearly below 1. For random hashing, Knuth showed that in a large table a successful lookup inspects about $\frac12\left(1 + \frac1{1-\alpha}\right)$ slots on average, and an unsuccessful one about $\frac12\left(1+\frac1{(1-\alpha)^2}\right)$. We quote this without proof. At $\alpha = \frac12$ these are 1.5 and 2.5 slots, and at $\alpha = 0.9$ they are 5.5 and 50.5. The code keeps $\alpha \le \frac12$.
+
+In a contest, \code{unordered\_map} with \code{SafeHash} is usually enough. Write \code{OpenMap} when there are millions of operations and the time limit is tight. If all keys are known in advance and order matters too, sorting and compressing them (\chref{coordinate-compression}) needs no hashing at all.
+
+\section{Hashing whole sets}
+
+Now the objects we compare are sets. Suppose we have an array $a$ of length $n$ and many questions of the form ``do these two subarrays contain the same values the same number of times?''. Comparing them element by element takes $O(n)$ per question. We would like to describe a collection by a single number that is easy to update and compare.
+
+Adding up the values is easy to update, but $1 + 4 = 2 + 3$. The trouble is that values have relations with each other. So take the relations away: give each possible value $v$ a \emph{tag} $r(v)$, a random 64-bit number chosen when the program starts, and add up the tags instead. Additions wrap round, meaning that we compute modulo $2^{64}$, as unsigned integers do anyway.
+
+\begin{claim}
+Let two collections differ, and let each value occur at most $n$ times in each. The probability that their tag sums are equal is at most $n/2^{64}$.
+\end{claim}
+\begin{proof}
+Pick a value $v$ that occurs a different number of times in the two collections, and let $c$ be the difference of the two counts, so $1 \le |c| \le n$. Imagine that all tags except $r(v)$ are already chosen. The sums are equal only if $c\cdot r(v)$ equals one particular number modulo $2^{64}$. How many of the $2^{64}$ possible tags do that? If two tags both work, their difference $t$ satisfies $c\,t \equiv 0$. Let $2^j$ be the largest power of two that divides $c$. Then $t$ must be a multiple of $2^{64-j}$, and there are $2^j \le |c| \le n$ such numbers modulo $2^{64}$. So at most $n$ tags are bad.
+\end{proof}
+
+With $n = 10^6$ this is about $5\cdot10^{-14}$ for one comparison. For several comparisons, the probability that any of them goes wrong is at most the sum. All this is only true if the input was fixed before the tags were chosen, so never use a constant seed on a judge where others can attack your code.
+
+\subsection{Sets and parity: use xor}
+
+Replace addition by xor. A tag that is xored in twice disappears, since $r \oplus r = 0$. So the xor of the tags describes which values occur an \emph{odd} number of times. This is called \emph{Zobrist hashing}, after the author of an early chess program that used it for board positions: each pair (piece, square) has a tag, and a move changes two or three of them.
+
+For real sets, where nothing occurs twice, xor is as good as the sum, and adding and removing are the same operation. If two sets differ in an element $v$, then for fixed other tags exactly one value of $r(v)$ makes the hashes equal, so the error probability is $1/2^{64}$.
+
+As an application, count the subarrays in which every value occurs an even number of times. Let $x_i$ be the xor of the tags of the first $i$ elements, with $x_0 = 0$. The elements $a[l], \dots, a[r-1]$ have tag xor $x_l \oplus x_r$, because everything before $l$ cancels. If all counts are even, this is 0. If some count is odd, it is 0 only with probability $2^{-64}$. So count the pairs $l < r$ with $x_l = x_r$, which is a matter of sorting the $n+1$ prefix values.
+
+\begin{example}
+Let $a = [1,2,1,2,3,3]$, with small 4-bit tags so that we can follow: $r(1) = 6$, $r(2) = 11$, $r(3) = 8$, in binary 0110, 1011 and 1000.
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+$i$ & 0 & 1 & 2 & 3 & 4 & 5 & 6\\\midrule
+element added & & 1 & 2 & 1 & 2 & 3 & 3\\
+$x_i$ & 0 & 6 & 13 & 11 & 0 & 8 & 0\\\bottomrule
+\end{tabular}
+\end{center}
+The value 0 occurs at $i = 0, 4, 6$, which gives three pairs: the subarrays $[1,2,1,2]$, $[1,2,1,2,3,3]$ and $[3,3]$. These are all correct.
+
+With the unlucky choice $r(3) = 13$ we would have $r(3) = r(1) \oplus r(2)$, and $[1,2,3]$ would be counted too. With 4 bits such accidents are common. With 64 bits they are not: here about $n^2/2$ pairs are compared at once, so for $n = 10^6$ the probability of any error is at most about $3\cdot10^{-8}$.
+\end{example}
+
+\cppfile{hash-tables/set_hash.hpp}{Random tags for collections}
+
+This kind of hash ignores order. To compare \emph{sequences}, positions have to matter, which leads to the polynomial hashes of \chref{string-hashing}. For more on algorithms that may fail with a small probability, see \chref{randomised-algorithms}.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Reading creates entries.} \code{m[x]} inserts $x$ if it is missing. Use \code{count} or \code{find} to test for presence, or a loop over a million absent keys will fill the memory.
+\item \textbf{Changing the map while looping over it.} An insertion can rebuild the table and make iterators invalid.
+\item \textbf{Hashing pairs.} \code{unordered\_map} has no hash for \code{pair}. If both numbers are below $2^{32}$, pack them into one 64-bit key: \code{((uint64\_t)a <{}< 32) | (uint32\_t)b}.
+\item \textbf{\code{rand()} for tags.} It may return only 15 or 31 random bits. Use \code{mt19937\_64}.
+\item \textbf{Xor for multisets.} $\{1,1\}$ and $\{2,2\}$ both give 0. If counts matter, add.
+\item \textbf{Raw values as tags.} $1 \oplus 2 \oplus 3 = 0$. The tags have to be random.
+\item \textbf{A full open table.} With no empty slot, the search for a missing key never ends. Count how many different keys are possible, not how many you expect.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Associative Array}{https://judge.yosupo.jp/problem/associative_array}{Easy}
+\prob{Codeforces}{Same Differences}{https://codeforces.com/problemset/problem/1520/D}{1200}
+\prob{Codeforces}{Registration System}{https://codeforces.com/problemset/problem/4/C}{1300}
+\prob{CSES}{Subarray Sums II}{https://cses.fi/problemset/task/1661}{Easy}
+\prob{Codeforces}{Molly's Chemicals}{https://codeforces.com/problemset/problem/776/C}{1800}
+\prob{AtCoder}{Prefix Equality}{https://atcoder.jp/contests/abc250/tasks/abc250_e}{Medium}
+\prob{AtCoder}{Cubic?}{https://atcoder.jp/contests/abc238/tasks/abc238_g}{Medium}
+\prob{Codeforces}{The Untended Antiquity}{https://codeforces.com/problemset/problem/869/E}{2400}
+\prob{Codeforces}{Three Occurrences}{https://codeforces.com/problemset/problem/1418/G}{2500}
+\prob{Codeforces}{The Number of Subpermutations}{https://codeforces.com/problemset/problem/1175/F}{2500}
+\prob{Codeforces}{Kazaee}{https://codeforces.com/problemset/problem/1746/F}{2800}
+\end{problems}
