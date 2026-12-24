@@ -1,0 +1,189 @@
+\chapter{Gaussian Elimination and Determinants}\label{ch:gaussian-elimination}
+\chapterinfo{3}{\chref{modular-arithmetic}, \chref{matrix-exponentiation} for matrix products}{$O(n^3)$ for $n$ equations in $n$ unknowns, $O(n^3/64)$ over bits}
+
+A system of linear equations asks for numbers that satisfy several weighted sums at once. In contests such systems appear openly, or they come from a set of quantities that depend on each other in a circle, so that no order of evaluation works. Trying all values is impossible: with 100 unknowns modulo a prime $p$ there are $p^{100}$ candidates. The way out is the method taught in school: use one equation to remove one unknown from all others, and repeat. This chapter turns it into code that never gets stuck, for three kinds of numbers: residues modulo a prime, real numbers, and bits.
+
+\section{Removing one unknown at a time}
+
+We have $m$ equations in $n$ unknowns $x_0,\dots,x_{n-1}$:
+\[ A_{i0}x_0+A_{i1}x_1+\dots+A_{i,n-1}x_{n-1} = b_i\qquad (0\le i<m). \]
+Here $A$ is an $m\times n$ matrix of known coefficients and $b$ is the vector of known right sides, so the system is $Ax = b$. Write $b$ as one more column to the right of $A$. The result is the \emph{augmented matrix}, and each of its rows is an equation.
+
+Three changes to the rows keep the set of solutions exactly the same, because each of them can be undone by a change of the same type:
+\begin{enumerate}
+\item swap two rows,
+\item multiply a row by a number that has an inverse,
+\item add a multiple of one row to a different row.
+\end{enumerate}
+
+\begin{idea}
+Go through the columns from left to right. In each column, find a row that is not used yet and has a non-zero entry there. Scale the row so that this entry is 1, and subtract multiples of it from all other rows so that the rest of the column becomes 0. The chosen entry is called the \emph{pivot}, and its row is now used.
+\end{idea}
+
+If no unused row has a non-zero entry in the column, there is no pivot, and we go on to the next column with the same unused rows. When we run out of columns or rows, the matrix is in \emph{reduced row echelon form}: every pivot is 1, it is the only non-zero entry in its column, and lower rows have pivots further to the right.
+
+\begin{center}
+\begin{tikzpicture}[x=0.62cm,y=0.5cm,font=\small]
+\newcommand{\mat}[2]{\begin{scope}[xshift=#1cm]\foreach \row [count=\r] in {#2}{\foreach \v [count=\c] in \row {\ifx\v\isP\fill[accent!35] (\c-0.5,-\r-0.5) rectangle ++(1,1);\node at (\c,-\r){1};\else\node at (\c,-\r){\v};\fi}}
+\draw[ink] (0.4,-0.4)--(0.4,-4.6) (6.6,-0.4)--(6.6,-4.6);\draw[ink!50,dashed] (5.5,-0.5)--(5.5,-4.5);\end{scope}}
+\def\isP{P}
+\mat{0}{{$*$,$*$,$*$,$*$,$*$,$*$},{$*$,$*$,$*$,$*$,$*$,$*$},{$*$,$*$,$*$,$*$,$*$,$*$},{$*$,$*$,$*$,$*$,$*$,$*$}}
+\mat{5}{{P,$*$,$*$,$*$,$*$,$*$},{0,0,$*$,$*$,$*$,$*$},{0,0,$*$,$*$,$*$,$*$},{0,0,$*$,$*$,$*$,$*$}}
+\mat{10}{{P,$*$,0,0,$*$,$*$},{0,0,P,0,$*$,$*$},{0,0,0,P,$*$,$*$},{0,0,0,0,0,$*$}}
+\draw[->,>={Stealth},accent,very thick] (7.0,-2.5)--(7.9,-2.5);\draw[->,>={Stealth},accent,very thick] (15.05,-2.5)--(15.95,-2.5);
+\end{tikzpicture}
+\end{center}
+In the picture a star is any number. In the last matrix the pivots are in columns 0, 2 and 3. Columns 1 and 4 have none.
+
+\subsection{Reading off the solutions}
+
+The number of pivots is called the \emph{rank} $r$ of $A$. After the elimination:
+
+\begin{itemize}
+\item A row without a pivot has only zeros on the left. If its right side is not zero, it says $0 = \text{something non-zero}$, and there is \textbf{no solution}. If the right side is zero, the row says nothing and can be ignored.
+\item Unknowns in columns without a pivot are \emph{free}. Pick any values for them. Each pivot row then gives its pivot unknown directly, since no other pivot unknown appears in it.
+\end{itemize}
+
+So if a solution exists, there are $n-r$ free choices. Modulo a prime $p$ this makes $p^{\,n-r}$ solutions. Over the real numbers there is exactly one solution if $r=n$ and infinitely many otherwise.
+
+One consequence is worth noticing. If $b$ is all zeros, there is always the solution $x = 0$. The set of all solutions of $Ax=0$ is called the \emph{kernel} of $A$. Any two solutions of $Ax = b$ differ by an element of the kernel, since $A(x-x') = b-b = 0$. So all solutions are described by one solution plus the kernel. To list the kernel, set one free unknown to 1 and the others to 0, solve for the pivot unknowns, and do this for each free unknown. The $n-r$ vectors we get can be combined with arbitrary factors to give every element of the kernel exactly once, because the factors are just the values of the free unknowns.
+
+\begin{example}
+Modulo 7, with four unknowns:
+\begin{align*}
+2x_0+x_1+3x_2+x_3&=4\\
+4x_0+2x_1+x_2+3x_3&=6\\
+x_0+4x_1+2x_2+5x_3&=0
+\end{align*}
+\textbf{Column 0.} The first row has 2. The inverse of 2 modulo 7 is 4, since $2\cdot4=8$. Row 0 becomes $1,4,5,4\mid2$. Subtract it 4 times from row 1 and once from row 2:
+\[ \left(\begin{array}{cccc|c}1&4&5&4&2\\0&0&2&1&5\\0&0&4&1&5\end{array}\right) \]
+\textbf{Column 1.} Rows 1 and 2 have a zero here, so there is no pivot and $x_1$ is free.\\
+\textbf{Column 2.} Row 1 has 2; multiply the row by 4 to get $0,0,1,4\mid 6$. Subtract it 5 times from row 0 and 4 times from row 2:
+\[ \left(\begin{array}{cccc|c}1&4&0&5&0\\0&0&1&4&6\\0&0&0&6&2\end{array}\right) \]
+\textbf{Column 3.} Row 2 has 6, whose inverse is 6. The row becomes $0,0,0,1\mid5$. Clear the column:
+\[ \left(\begin{array}{cccc|c}1&4&0&0&3\\0&0&1&0&0\\0&0&0&1&5\end{array}\right) \]
+So $x_3=5$, $x_2=0$ and $x_0=3-4x_1$. The rank is 3, so there are $7^{4-3}=7$ solutions. With $x_1=0$ we get $(3,0,0,5)$. Check: $6+5=11\equiv4$, $12+15=27\equiv6$, $3+25=28\equiv0$. The kernel consists of the multiples of $(3,1,0,0)$, as $-4\equiv3$.
+\end{example}
+
+\cppfile{gaussian-elimination/mod_solve.hpp}{Elimination and linear systems modulo a prime}
+
+There are at most $\min(m,n)$ pivots. Each changes $m$ rows of length about $n$, so the total is $O(mn\min(m,n))$. For $m=n=500$ that is $1.25\cdot10^8$ steps with a remainder each, about a second. Starting the innermost loop at column $c$ instead of 0 is allowed because the pivot row has zeros before its pivot.
+
+\section{Real numbers: pick the largest pivot}
+
+With \code{double}, every operation has a tiny relative error of about $10^{-16}$. The algorithm above can blow such errors up. Take
+\[ 10^{-20}x+y=1,\qquad x+y=2. \]
+The true solution is very close to $x=y=1$. If $10^{-20}$ is the pivot, we subtract $10^{20}$ times row 0 from row 1 and get $(1-10^{20})y=2-10^{20}$. Both numbers are rounded to $-10^{20}$, so $y=1$. Then row 0 gives $10^{-20}x=1-1=0$, so $x=0$. That is completely wrong, because the 2 was lost next to $10^{20}$.
+
+If we swap the rows first, the factor is $10^{-20}$ instead of $10^{20}$. We get $y=1$ from row 1 and $x=2-1=1$. The rule is called \emph{partial pivoting}: among the unused rows, take the one whose entry in the current column has the largest absolute value. Then all factors are at most 1 in size, and a row is never drowned by a huge multiple of another. This is a very good rule in practice, but there is no absolute guarantee. Specially built matrices, or systems whose solution reacts violently to small changes in the input, can still lose accuracy.
+
+The other question is when a number counts as zero. After rounding, an entry that should be 0 might be $10^{-13}$. We compare with a small tolerance $\varepsilon$. A suitable value depends on the size of the inputs; $10^{-9}$ is a common choice when they are around 1 to 1000.
+
+\cppfile{gaussian-elimination/real_solve.hpp}{Real systems with partial pivoting}
+
+This version only clears entries \emph{below} each pivot and then computes the unknowns from last to first, which is called \emph{back substitution}. It needs about $n^3/3$ steps instead of $n^3/2$. Modulo a prime you can do the same. If the right answer to a real-valued question is needed ``modulo a prime'' (the usual $P\cdot Q^{-1}$), use the modular code from the start and forget about rounding.
+
+\section{Bits: 64 columns at once}
+
+When every coefficient is 0 or 1 and sums are taken modulo 2, addition is XOR. This number system with two elements is called $\mathrm{GF}(2)$. An equation says that the XOR of some of the unknowns equals a given bit. Such systems describe switches, parities, and anything where doing an action twice is the same as not doing it.
+
+The inverse of 1 is 1, so nothing needs scaling, and ``subtract the pivot row'' is ``XOR with the pivot row''. If each row is a \code{bitset}, one row operation handles 64 columns per machine instruction. For 2000 equations with 2000 unknowns this brings $4\cdot10^9$ steps in the worst case (on average half of the rows need the XOR) down to about $6\cdot10^7$ word operations.
+
+\cppfile{gaussian-elimination/gf2_solve.hpp}{Systems over bits}
+
+If the unknowns number at most 60, a row fits in one integer, and \chref{xor-basis} shows a simpler way to organise the same computation. If you want a solution with as few ones as possible, elimination does not give it directly. You would have to search through the $2^{n-r}$ solutions, which is only feasible when few unknowns are free. In general this is a hard problem.
+
+\section{Equations that come from a circle}
+
+Here is a typical source of systems. A token walks on positions $0,1,2,3$. From position 1 or 2 it moves left or right with probability $\frac12$ each, and at 0 it always moves to 1. It stops at 3. Let $E_i$ be the expected number of moves from position $i$. The rule ``one move, then continue from where I land'' gives
+\[ E_0=1+E_1,\quad E_1=1+\tfrac12E_0+\tfrac12E_2,\quad E_2=1+\tfrac12E_1+\tfrac12\cdot0. \]
+$E_1$ needs $E_0$ and $E_0$ needs $E_1$, so no evaluation order works. Move all unknowns to the left:
+\[ E_0-E_1=1,\qquad -\tfrac12E_0+E_1-\tfrac12E_2=1,\qquad -\tfrac12E_1+E_2=1. \]
+Substituting $E_0=1+E_1$ and $E_2=1+\frac12E_1$ in the middle gives $\frac14E_1=2$, so $E_1=8$, $E_0=9$, $E_2=5$. \chref{probability-expectation-dp} covers when such equations are valid.
+
+In this system every equation involves only neighbours, so all non-zero entries are close to the diagonal. If all of them are within distance $w$ of it, then elimination without row swaps creates no new non-zero entries outside this band: a pivot row reaches at most $w$ columns to the right, and only the next $w$ rows have an entry below the pivot. Each pivot then costs $w^2$, for a total of $O(nw^2)$ instead of $O(n^3)$. When rows are swapped for pivoting, the band can grow to width $2w$ on the right side, which has the same order of cost. Before running a cubic algorithm on a big system, look for an order of the unknowns that makes the band narrow.
+
+\section{Determinants}
+
+For a square $n\times n$ matrix, one number tells whether the rows are independent, meaning that the rank is $n$. For $n=2$ it is $A_{00}A_{11}-A_{01}A_{10}$. In general:
+
+\begin{definition}
+Let $\pi$ be a permutation of $0,\dots,n-1$. An \emph{inversion} is a pair $i<j$ with $\pi(i)>\pi(j)$. The \emph{sign} of $\pi$ is $\operatorname{sgn}(\pi)=+1$ if the number of inversions is even, and $-1$ if it is odd. The \emph{determinant} of $A$ is
+\[ \det A=\sum_{\pi}\operatorname{sgn}(\pi)\,A_{0,\pi(0)}A_{1,\pi(1)}\cdots A_{n-1,\pi(n-1)}. \]
+\end{definition}
+
+So each term picks one entry in every row and every column. Combinatorial uses of the determinant, such as those in \chref{matrix-tree}, start from this formula. As an algorithm it is useless, with $n!$ terms. Elimination is much better, once we know how the row operations act.
+
+\begin{lemma}\label{gaussian-elimination-ops}
+Swapping two rows changes the sign of the determinant. Multiplying a row by $c$ multiplies the determinant by $c$. Adding a multiple of one row to another row leaves it unchanged.
+\end{lemma}
+\begin{proof}
+\emph{Swap.} Swapping rows $i$ and $j$ gives the same products, but each belongs to the permutation in which the values $\pi(i)$ and $\pi(j)$ have traded places. We show that such a trade always changes the parity of the number of inversions. If the two places are adjacent, only their own order changes, so the number of inversions changes by exactly 1. If they are $d$ places apart, the trade can be done with $2d-1$ adjacent swaps: $d$ to bring the first value to the place of the second, then $d-1$ to bring the second value back. This is an odd number.
+
+\emph{Scaling.} Each product contains exactly one entry of the row.
+
+\emph{Adding.} First, a matrix with two equal rows has determinant 0. The permutations fall into pairs that differ by trading the values at these two rows. The products in a pair are equal and the signs are opposite. Now add $c$ times row $j$ to row $i$. Every product contains one factor $A_{i,\pi(i)}+cA_{j,\pi(i)}$. Splitting the sum there gives $\det A$ plus $c$ times the determinant of the matrix whose row $i$ was replaced by a copy of row $j$. That second determinant is 0.
+\end{proof}
+
+Finally, if all entries below the diagonal are 0, the determinant is the product of the diagonal. A product without a zero must use column $0$ in row 0, because column 0 has zeros in all other rows. Then column 1 must be used in row 1, and so on. Only the identity permutation is left, and it has sign $+1$.
+
+So the algorithm is: eliminate below each pivot, count the swaps, multiply the diagonal. If some column has no pivot, the triangular matrix gets a zero on its diagonal and the determinant is 0.
+
+\begin{example}
+\[ \begin{pmatrix}0&2&1\\3&1&2\\6&4&9\end{pmatrix}\xrightarrow{\text{swap}}
+\begin{pmatrix}3&1&2\\0&2&1\\6&4&9\end{pmatrix}\xrightarrow{R_2-2R_0}
+\begin{pmatrix}3&1&2\\0&2&1\\0&2&5\end{pmatrix}\xrightarrow{R_2-R_1}
+\begin{pmatrix}3&1&2\\0&2&1\\0&0&4\end{pmatrix} \]
+One swap, so the determinant is $-(3\cdot2\cdot4)=-24$. From the definition, the products with non-zero factors are $A_{01}A_{12}A_{20}=2\cdot2\cdot6=24$ (sign $+$), $A_{02}A_{10}A_{21}=1\cdot3\cdot4=12$ ($+$), $A_{01}A_{10}A_{22}=2\cdot3\cdot9=54$ ($-$) and $A_{02}A_{11}A_{20}=1\cdot1\cdot6=6$ ($-$). The sum is $24+12-54-6=-24$.
+\end{example}
+
+\subsection{The inverse}
+
+The inverse $A^{-1}$ is the matrix with $AA^{-1}=I$. Its column $j$ solves $Ax=(\text{column }j\text{ of }I)$. These are $n$ systems with the same left side, so solve them together: write $I$ to the right of $A$ and reduce until the left half is $I$. The right half is then $A^{-1}$. The inverse exists exactly when the rank is $n$, which is the same as $\det A\ne0$: row operations with invertible factors never turn a non-zero determinant into zero or the reverse.
+
+\cppfile{gaussian-elimination/determinant.hpp}{Determinant and inverse modulo a prime}
+
+Often you do not need the inverse itself. To compute $A^{-1}b$ for one vector $b$, solve the system.
+
+\section{When the modulus is not prime}
+
+Modulo 10, the entry 2 has no inverse, so we cannot divide by it. We can still clear a column with Euclid's algorithm (\chref{gcd-euclid}). To compare two rows whose first relevant entries are $g$ and $x$, subtract $\lfloor g/x\rfloor$ times the second row from the first. The first entry becomes $g\bmod x$. Swap the rows and continue until one of the entries is 0. Only row additions and swaps are used, so by the lemma the determinant changes at most in sign.
+
+\begin{example}
+Take the matrix with rows $(6,5)$ and $(4,7)$ modulo 10. The true determinant is $42-20=22$, which is 2 modulo 10. The entries 6 and 4 have no inverse.
+\begin{itemize}
+\item $\lfloor6/4\rfloor=1$: the first row becomes $(2,-2)=(2,8)$. Swap: $(4,7),(2,8)$, sign $-$.
+\item $\lfloor4/2\rfloor=2$: the first row becomes $(0,7-16)=(0,1)$. Swap: $(2,8),(0,1)$, sign $+$.
+\end{itemize}
+The product of the diagonal is $2\cdot1=2$.
+\end{example}
+
+\cppfile{gaussian-elimination/any_modulus.hpp}{Determinant for any modulus}
+
+It looks as if this costs a factor $\log m$ for the modulus $m$, but it is better than that. Let the pivot of the column be $g$ and let it become $g'$ after treating one row. Euclid needs $O(1+\log(g/g'))$ rounds, because after the first division both numbers are below $g$ and they shrink geometrically towards $g'$. Over one column these logarithms add up to at most $\log m$. So a column needs $O(n+\log m)$ row operations, and the total is $O(n^2(n+\log m))$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Assuming row $c$ has the pivot of column $c$.} That fails as soon as one column has no pivot. Keep a separate counter for the current row.
+\item \textbf{Checking for contradictions too early.} Look at the rows without pivots only after all columns are done.
+\item \textbf{Using the row after changing it.} Store the factor \code{A[i][c]} before the inner loop, since the loop overwrites it.
+\item \textbf{Free unknowns.} ``Set free unknowns to 0'' gives one solution. If the unknowns must lie in a range or be non-zero, you have to search the kernel.
+\item \textbf{Comparing doubles with 0.} Use a tolerance, and take the largest pivot. A determinant of integers computed with doubles is not reliable for large values. Use one or more primes instead.
+\item \textbf{A zero determinant modulo $p$.} It does not prove that the integer determinant is 0; it might be a multiple of $p$. With a large prime that is unlikely unless the test data target it.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{System of Linear Equations}{https://cses.fi/problemset/task/3154}{Easy}
+\prob{Kattis}{Linear Equation Solver}{https://open.kattis.com/problems/equationsolver}{Easy}
+\prob{Library Checker}{Determinant of Matrix}{https://judge.yosupo.jp/problem/matrix_det}{Easy}
+\prob{Library Checker}{Inverse Matrix}{https://judge.yosupo.jp/problem/inverse_matrix}{Easy}
+\prob{Kattis}{Primonimo}{https://open.kattis.com/problems/primonimo}{Medium}
+\prob{Codeforces}{Broken robot}{https://codeforces.com/problemset/problem/24/D}{2400}
+\prob{AtCoder}{XOR Neighbors}{https://atcoder.jp/contests/abc366/tasks/abc366_g}{Hard}
+\prob{Codeforces}{Vasya and Shifts}{https://codeforces.com/problemset/problem/832/E}{2600}
+\prob{Codeforces}{Museum}{https://codeforces.com/problemset/problem/113/D}{2700}
+\prob{AtCoder}{Construct a Matrix}{https://atcoder.jp/contests/abc276/tasks/abc276_h}{Very hard}
+\prob{Codeforces}{Circles of Waiting}{https://codeforces.com/problemset/problem/963/E}{3100}
+\prob{Codeforces}{Piet's Palette}{https://codeforces.com/problemset/problem/1344/F}{3200}
+\end{problems}
