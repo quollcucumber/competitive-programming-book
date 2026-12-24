@@ -1,0 +1,278 @@
+\chapter{The C++ Contest Toolkit}\label{ch:cpp-toolkit}
+\chapterinfo{1}{Basic C++, \chref{complexity}}{Every library call has a cost, listed in this chapter}
+
+Much of the code you need in a contest has already been written: the C++ standard library sorts, searches, keeps sets in order and finds the smallest element. Using it well saves time, and it removes chances to make mistakes. Using it without knowing the costs and the traps does the opposite.
+
+This chapter covers the parts of C++17 that appear in almost every solution in this book. It also covers the errors that the compiler does not report. Keep it nearby as a reference; nobody remembers all of it after one reading.
+
+\section{A starting program}
+
+Here is a small task: for each of several tests, read $n$ numbers and print their sum. The program below solves it, and you can start most contest programs from it by replacing the body of \code{solve}.
+
+\cppfile{cpp-toolkit/template.hpp}{A program with several tests}
+
+The header \code{<bits/stdc++.h>} includes the whole standard library. It is specific to the compiler GCC, which nearly every judge offers. Many people also write \code{using ll = long long;} to save typing, and some listings in this book do so.
+
+Declare \code{n} and \code{a} inside \code{solve}, as here. Each test then starts with fresh variables. Global arrays keep the values of the previous test unless you clear them, and that is one of the most common reasons for a wrong answer on test 2.
+
+\section{Reading and writing quickly}
+
+A million numbers have to be read before you can do anything with them, so slow input can use up the time limit by itself. These times were measured on one computer, for two million integers in the input or one million lines in the output.
+
+\begin{center}\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Method & Time\\\midrule
+\code{cin} with default settings & 0.48 s\\
+\code{scanf} & 0.13 s\\
+\code{cin} after the line shown below & 0.10 s\\
+\code{FastInput} from the end of this section & 0.03 s\\\midrule
+\code{cout} with \code{endl} & 1.09 s\\
+\code{cout} with \code{\textquotesingle{}\textbackslash n\textquotesingle{}} & 0.05 s\\\bottomrule
+\end{tabular}
+\end{center}
+
+By default, C++ keeps \code{cin} synchronised with the older C functions such as \code{scanf}, so that a program may mix them. That costs time for every number. Also, before each read from \code{cin}, everything waiting in \code{cout} is written out, so that a question appears on the screen before the program waits for the answer. The line
+\begin{center}\code{cin.tie(nullptr)->sync\_with\_stdio(false);}\end{center}
+switches both off. After it, use only \code{cin} and \code{cout}, or only the C functions, but not both.
+
+Output is first collected in a \emph{buffer}, a piece of memory, and handed to the operating system in large blocks. Handing it over early is called \emph{flushing}. The word \code{endl} prints a line break and flushes, so a million lines cause a million small transfers. Write \code{\textquotesingle{}\textbackslash n\textquotesingle{}} instead.
+
+\begin{pitfall}[When you do need to flush]
+In an \emph{interactive} problem your program talks to the judge's program. The judge cannot answer a question that is still sitting in your buffer. There you must use \code{endl} or \code{cout.flush()} after every question. See \chref{interactive-communication}.
+\end{pitfall}
+
+Real numbers need one more setting. By default \code{cout} prints 6 significant digits, so \code{1234567.0} comes out as \code{1.23457e+06}. Write \code{cout <{}< fixed <{}< setprecision(10)} once at the start to get 10 digits after the decimal point.
+
+To read a line that contains spaces, use \code{getline(cin, line)}. If you read a number with \code{cin >{}> n} just before, the line break after that number is still waiting, and \code{getline} returns an empty line. Write \code{getline(cin >{}> ws, line)}: the word \code{ws} skips spaces and line breaks first.
+
+For inputs of several million numbers, a reader of your own is faster still. It takes big blocks from the file and builds the numbers digit by digit: when we have read $12$ and the next digit is $7$, the number becomes $12 \cdot 10 + 7 = 127$.
+
+\needspace{14\baselineskip}
+\cppfile{cpp-toolkit/fast_input.hpp}{A fast integer reader}
+
+You will rarely need it. Create it once, as \code{static FastInput in;}, because its buffer would vanish together with the characters in it.
+
+\section{Numbers that do not fit}
+
+An \code{int} has 32 bits and holds the values from $-2^{31} = -2\,147\,483\,648$ to $2^{31} - 1 = 2\,147\,483\,647$. A \code{long long} has 64 bits and goes up to $2^{63}-1$, a little more than $9.2 \cdot 10^{18}$. When a result leaves the range we speak of \emph{overflow}. There is no error message. Usually the upper bits are lost and a wrong number comes out.
+
+\begin{example}[Example: the result type is too late]
+\code{int a = 100000; long long x = a * a;}
+
+The correct product is $10^{10}$, and \code{x} could hold it. But the type of a calculation is decided by its operands. Both are \code{int}, so C++ multiplies as \code{int}. In a test run the result was $1\,410\,065\,408$, which is $10^{10} - 2 \cdot 2^{32}$: the lowest 32 bits of the right answer. The conversion to \code{long long} came afterwards.
+
+Write \code{(long long)a * a} or \code{1LL * a * a}. As soon as one operand is a \code{long long}, the other one is converted.
+\end{example}
+
+The habit to build: for every sum and product, multiply the limits from the statement in your head. With $n = 2\cdot10^5$ values up to $10^9$, a sum reaches $2 \cdot 10^{14}$ and needs \code{long long}. A product of two such values reaches $10^{18}$, which fits, but the sum of ten of those products does not.
+
+Two places hide an \code{int} from you. The type of \code{accumulate(a.begin(), a.end(), 0)} is the type of the starting value, so summing large numbers needs \code{0LL}. And \code{1 <{}< 40} shifts an \code{int}; write \code{1LL <{}< 40}.
+
+For intermediate results beyond 64 bits, GCC has \code{\_\_int128} with 128 bits. It cannot be read or printed directly, but it works well inside a formula. A \code{double} is no replacement: it stores about 15 to 16 significant decimal digits, so \code{(long long)(1e18 + 1)} gives exactly $10^{18}$.
+
+\cppfile{cpp-toolkit/int_math.hpp}{Integer helpers that avoid overflow and rounding errors}
+
+The first two functions are needed because C++ division cuts off the fraction, which means rounding towards zero: \code{-7 / 2} is $-3$, although $-3.5$ rounded down is $-4$. The remainder follows the same rule, so \code{-7 \% 3} is $-1$. When \code{a \% b} is negative, the division moved the result up, and \code{floorDiv} corrects it by subtracting 1. In C++ a comparison used as a number is 1 for true and 0 for false.
+
+To get the remainder of $a$ in the range $0$ to $b-1$, for a positive $b$, write \code{((a \% b) + b) \% b}.
+
+The square root function computes an approximate root with real numbers, then repairs it with integer comparisons. The approximation is off by at most a tiny amount, so each loop runs a step or two at most. Similarly, avoid \code{pow} for integers; multiply in a loop.
+
+\section{Containers and what they cost}
+
+A \emph{container} stores a collection of elements. In the table, $n$ is the current number of elements.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+Container & Operations & Cost\\\midrule
+\code{vector} & \code{v[i]}, \code{back}, \code{pop\_back}, \code{size} & $O(1)$\\
+ & \code{push\_back} & $O(1)$ amortised\\
+ & \code{insert} or \code{erase} at the front or in the middle & $O(n)$\\\midrule
+\code{string} & like \code{vector<char>}; \code{s += c} for one character & $O(1)$ amortised\\
+ & \code{s.substr(i, len)}, comparing, copying & $O(\text{length})$\\\midrule
+\code{deque} & \code{push} and \code{pop} at both ends, \code{d[i]} & $O(1)$\\
+\code{stack}, \code{queue} & \code{push}, \code{pop}, \code{top} or \code{front} & $O(1)$\\\midrule
+\code{priority\_queue} & \code{top} (the largest element) & $O(1)$\\
+ & \code{push}, \code{pop} & $O(\log n)$\\\midrule
+\code{set}, \code{map} & \code{insert}, \code{erase}, \code{find}, \code{count}, \code{lower\_bound}, \code{m[key]} & $O(\log n)$\\
+ & going through everything in sorted order & $O(n)$\\\midrule
+\code{unordered\_set}, & \code{insert}, \code{erase}, \code{find}, \code{m[key]} & $O(1)$ on average,\\
+\code{unordered\_map} & & $O(n)$ at worst\\\midrule
+\code{bitset<N>} & \code{b[i]} & $O(1)$\\
+ & \code{\&}, \code{|}, \code{\^{}}, shifts, \code{count} & about $N/64$ steps\\\bottomrule
+\end{tabularx}
+\end{center}
+
+Use \code{vector} unless you have a reason not to. If the data is collected first and used afterwards, a sorted \code{vector} is several times faster than a \code{set}. A \code{set} is right when insertions, deletions and questions are mixed.
+
+\code{unordered\_map} sounds better than \code{map}, but other people can prepare inputs that push it to its worst case, and on Codeforces they do. \chref{hash-tables} explains why and shows the cure. Until then, prefer \code{map}.
+
+\subsection{Sets and their traps}
+
+A \code{set} keeps different values in sorted order. A \code{multiset} may hold equal values several times. A \code{map} stores a value for each key, sorted by key.
+
+We refer to positions in a container through \emph{iterators}. An iterator \code{it} points at an element, \code{*it} is that element, and \code{++it} moves to the next one. The iterator \code{s.end()} points just \emph{behind} the last element, and \code{*s.end()} must not be used.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,every node/.style={minimum height=7mm}]
+\foreach \v/\i in {2/0,5/1,9/2,14/3} \node[draw=ink,fill=soft,minimum width=10mm] (c\i) at (1.6*\i,0) {\v};
+\node[draw=gray,dashed,minimum width=10mm] (c4) at (6.4,0) {};
+\node (b) at (0,-1.35) {\code{begin()}};
+\node (l) at (3.2,-1.35) {\code{lower\_bound(6)}};
+\node (e) at (6.4,-1.35) {\code{end()}};
+\node (u) at (1.6,1.3) {\code{prev(lower\_bound(6))}};
+\draw[-{Stealth},ink] (b)--(c0); \draw[-{Stealth},accent] (l)--(c2); \draw[-{Stealth},ink] (e)--(c4);
+\draw[-{Stealth},accent] (u)--(c1);
+\end{tikzpicture}
+\end{center}
+
+\code{s.lower\_bound(x)} points at the first element that is at least $x$, and \code{s.upper\_bound(x)} at the first element greater than $x$. Either may be \code{end()}. The element before a position is \code{prev(it)}, and it exists only if \code{it != s.begin()}.
+
+As an example, take a list of numbers $a[0], a[1], \dots$. For every $i$ we ask how close $a[i]$ is to the closest earlier number. Comparing with all earlier numbers costs $O(n^2)$. If the earlier numbers are in a \code{set}, only two of them matter: the first one that is at least $a[i]$, and the last one below it. All others are further away on the same side.
+
+\cppfile{cpp-toolkit/nearest_previous.hpp}{Closest earlier number, in O(n log n)}
+
+For $a = [5, 14, 2, 9, 6]$ the answers are $-1, 9, 3, 4, 1$. The last one is found in the set from the picture: the neighbours of $6$ are $9$ and $5$, at distances $3$ and $1$.
+
+\begin{pitfall}[Four container traps]
+\begin{itemize}[leftmargin=*]
+\item \code{lower\_bound(s.begin(), s.end(), x)} on a \code{set} compiles, but takes $O(n)$ steps, because the general function cannot jump inside a set. Use \code{s.lower\_bound(x)}.
+\item \code{m[key]} on a \code{map} creates the key with value 0 if it is missing. To test whether a key exists, use \code{m.count(key)}.
+\item \code{ms.erase(x)} on a \code{multiset} removes \emph{all} copies of $x$. To remove one copy that you know is there, write \code{ms.erase(ms.find(x))}.
+\item The type of \code{v.size()} is unsigned, which means it has no negative values. For an empty vector, \code{v.size() - 1} is $2^{64} - 1$. Write \code{(int)v.size() - 1}, or \code{i + 1 < v.size()} instead of \code{i < v.size() - 1}.
+\end{itemize}
+\end{pitfall}
+
+\section{Shorter code}
+
+\paragraph{auto and references.} \code{auto} lets the compiler work out a type. In \code{for (auto x : a)} the variable \code{x} is a copy of each element. In \code{for (auto\& x : a)} it is a \emph{reference}, another name for the element itself, so changes to \code{x} change the array. For large elements such as strings, write \code{const auto\&} to avoid the copy without allowing changes.
+
+The same applies to function parameters. A parameter \code{vector<int> a} copies the whole vector on every call. A recursive function that does this can turn $O(n)$ into $O(n^2)$. Write \code{const vector<int>\& a}.
+
+\paragraph{pair, tuple, array.} A \code{pair<int, int>} holds two values, \code{first} and \code{second}. Pairs compare like words in a dictionary: by \code{first}, and only when these are equal by \code{second}. The types \code{tuple} and \code{array<int, 3>} compare in the same way. This makes them handy for sorting by several things at once.
+
+\paragraph{Structured bindings.} The parts of such an object can be given names directly:
+
+\begin{center}
+\begin{tabular}{@{}l@{}}
+\code{auto [distance, node] = q.top();}\\
+\code{for (auto\& [word, times] : counter) cout <{}< word <{}< \textquotesingle{} \textquotesingle{} <{}< times <{}< \textquotesingle{}\textbackslash n\textquotesingle{};}
+\end{tabular}
+\end{center}
+
+The second line walks through a \code{map} called \code{counter}. It works for a \code{struct} too, in the order in which the members are declared.
+
+\paragraph{Lambdas.} A \emph{lambda} is a function written in the middle of other code:
+\begin{center}\code{auto isSmall = [\&](int x) \{ return x < limit; \};}\end{center}
+The brackets say which outside variables it can use. \code{[\&]} means all of them, by reference, so \code{limit} above is the variable of the surrounding function. \code{[=]} copies them instead, and \code{[]} allows none.
+
+A lambda cannot call itself by name in C++17, because its name is not finished while its body is being read. A common way around it is to pass the lambda to itself as a parameter. In the next listing we are given the boss of every person in a company, and count how many people each person is responsible for, including themselves.
+
+\cppfile{cpp-toolkit/recursive_lambda.hpp}{A recursive lambda}
+
+The type \code{auto\&\&} accepts the lambda itself without copying it. You may also see \code{function<void(int)> visit = [\&](int v) \{ ... \};}. That is easier to read, but each call is slower, and for deep recursion it also uses more stack.
+
+\section{Sorting in your own order}
+
+\code{sort(a.begin(), a.end())} sorts ascending in $O(n \log n)$. A third argument changes the order. It is a \emph{comparator}: a function that takes $x$ and $y$ and returns true if $x$ must come \emph{before} $y$. For example, \code{greater<int>()} sorts descending.
+
+Often you want to know where the sorted elements came from. Then sort positions instead of values, with a comparator that looks the values up.
+
+\cppfile{cpp-toolkit/ordering.hpp}{Sorting positions, and a queue with the smallest element first}
+
+\code{stable\_sort} keeps tied elements in their old order. Plain \code{sort} may arrange them in any way.
+
+A \code{priority\_queue} gives you its largest element. The second function shows the type for getting the smallest one. If you pass a comparator of your own, the rule is reversed compared with \code{sort}: the element on top is the one that would come \emph{last} in the sorted order.
+
+\begin{example}
+\code{mergeCost} with the piles $4, 1, 3, 2$: take $1$ and $2$, pay $3$, leaving $3, 3, 4$. Take $3$ and $3$, pay $6$, leaving $4, 6$. Take these, pay $10$. The total is $19$.
+\end{example}
+
+\subsection{What a comparator must promise}
+
+The sorting algorithm trusts your comparator. Write $x \prec y$ if it returns true for $(x, y)$. The rules are:
+
+\begin{enumerate}
+\item Never $x \prec x$.
+\item If $x \prec y$ and $y \prec z$, then $x \prec z$.
+\item Call $x$ and $y$ \emph{tied} if neither $x \prec y$ nor $y \prec x$. If $x$ is tied with $y$, and $y$ with $z$, then $x$ is tied with $z$.
+\end{enumerate}
+
+If a rule is broken, \code{sort} may produce a wrong order, read outside the array and crash, or run forever. The usual offender is \code{<=} in place of \code{<}, which breaks rule 1. It often works on small tests, since \code{sort} treats arrays of up to 16 elements differently from larger ones in GCC.
+
+The third rule is broken by a comparison with tolerance, such as ``$x$ is smaller if $x < y - 0.1$''. Then $0$ is tied with $0.08$ and $0.08$ with $0.16$, but $0 \prec 0.16$.
+
+For several criteria, use the pattern from \code{jobOrder}: if the first criterion differs, decide by it; otherwise go to the next. Or let tuples do the work, with \code{return tie(a.x, a.y) < tie(b.x, b.y);}.
+
+The same rules hold for \code{set} and \code{map}. There, two tied elements count as the \emph{same} element. A \code{set} of positions ordered only by value would silently keep one position per value. Add the position itself as a last criterion.
+
+\section{Algorithms worth knowing}
+
+Let \code{a} be a \code{vector} with $n$ elements. Each function takes a range given by two iterators, usually \code{a.begin()} and \code{a.end()}, written as \code{b, e} below. The end is not included.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+Call & Effect & Cost\\\midrule
+\code{lower\_bound(b, e, x)} & first position with value $\ge x$; range must be sorted & $O(\log n)$\\
+\code{upper\_bound(b, e, x)} & first position with value $> x$; range must be sorted & $O(\log n)$\\
+\code{unique(b, e)} & moves one copy of each run of equal values to the front, returns the new end & $O(n)$\\
+\code{reverse(b, e)} & reverses the range & $O(n)$\\
+\code{rotate(b, m, e)} & moves the range from \code{m} to the front & $O(n)$\\
+\code{max\_element(b, e)} & iterator to a largest element & $O(n)$\\
+\code{accumulate(b, e, 0LL)} & sum & $O(n)$\\
+\code{iota(b, e, 0)} & fills with $0, 1, 2, \dots$ & $O(n)$\\
+\code{nth\_element(b, k, e)} & puts the element that belongs at \code{k} there, smaller ones before it & $O(n)$ average\\
+\code{next\_permutation(b, e)} & next order in dictionary order, false after the last & $O(n)$\\
+\code{gcd(x, y)}, \code{lcm(x, y)} & greatest common divisor, least common multiple & $O(\log)$\\\bottomrule
+\end{tabularx}
+\end{center}
+
+Subtracting iterators gives distances. In a sorted vector, \code{lower\_bound(b, e, x) - b} is the number of elements smaller than $x$, and \code{upper\_bound(b, e, x) - lower\_bound(b, e, x)} is the number of copies of $x$.
+
+To remove duplicates, sort first so that equal values are neighbours, then cut off the part that \code{unique} leaves behind:
+\begin{center}\code{sort(b, e); a.erase(unique(b, e), e);}\end{center}
+
+\section{Undefined behaviour}
+
+Some mistakes are not errors in the C++ language definition. It simply makes no promise about what happens. This is called \emph{undefined behaviour}. The program may crash, print nonsense, or work perfectly on your computer and fail on the judge. The compiler is even allowed to assume that it never happens, and to simplify your code accordingly.
+
+These cases cause most of the trouble:
+
+\begin{itemize}
+\item \textbf{Reading or writing outside an array.} \code{v[n]} on a vector of size $n$ is not checked. Neither is \code{v[-1]}.
+\item \textbf{Using a local variable before giving it a value.} \code{int best;} starts with whatever was in memory. A \code{vector<int> v(n)} and global variables start with zeros.
+\item \textbf{Signed overflow.} For \code{int} and \code{long long}, overflow is undefined. For unsigned types it is defined: the result is taken modulo $2^{32}$ or $2^{64}$.
+\item \textbf{Shifting too far.} \code{x <{}< k} needs $0 \le k < 32$ for an \code{int} and $0 \le k < 64$ for a \code{long long}.
+\item \textbf{Asking an empty container.} \code{v.back()}, \code{q.front()}, \code{pq.top()} and every \code{pop} need at least one element. So does \code{*s.begin()}.
+\item \textbf{Forgetting} \code{return} in a function that should return a value.
+\item \textbf{Keeping an iterator or reference for too long.} When a \code{vector} grows, it moves to a new block of memory (\chref{complexity}). Iterators and references to its elements then point into the old block.
+\end{itemize}
+
+\needspace{12\baselineskip}
+\begin{example}[Example: a loop that breaks its own container]
+\code{for (int x : v) if (x < 0) v.push\_back(-x);}
+
+The loop holds iterators into \code{v}. The first \code{push\_back} that needs more room moves the elements, and the loop continues in memory that has been given back. The repair is to loop over positions, with the old size stored first:
+
+\code{int n = v.size(); for (int i = 0; i < n; i++) if (v[i] < 0) v.push\_back(-v[i]);}
+
+A related task is erasing from a \code{set} while walking through it. The function \code{erase} returns the next iterator, so write \code{it = s.erase(it)} when you erase, and \code{++it} when you do not.
+\end{example}
+
+You cannot find these bugs reliably by reading. \chref{stress-testing} shows compiler options that detect most of them while the program runs. Turn on warnings as well: \code{-Wall -Wextra} reports many missing returns, uninitialised variables, and comparisons between signed and unsigned numbers.
+
+\needspace{17\baselineskip}
+\begin{problems}
+\prob{CSES}{Distinct Numbers}{https://cses.fi/problemset/task/1621}{Easy}
+\prob{Kattis}{CD}{https://open.kattis.com/problems/cd}{Easy}
+\prob{Library Checker}{Associative Array}{https://judge.yosupo.jp/problem/associative_array}{Easy}
+\prob{Codeforces}{PolandBall and Game}{https://codeforces.com/problemset/problem/755/B}{1100}
+\prob{Codeforces}{Registration System}{https://codeforces.com/problemset/problem/4/C}{1300}
+\prob{CSES}{Concert Tickets}{https://cses.fi/problemset/task/1091}{Medium}
+\prob{Codeforces}{T-shirt Buying}{https://codeforces.com/problemset/problem/799/B}{1400}
+\prob{CSES}{Traffic Lights}{https://cses.fi/problemset/task/1163}{Medium}
+\prob{AtCoder}{Sequence Query}{https://atcoder.jp/contests/abc241/tasks/abc241_d}{Medium}
+\end{problems}

@@ -1,0 +1,406 @@
+\chapter{Complexity and Reading Constraints}\label{ch:complexity}
+\chapterinfo{1}{Loops, arrays and functions in C++}{This chapter is about cost itself: how to predict it before writing any code}
+
+Every contest problem comes with a time limit, usually between one and five seconds, and a list of constraints such as ``$1 \le n \le 200\,000$''. A correct program that runs for a minute scores nothing. So before writing a solution you want to know whether it will finish in time, and you want to know it without coding it first.
+
+This chapter shows how to count the steps of a program roughly, how to write that count down, and how to use it backwards: the constraints often tell you which kind of solution the authors had in mind.
+
+\section{Counting steps}
+
+Here is a small problem. We are given an array $a$ with $n$ integers, at positions $0$ to $n-1$. How many pairs of positions $i < j$ have $a[i] = a[j]$?
+
+The direct solution tries every pair. For position $j$ there are $j$ earlier positions to compare with, so the number of comparisons is
+\[ 0 + 1 + 2 + \dots + (n-1) = \frac{n(n-1)}{2}. \]
+To see why the sum has that value, write it twice, once forwards and once backwards. The first terms $0$ and $n-1$ add up to $n-1$, so do the second terms $1$ and $n-2$, and so on. That makes $n$ columns with sum $n-1$ each, and we counted everything twice.
+
+The second solution sorts the array first. Equal values then stand next to each other. Walk through the sorted array and remember in a variable \code{run} how many copies of the current value came before this position. Those are the partners of this position, so we add \code{run} to the answer.
+
+\begin{example}
+Let $a = [5, 2, 5, 5, 2]$. Sorted, this is $[2, 2, 5, 5, 5]$.
+\begin{center}\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+sorted value & 2 & 2 & 5 & 5 & 5\\
+\code{run} (earlier copies) & 0 & 1 & 0 & 1 & 2\\
+answer so far & 0 & 1 & 1 & 2 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+There are 4 equal pairs: one pair of twos, and three pairs among the three fives.
+\end{example}
+
+\cppfile{complexity/equal_pairs.hpp}{Counting equal pairs in two ways}
+
+These are the times of both functions on random arrays, measured on one ordinary computer. Your numbers will be different, but the pattern will be the same.
+
+\begin{center}\small
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$n$ & comparisons in the slow version & slow version & fast version\\\midrule
+$10\,000$ & about 50 million & 0.015 s & 0.0005 s\\
+$100\,000$ & about 5 billion & 1.7 s & 0.006 s\\
+$2\,000\,000$ & about 2 trillion & about 11 minutes (estimated) & 0.13 s\\\bottomrule
+\end{tabular}
+\end{center}
+
+When $n$ became 10 times larger, the slow version became about 100 times slower. That is what $n^2/2$ predicts, because $(10n)^2 = 100n^2$. The last entry was not measured: $n$ is 20 times larger than in the row above, so the time is $20^2 = 400$ times larger. The fast version grows only a little faster than $n$ itself.
+
+This growth is what decides whether a solution passes. The exact time of one comparison matters much less.
+
+\section{Big-O notation}
+
+Counting every single instruction would be painful and useless, since one line of C++ becomes a different number of instructions on every compiler. We want a notation that keeps the growth and forgets the rest.
+
+\begin{definition}
+Let $f(n)$ and $g(n)$ be functions with positive values. We write $f(n) = O(g(n))$, read ``$f$ is big-O of $g$'', if there are a constant $c$ and a starting point $n_0$ such that
+\[ f(n) \le c \cdot g(n) \quad\text{for every } n \ge n_0. \]
+\end{definition}
+
+In words: from some point on, $f$ is at most a fixed multiple of $g$. The constant $c$ hides how fast the machine is and how many instructions one step needs. The starting point $n_0$ lets us ignore small inputs, which are fast anyway.
+
+\begin{example}[Example: checking the definition once]
+Suppose a program performs $f(n) = 3n^2 + 10n + 5$ steps. We claim that $f(n) = O(n^2)$ and choose $c = 4$. Then we need
+\[ 3n^2 + 10n + 5 \le 4n^2, \quad\text{which is the same as}\quad 10n + 5 \le n^2. \]
+For $n = 11$ this says $115 \le 121$, which is true. When $n$ grows by 1, the left side grows by 10 and the right side grows by $2n + 1 \ge 23$, so it stays true. Hence $n_0 = 11$ works.
+
+The same trick always works: the term with the largest power eventually beats all the smaller ones together.
+\end{example}
+
+In practice nobody looks for $c$ and $n_0$. Two rules are enough.
+
+\begin{itemize}
+\item \textbf{Drop constant factors.} $5n$, $n/2$ and $1000n$ are all $O(n)$.
+\item \textbf{Keep only the fastest growing term.} $n^2 + 50n + \log n$ is $O(n^2)$.
+\end{itemize}
+
+If there are several independent sizes, keep them all. A graph algorithm that looks at each of $n$ vertices and each of $m$ edges once is $O(n + m)$. A work amount that does not depend on the input size at all, like reading \code{a[i]}, is $O(1)$, called \emph{constant time}.
+
+\subsection{Logarithms}
+
+The \emph{base-2 logarithm} $\log_2 n$ answers this question: starting from $n$, how many times can you halve before you reach 1? For $n = 16$ the chain is $16, 8, 4, 2, 1$, so $\log_2 16 = 4$. For numbers that are not powers of two the logarithm is a fraction, for example $\log_2 1000 \approx 9.97$.
+
+Logarithms are tiny. Remember these three values and you can estimate the rest:
+\[ \log_2 1000 \approx 10, \qquad \log_2 1\,000\,000 \approx 20, \qquad \log_2 1\,000\,000\,000 \approx 30. \]
+
+Inside a big-O we write just $\log n$, without the base. Changing the base only multiplies by a constant: $\log_{10} n = \log_2 n / \log_2 10$, and $\log_2 10 \approx 3.32$ does not depend on $n$.
+
+\subsection{Upper bounds, lower bounds, and which input}
+
+Formally $O$ is only an upper bound. An algorithm that takes $n$ steps is also $O(n^2)$, just as a person who owns 5 euros owns at most 100. Two related symbols say more. $f(n) = \Omega(g(n))$ means that $f$ is \emph{at least} a positive constant times $g$ from some point on, and $f(n) = \Theta(g(n))$ means both at once. Programmers often write $O$ where they mean $\Theta$, and this book does too when nothing depends on the difference.
+
+There is a second choice hidden in the phrase ``the running time for size $n$'', since inputs of the same size can take different times. Unless we say otherwise, we always mean the \emph{worst case}, the slowest input of that size. Problem setters look for that input on purpose.
+
+\section{Reading the cost off the code}
+
+Most programs are built from a few patterns, and each has a cost you will soon recognise at a glance.
+
+\textbf{One block after another: add.} $O(n \log n)$ for sorting and then $O(n)$ for a loop gives $O(n \log n + n) = O(n\log n)$.
+
+\textbf{A loop around a block: multiply.} A loop with $n$ rounds, each costing $O(\log n)$, gives $O(n \log n)$. If the rounds have different costs, multiplying by the most expensive one is still a correct upper bound, but adding up the real costs can give a better one. The next functions contain an example.
+
+\cppfile{complexity/loop_shapes.hpp}{Four loop shapes and their step counts}
+
+\begin{itemize}
+\item \code{triangleLoop} is the ``all pairs'' loop. Starting $j$ at $i+1$ halves the work, but $n(n-1)/2$ is still $O(n^2)$.
+\item \code{halvingLoop} divides by 2 until it reaches 1, which is the definition of the logarithm: $O(\log n)$.
+\item \code{squareRootLoop} stops as soon as $d^2 > n$, so $d$ only gets up to $\sqrt n$. The cost is $O(\sqrt n)$.
+\item \code{multiplesLoop} visits all multiples of $1$, then all multiples of $2$, and so on. There are two nested loops up to $n$, so $O(n^2)$ is a correct bound, but the truth is far smaller.
+\end{itemize}
+
+\begin{claim}
+\code{multiplesLoop} performs at most $n(\log_2 n + 1)$ steps, so it is $O(n \log n)$.
+\end{claim}
+\begin{proof}
+The number $d$ has at most $n/d$ multiples in the range from $1$ to $n$. The total is therefore at most
+\[ \frac n1 + \frac n2 + \frac n3 + \dots + \frac nn = n\left(1 + \frac12 + \frac13 + \dots + \frac1n\right). \]
+Split the sum in brackets into groups that start at the powers of two:
+\[ \underbrace{1}_{1 \text{ term}} + \underbrace{\frac12 + \frac13}_{2 \text{ terms}} + \underbrace{\frac14 + \frac15 + \frac16 + \frac17}_{4\text{ terms}} + \underbrace{\frac18 + \dots + \frac1{15}}_{8\text{ terms}} + \dots \]
+The group that starts at $\frac{1}{2^k}$ has at most $2^k$ terms, and none of them is larger than its first term $\frac1{2^k}$. So each group adds up to at most 1. The groups start at $1, 2, 4, \dots$ and the last start is at most $n$, which means that there are at most $\log_2 n + 1$ groups.
+\end{proof}
+
+For $n = 1\,000\,000$ the loop performs $13\,970\,034$ steps, and not the $10^{12}$ that two nested loops might suggest. This sum $1 + \frac12 + \dots + \frac1n$ is called the \emph{harmonic sum}. It appears often, for instance in \chref{sieves}.
+
+\subsection{Recursive functions}
+
+For a recursive function, draw the tree of calls and add up the work in all of them. Two shapes come up all the time.
+
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small},box/.style={draw=ink!60,fill=soft!60,minimum height=0.5cm,inner sep=2pt},dot/.style={circle,draw=ink!60,fill=soft!60,minimum size=0.42cm,inner sep=0pt,font=\scriptsize}]
+% left: halving
+\node[box,minimum width=5.6cm] (a) at (0,0) {8};
+\foreach \i in {0,1} \node[box,minimum width=2.7cm] (b\i) at (-1.45+2.9*\i,-0.95) {4};
+\foreach \i in {0,...,3} \node[box,minimum width=1.25cm] (c\i) at (-2.175+1.45*\i,-1.9) {2};
+\foreach \i in {0,...,7} \node[box,minimum width=0.55cm] (d\i) at (-2.5375+0.725*\i,-2.85) {1};
+\foreach \i in {0,1} \draw[ink!50] (a)--(b\i);
+\foreach \p/\i in {0/0,0/1,1/2,1/3} \draw[ink!50] (b\p)--(c\i);
+\foreach \p/\i in {0/0,0/1,1/2,1/3,2/4,2/5,3/6,3/7} \draw[ink!50] (c\p)--(d\i);
+\foreach \y in {0,-0.95,-1.9,-2.85} \node[anchor=west,text=leaf] at (3.0,\y) {8 steps};
+\node at (0,-3.6) {two halves, with work equal to the size};
+% right: branching
+\begin{scope}[xshift=7.4cm]
+\node[dot] (r) at (0,0) {3};
+\foreach \i in {0,1} \node[dot] (s\i) at (-1.2+2.4*\i,-0.95) {2};
+\foreach \i in {0,...,3} \node[dot] (t\i) at (-1.8+1.2*\i,-1.9) {1};
+\foreach \i in {0,...,7} \node[dot] (u\i) at (-2.1+0.6*\i,-2.85) {0};
+\foreach \i in {0,1} \draw[ink!50] (r)--(s\i);
+\foreach \p/\i in {0/0,0/1,1/2,1/3} \draw[ink!50] (s\p)--(t\i);
+\foreach \p/\i in {0/0,0/1,1/2,1/3,2/4,2/5,3/6,3/7} \draw[ink!50] (t\p)--(u\i);
+\node at (0,-3.6) {two calls, each with size one less};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+On the left, a function of size $n$ does $n$ steps of work and calls itself on two halves. Merge sort (\chref{sorting}) is like that. The boxes in every row add up to the same total $n$, and there are $\log_2 n + 1$ rows because the size halves from row to row. The total is $O(n \log n)$.
+
+On the right, a function of size $n$ calls itself twice with size $n-1$. Now the size shrinks slowly while the number of calls doubles in each row: $1, 2, 4, \dots, 2^n$. The last row alone has $2^n$ calls and all rows together have $2^{n+1} - 1$. With $n = 20$ that is about 2 million calls, and with $n = 40$ about 2 trillion. \chref{divide-and-conquer} treats the general case with formulas.
+
+\section{Amortised analysis}
+
+Sometimes an operation is usually cheap and sometimes expensive. If we multiply the number of operations by the cost of the most expensive one, we get a correct bound that is far too high. \emph{Amortised analysis} bounds the total cost of a whole sequence of operations instead. The amortised cost of one operation is that total divided by the number of operations.
+
+This is not a statement about luck or random inputs. It holds for every sequence of operations, including the worst one.
+
+\subsection{An array that grows}
+
+A C++ array has a fixed size, but \code{vector} lets us append elements forever. It does this by asking for a block of memory with some \emph{capacity}. When the block is full, it takes a bigger block, copies all the elements over and frees the old one. That copy costs as many steps as there are elements. So how expensive is appending?
+
+If the new block had just one extra cell, every append would copy everything, and $m$ appends would copy $0 + 1 + \dots + (m-1) = m(m-1)/2$ elements. The trick is to \emph{double} the capacity.
+
+\begin{center}
+\begin{tikzpicture}[c/.style={draw=ink!50,minimum size=0.5cm,font=\scriptsize,inner sep=0pt}]
+\newcommand{\growrow}[5]{% y, old elements, capacity, label, note
+ \node[anchor=east,font=\small] at (-0.5,#1) {#4};
+ \foreach \i in {1,...,#3}{
+  \ifnum\i>#2 \ifnum\i=\numexpr#2+1\relax \node[c,fill=warm] at (\i*0.5-0.25,#1) {\i};\else \node[c,fill=white] at (\i*0.5-0.25,#1) {};\fi
+  \else \node[c,fill=soft] at (\i*0.5-0.25,#1) {\i};\fi}
+ \node[anchor=west,font=\small] at (4.6,#1) {#5};}
+\growrow{0}{0}{1}{append 1}{new block, nothing to copy}
+\growrow{-0.65}{1}{2}{append 2}{full: copy 1 element}
+\growrow{-1.3}{2}{4}{append 3}{full: copy 2 elements}
+\growrow{-1.95}{3}{4}{append 4}{room left}
+\growrow{-2.6}{4}{8}{append 5}{full: copy 4 elements}
+\growrow{-3.25}{5}{8}{append 6}{room left}
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}
+With doubling, $m$ appends copy fewer than $2m$ elements in total.
+\end{claim}
+\begin{proof}
+Copying happens when the array is full, which is when its size is $1, 2, 4, 8, \dots$ and another element arrives. Let $2^k$ be the last of these sizes. At least one more element was appended after it, so $2^k < m$. The total number of copies is
+\[ 1 + 2 + 4 + \dots + 2^k = 2^{k+1} - 1 < 2m. \]
+For the equality, add 1 to the left side: $1 + 1 = 2$, then $2 + 2 = 4$, then $4 + 4 = 8$, and so on up to $2^k + 2^k = 2^{k+1}$.
+\end{proof}
+
+So $m$ appends cost $O(m)$ together, and one append is \emph{amortised} $O(1)$. A single append can still cost $m$ steps. It just cannot happen often.
+
+\cppfile{complexity/growing_array.hpp}{An array that doubles when it is full}
+
+\subsection{Paying in advance}
+
+There is another way to see the same thing, and it carries over to harder data structures. Pretend that every step costs one coin, and charge each append 3 coins. One coin pays for writing the new element. The other two are placed on top of that element and saved.
+
+Suppose the array has just filled up at size $2^k$ with $k \ge 1$. The second half of it, $2^{k-1}$ elements, was appended after the previous copy, so each of these still has its 2 coins. That makes $2^k$ coins, which is exactly what copying all $2^k$ elements costs. We never run out of coins, so $m$ appends cost at most $3m$ steps, writing included.
+
+Amortised proofs often look like this: cheap operations save up for the expensive one, and you show that an expensive operation can only happen after enough savings.
+
+\subsection{A binary counter}
+
+Here is a second example with a different flavour. We store a number as an array of binary digits, lowest digit first, and repeatedly add 1. If you have not seen binary numbers yet, \chref{bit-manipulation} explains them from the start. Adding 1 changes all the ones at the low end to zeros and then changes one zero to a one, just as $1999 + 1 = 2000$ changes four decimal digits.
+
+\begin{example}
+\begin{center}\small
+\begin{tabular}{@{}cccccccccc@{}}
+\toprule
+number & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8\\\midrule
+binary & 0000 & 0001 & 0010 & 0011 & 0100 & 0101 & 0110 & 0111 & 1000\\
+digits changed & & 1 & 2 & 1 & 3 & 1 & 2 & 1 & 4\\\bottomrule
+\end{tabular}
+\end{center}
+The most expensive step changed 4 digits, but all 8 steps together changed only $1+2+1+3+1+2+1+4 = 15$.
+\end{example}
+
+\begin{claim}
+Starting from $0$, $m$ increments change at most $2m$ digits.
+\end{claim}
+\begin{proof}
+Each increment changes exactly one digit from $0$ to $1$. So there are exactly $m$ changes of that kind. A digit can only change from $1$ to $0$ if it was changed to $1$ earlier, and it needs a new change to $1$ before it can go back to $0$ again. So the number of changes from $1$ to $0$ is at most the number of changes from $0$ to $1$, which is $m$. Together that is at most $2m$.
+\end{proof}
+
+\cppfile{complexity/binary_counter.hpp}{Incrementing a binary counter}
+
+The shape of this argument is everywhere: \emph{something has to be created before it can be destroyed}. A stack that sometimes pops many elements in one step is fine, because every element was pushed once. The sliding windows in \chref{two-pointers} are fine for the same reason.
+
+\subsection{Potential functions}
+
+For the hardest amortised proofs, such as those of splay trees (\chref{splay-tree}), it is convenient to measure the savings with a formula. Number the operations $1, 2, \dots, m$. Let $c_i$ be the real cost of operation $i$, and let $\Phi_i$ (the Greek letter phi) be a number that we compute from the state of the data structure after operation $i$, with $\Phi_0$ for the starting state. We call $\Phi$ the \emph{potential} and define the amortised cost of operation $i$ as
+\[ \hat c_i = c_i + \Phi_i - \Phi_{i-1}. \]
+When we add these up over all operations, every $\Phi$ in the middle appears once with a plus and once with a minus. Only the two ends survive:
+\[ \sum_{i=1}^m \hat c_i = \sum_{i=1}^m c_i + \Phi_m - \Phi_0. \]
+So if $\Phi_m \ge \Phi_0$, the sum of the amortised costs is an upper bound for the real total cost.
+
+For the counter, let $\Phi$ be the number of ones. If an increment turns $t$ ones into zeros, its real cost is $t + 1$. The number of ones changes by $-t + 1$. The amortised cost is $(t+1) + (1 - t) = 2$ every time, however large $t$ is.
+
+\begin{pitfall}[When amortised bounds break]
+The arguments above count what happens along \emph{one} history that starts from the initial state. If your program can jump back to an old state and repeat the expensive operation from there, the savings are spent twice. The counter shows the problem: allow subtracting 1 as well, and alternate between $0111$ and $1000$. Every operation changes all the digits. Data structures with undo, or with several versions, need extra care for this reason.
+\end{pitfall}
+
+\section{From constraints to a solution}
+
+A useful rule of thumb is that a C++ program can do about $10^8$ simple steps per second, and several times more when the steps are very simple. The slow version above did 5 billion comparisons in 1.7 seconds, because the compiler turned that loop into instructions that compare several elements at once. Do not count on that. If your estimate is $10^8$, you are safe in almost any time limit. At $10^9$ it depends on how light the steps are. At $10^{10}$ you need another idea.
+
+\begin{center}
+\begin{tikzpicture}[x=1.15cm,y=0.5cm,font=\small]
+\draw[ink!15] (0,0) grid[xstep=1,ystep=2] (9,12);
+\fill[warm!60] (0,8) rectangle (9,9);
+\node[anchor=west,font=\scriptsize,text=accent] at (4.72,8.5) {about 1 second};
+\begin{scope}
+\clip (0,0) rectangle (9,12);
+\draw[thick,ink] (0,0)--(9,9);
+\draw[thick,ink,domain=0.4:9,samples=60] plot (\x,{\x+ln(3.3219*\x)/ln(10)});
+\draw[thick,ink] (0,0)--(6,12);
+\draw[thick,ink] (0,0)--(4,12);
+\draw[thick,ink,domain=0:1.62,samples=60] plot (\x,{0.30103*exp(\x*ln(10))});
+\draw[thick,ink,domain=0.01:9,samples=30] plot (\x,{\x/2});
+\end{scope}
+\draw[->] (0,0)--(9.4,0) node[anchor=west] {$n$};
+\draw[->] (0,0)--(0,12.6) node[anchor=south] {steps};
+\foreach \i in {1,...,9} \node[below] at (\i,0) {$10^{\i}$};
+\foreach \i in {2,4,6,8,10,12} \node[left] at (0,\i) {$10^{\i}$};
+\tikzset{l/.style={fill=white,inner sep=1.5pt,font=\small}}
+\node[l] at (1.52,10.8) {$2^n$};
+\node[l] at (3.42,10.2) {$n^3$};
+\node[l] at (5.3,10.6) {$n^2$};
+\node[l] at (7.05,7.05) {$n$};
+\node[l] at (5.0,6.2) {$n\log_2 n$};
+\node[l] at (7,3.5) {$\sqrt n$};
+\end{tikzpicture}
+\end{center}
+
+Both axes in this picture count powers of ten. Follow a curve up to the coloured band and look down: that is roughly the largest $n$ this complexity can handle in a second. The curve for $n^2$ gets there at $n = 10^4$, and $2^n$ gets there at about $n = 27$.
+
+Problem setters choose constraints so that the intended solution passes and slower ones fail. That turns the table around: given the limit, you can guess what is being asked for.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Largest $n$ & Probably intended & Techniques that often have this cost\\\midrule
+$10$ or $11$ & $O(n!)$ & All orders, see \chref{complete-search}\\
+$20$ to $25$ & $O(2^n)$, or $O(2^n \cdot n)$ up to about 22 & All subsets, or \chref{bitmask-dp}\\
+$40$ & $O(2^{n/2} \cdot n)$ & \chref{meet-in-the-middle}\\
+$100$ & $O(n^4)$ & DP with a large state, flows\\
+$500$ & $O(n^3)$ & \chref{interval-dp}, \chref{bellman-ford-floyd}\\
+$5000$ & $O(n^2)$ & All pairs, two-dimensional DP\\
+$10^5$ & $O(n \log^2 n)$ or $O(n\sqrt n)$ & \chref{sqrt-decomposition}, \chref{centroid-decomposition}\\
+$2\cdot10^5$ to $10^6$ & $O(n \log n)$ or $O(n)$ & Sorting, \chref{binary-search}, heaps, \chref{segment-tree}\\
+$10^7$ & $O(n)$ or $O(n \log\log n)$ & Linear scans, \chref{sieves}\\
+$10^{12}$ to $10^{14}$ & $O(\sqrt n)$ & Trial division up to $\sqrt n$\\
+$10^{18}$ & $O(\log n)$ or $O(1)$ & A formula, binary search, fast powers\\\bottomrule
+\end{tabularx}
+\end{center}
+
+Here $n! = 1 \cdot 2 \cdot 3 \cdots n$, the number of orders of $n$ things: $10! = 3\,628\,800$ is easy, while $12! = 479\,001\,600$ is already tight.
+
+Treat this as a hint and not as a rule. Sometimes a limit is small only because the checker is slow, or because the setters wanted to be kind to a slower solution. Sometimes it is small to hide the intended solution, or because the answer itself would become too large.
+
+\begin{example}[Worked example: reading a statement]
+\emph{There are $n \le 200\,000$ integers and $q \le 200\,000$ questions. Each question gives two numbers $L \le R$ and asks how many of the integers lie between $L$ and $R$, both included. The integers and $L, R$ are at most $10^9$ in absolute value.}
+
+\textbf{First try.} For each question, scan all the integers. This costs $n \cdot q = 4 \cdot 10^{10}$ steps, hundreds of times too many.
+
+\textbf{What we can afford.} For each question we have about $10^8 / (2 \cdot 10^5) = 500$ steps. So a question must be answered while looking at only a tiny part of the array. A logarithm fits easily: $\log_2 200\,000 \approx 18$.
+
+\textbf{What that suggests.} The questions do not change the numbers, so we can prepare them once. Sorting costs about $200\,000 \cdot 18 = 3.6$ million steps. In a sorted array the numbers from $L$ to $R$ form one block, and binary search finds each end of the block in about 18 steps. That is about $2 \cdot 18 \cdot 200\,000 = 7.2$ million steps for all questions. The plan fits with a lot of room.
+
+\textbf{The other limits.} The values fit into an \code{int}, since $10^9 < 2\,147\,483\,647$. An array of length $2 \cdot 10^9 + 1$ indexed by value would not fit into memory, so that shortcut is out.
+\end{example}
+
+\subsection{Look at every limit, including the odd ones}
+
+The most informative constraint is often not the one on $n$. Suppose we want the number of pairs $i < j$ for which $a[i] + a[j]$ is a prime number, with $n \le 200\,000$ but all values between 1 and 100. All pairs of \emph{positions} are too many. But there are only 100 different values, so we count how often each value occurs and go through the $100 \cdot 100$ pairs of \emph{values}. If a prime sum comes from two different values $x < y$ that occur $c_x$ and $c_y$ times, they contribute $c_x \cdot c_y$ pairs. A value $x$ paired with itself contributes $c_x(c_x-1)/2$ pairs. The small bound on the values was the whole hint.
+
+Other limits that deserve a second look: a sum over all test cases, a small number of queries, a total string length, a graph with $m = n - 1$ edges (a tree), or a time limit much longer than usual.
+
+\subsection{Several test cases}
+
+Many inputs contain $T$ test cases. A typical sentence is ``$T \le 10^4$, $n \le 2\cdot 10^5$, and the sum of $n$ over all test cases is at most $2 \cdot 10^5$''. Let $n_1, \dots, n_T$ be the sizes.
+
+A linear solution costs $n_1 + \dots + n_T \le 2 \cdot 10^5$ in total, which is fine. In the same way, a quadratic solution costs $n_1^2 + \dots + n_T^2$. Each $n_i$ is at most the largest size $N$, so this is at most $N(n_1 + \dots + n_T)$. If both $N$ and the sum are at most 5000, that is 25 million.
+
+\begin{pitfall}
+With $T = 10^4$ tests, never do work that depends on the \emph{largest possible} $n$ in every test. Clearing an array of $200\,000$ numbers $10^4$ times is $2 \cdot 10^9$ writes, although the real input is tiny. Clear only the first $n$ entries, or create a new \code{vector} of size $n$ in each test.
+\end{pitfall}
+
+\section{What big-O hides}
+
+Two algorithms with the same big-O can differ by a factor of 10 or more. This rarely matters when the estimate is well below the limit and matters a lot when it is close. These times were measured on one computer:
+
+\begin{center}\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Task & Time\\\midrule
+Read 33 million numbers of a large array from left to right & 0.03 s\\
+Read the same numbers in random order & 0.25 s\\
+Put 1 million numbers into a \code{vector} and sort it & 0.07 s\\
+Insert 1 million numbers into a \code{set} & 0.58 s\\\bottomrule
+\end{tabular}
+\end{center}
+
+The first two do the same additions. The difference is the \emph{cache}, a small and very fast memory next to the processor. When a program reads one cell, the hardware loads its neighbours into the cache as well, and it also tries to load ahead of a regular pattern. Walking in order uses this, and jumping around wastes it. A \code{set} stores every element in its own piece of memory, so it jumps around constantly, even though both it and sorting are $O(n \log n)$.
+
+Two habits follow. Prefer arrays and \code{vector} to structures made of many small pieces when both work. And in a two-dimensional array, let the last index change fastest, because \code{a[i][0]}, \code{a[i][1]}, \dots{} are neighbours in memory. \chref{bitset-tricks} goes further in this direction.
+
+\section{Estimating memory}
+
+The memory limit is usually 256 MB. One MB is about a million bytes ($2^{20}$ to be exact, although some judges use $10^6$), and the arithmetic is simple enough to do in your head.
+
+\begin{center}\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Type or structure & Bytes per element & One million elements\\\midrule
+\code{char}, \code{bool} & 1 & 1 MB\\
+\code{int}, \code{float} & 4 & 4 MB\\
+\code{long long}, \code{double}, a pointer & 8 & 8 MB\\
+\code{bitset}, \code{vector<bool>} & $1/8$ & 0.125 MB\\
+\code{pair<int, long long>} & 16 & 16 MB\\
+\code{set<int>}, \code{map<int, int>} & about 48 & about 48 MB\\
+\code{vector<int>} itself, when empty & 24 & 24 MB\\\bottomrule
+\end{tabular}
+\end{center}
+
+These sizes are for 64-bit compilers, which nearly all judges use. The pair needs 16 bytes and not 12, because an 8-byte number has to start at an address divisible by 8, so 4 bytes stay empty. A \code{set} is expensive because each element sits in its own node, together with three pointers and a colour for balancing.
+
+So 256 MB is room for about 64 million \code{int}s. A few common cases:
+
+\begin{itemize}
+\item A table \code{int d[5000][5000]} has 25 million cells, so it needs 100 MB. That fits.
+\item A table \code{int d[10000][10000]} needs 400 MB. That does not fit. If every entry is only yes or no, a \code{bitset} brings it down to 12.5 MB. Often you can also keep only the last row or two, see \chref{dp-introduction}.
+\item A \code{vector} that grew by appending may own up to twice as much memory as it uses, and during the copy the old block exists too. Calling \code{reserve(n)} first avoids both.
+\item Each unfinished recursive call uses some stack memory, often 50 to 200 bytes. A recursion with a depth of a million may need 100 MB of stack. On most judges this is allowed, but on your own computer the stack is often limited to 1 MB (Windows) or 8 MB (Linux), so the program crashes there.
+\end{itemize}
+
+Memory also costs time. Filling 256 MB takes a noticeable part of a second, so if your estimate is near the memory limit, check the time limit as well.
+
+\section{A routine before you code}
+
+\begin{enumerate}
+\item Write down all the constraints, including the bounds on the values and on sums over test cases.
+\item Find the simplest correct solution and its complexity, even if it is far too slow. Put the numbers in.
+\item If it fits, code it. A simple solution that fits is better than a clever one.
+\item If it does not fit, compute how many steps you can afford, as in the example with 500 steps per question. Compare with the table and look for the part of the work that is repeated.
+\item Before you start coding, check the memory and whether every number fits into its type (\chref{cpp-toolkit}).
+\end{enumerate}
+
+In contests with subtasks, such as the IOI, apply this routine to every subtask. Each one has its own limits, and those tell you which weaker solution is worth partial points.
+
+\needspace{17\baselineskip}
+\begin{problems}
+\prob{Kattis}{Sum Kind of Problem}{https://open.kattis.com/problems/sumkindofproblem}{Easy}
+\prob{CSES}{Missing Number}{https://cses.fi/problemset/task/1083}{Easy}
+\prob{AtCoder}{H and V}{https://atcoder.jp/contests/abc173/tasks/abc173_c}{Easy}
+\prob{Codeforces}{Minimize the Thickness}{https://codeforces.com/problemset/problem/1741/C}{1100}
+\prob{Codeforces}{K-th Not Divisible by n}{https://codeforces.com/problemset/problem/1352/C}{1200}
+\prob{USACO}{Acowdemia I}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=1131}{Medium}
+\prob{AtCoder}{Sum of Divisors}{https://atcoder.jp/contests/abc172/tasks/abc172_d}{Medium}
+\prob{Codeforces}{Powers of Two}{https://codeforces.com/problemset/problem/702/B}{1500}
+\prob{Codeforces}{Range Update Point Query}{https://codeforces.com/problemset/problem/1791/F}{1500}
+\end{problems}

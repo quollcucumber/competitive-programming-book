@@ -1,0 +1,336 @@
+\chapter{Testing and Debugging}\label{ch:stress-testing}
+\chapterinfo{1}{\chref{complexity}, \chref{cpp-toolkit}}{A few minutes to set up, then thousands of tests per second}
+
+You have written a solution and it gives the right output for the samples. You submit it, and the judge says ``Wrong answer on test 7''. You cannot see test 7.
+
+Reading the code again finds some bugs, but you tend to read what you \emph{meant} to write. It is more reliable to let the computer find an input on which your program fails. This chapter shows how to do that, how to make the input small enough to understand, and which compiler options point at the faulty line. At the end there is a checklist for each kind of verdict.
+
+\section{A program with bugs}
+
+We use one small task for the whole chapter. Given $n \ge 2$ integers $a[0], \dots, a[n-1]$, find the largest product of two of them, taken from different positions. Two positions may hold equal values.
+
+The product should be large, so the first idea is to multiply the largest number by the second largest.
+
+\cppfile{stress-testing/first_try.hpp}{A first try, and a slow solution that is easy to trust}
+
+For $[3, 9, 4]$ the draft gives $9 \cdot 4 = 36$, which is right. The draft has three mistakes. If you like, look for them now, before we let the computer do it.
+
+The second function tries every pair. It needs $O(n^2)$ steps and would be too slow for large $n$. That does not matter here, because we use it only on tiny inputs. What matters is that it follows the problem statement word by word, with no idea of its own that could be wrong. Such a program is called a \emph{brute force}. \chref{complete-search} shows how to write one for many kinds of tasks.
+
+\section{The stress test}
+
+A \emph{stress test} runs both solutions on many small random inputs until the answers differ.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,b/.style={draw=ink,fill=soft,rounded corners=2pt,minimum height=8mm,minimum width=26mm,align=center},
+ e/.style={-{Stealth},ink,thick}]
+\node[b] (g) at (0,0) {generator};
+\node[b] (f) at (4,0.8) {your solution};
+\node[b] (s) at (4,-0.8) {brute force};
+\node[b,fill=white] (c) at (8,0) {equal?};
+\node[b,draw=accent,fill=warm] (x) at (12,0) {failing input};
+\draw[e] (g.east)--(f.west); \draw[e] (g.east)--(s.west); \draw[e] (f.east)--(c.west); \draw[e] (s.east)--(c.west);
+\draw[e] (c)--node[above]{no}(x);
+\draw[e] (c.south)|-node[pos=0.75,below]{yes: next test}(0,-1.9)--(g.south);
+\end{tikzpicture}
+\end{center}
+
+We need three parts: a generator, the comparison, and the brute force that we have already.
+
+\subsection{Generators}
+
+A \emph{generator} produces a random input that satisfies the limits of the problem. A computer calculates its random numbers from a starting value, the \emph{seed}. The same seed always gives the same numbers. This is useful, because a failing test can be repeated.
+
+\cppfile{stress-testing/generators.hpp}{Random numbers, arrays, permutations and trees}
+
+A \emph{tree} is a connected network of $n$ points, called \emph{vertices}, with $n - 1$ connections, called \emph{edges} (\chref{tree-basics}). To make one, add the vertices one after another and attach each to an earlier one. This always gives a tree: each new vertex is connected to the part that exists already, and it adds exactly one edge.
+
+The vertices get their names from a random permutation. Without this, every parent would have a smaller number than its child, and a program that silently relies on such an order would pass.
+
+The parameter \code{reach} controls the shape. In these pictures, the numbers show the order in which vertices were added.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,v/.style={draw=ink,fill=white,circle,inner sep=0pt,minimum size=5mm}]
+\foreach \i in {0,...,5} \node[v] (p\i) at (0,-0.75*\i) {\i};
+\foreach \i/\j in {0/1,1/2,2/3,3/4,4/5} \draw[ink] (p\i)--(p\j);
+\node[v] (b0) at (4.5,0) {0}; \node[v] (b1) at (3.7,-1) {1}; \node[v] (b2) at (5.3,-1) {2};
+\node[v] (b3) at (3.1,-2) {3}; \node[v] (b4) at (4.3,-2) {4}; \node[v] (b5) at (5.3,-2) {5};
+\foreach \i/\j in {0/1,0/2,1/3,1/4,2/5} \draw[ink] (b\i)--(b\j);
+\node[v] (s0) at (9.5,-1.2) {0};
+\foreach \i in {1,...,5} {\node[v] (s\i) at ($(9.5,-1.2)+(72*\i+18:1.1)$) {\i}; \draw[ink] (s0)--(s\i);}
+\node at (0,-4.4) {path: \texttt{reach} is 1}; \node at (4.5,-4.4) {bushy: \texttt{reach} is $n$ (one possible result)}; \node at (9.5,-4.4) {star: every parent is 0};
+\end{tikzpicture}
+\end{center}
+
+A path makes recursion as deep as possible. A star gives one vertex as many neighbours as possible. Some slow programs fail on only one of these, so test both.
+
+\subsection{The comparison}
+
+If both solutions are functions, everything fits into one program.
+
+\cppfile{stress-testing/find_failure.hpp}{Looking for an input on which two functions disagree}
+
+The parameters are functions themselves, and \code{optional} is a type that either holds a value or is empty. The sizes grow slowly, so the first failure that turns up is usually small.
+
+We test the draft with arrays of positive numbers between $1$ and $9$:
+
+\begin{lstlisting}[numbers=none]
+auto makeTest = [](int size) { return randomArray(size + 1, 1, 9); };
+auto failure = findFailure(makeTest, maxProductDraft, maxProductBrute, 10, 100);
+\end{lstlisting}
+
+It stops at the input $[2, 2]$. The right answer is $4$ and the draft says $0$. Now the first mistake is visible: \code{x != first} compares \emph{values}. If the largest value occurs twice, both copies are skipped.
+
+\subsection{Comparing two separate programs}
+
+Sometimes the two solutions are separate programs. This may be because you do not want to touch the file you are going to submit. Then a small script does the comparison. Here \code{gen} takes a seed as its argument and prints one input, and \code{sol} and \code{brute} read an input and print an answer.
+
+\begin{lstlisting}[language=bash,numbers=none]
+#!/bin/bash
+for ((seed = 1; ; seed++)); do
+    ./gen $seed > in.txt
+    ./sol < in.txt > out1.txt || { echo "crash, seed $seed"; break; }
+    ./brute < in.txt > out2.txt
+    diff -Z out1.txt out2.txt > /dev/null || { echo "differs, seed $seed"; break; }
+done
+\end{lstlisting}
+
+The program \code{diff} compares two files, and \code{-Z} ignores spaces at the ends of lines. The sign \code{||} means: do the next part only if the previous command failed. When the script stops, \code{in.txt} contains the failing input. In \code{gen}, write \code{rng.seed(atoi(argv[1]))} at the start of \code{main}. Do not use the current time in seconds as a seed, since all tests within one second would be identical.
+
+Starting programs takes time, so this version runs perhaps a few hundred tests per second. Inside one program you get many thousands.
+
+\section{Choosing the random inputs}
+
+``Random'' does not mean ``good''. We measured how often a \emph{single} random array makes the draft fail. For numbers of at least $1$ only the mistake with equal values can show up.
+
+\begin{center}\small
+\begin{tabular}{@{}rlr@{}}
+\toprule
+$n$ & values between & tests that fail\\\midrule
+5 & $1$ and $5$ & 43\%\\
+5 & $1$ and $100$ & 2.5\%\\
+5 & $1$ and $30\,000$ & 0.014\%\\
+100 & $1$ and $30\,000$ & 0.19\%\\\bottomrule
+\end{tabular}
+\end{center}
+
+Let $p$ be the probability that one test finds the bug. A test misses it with probability $1 - p$. If the tests are independent, then $t$ tests all miss it with probability $(1-p)^t$. For $p = 0.43$, twenty tests miss it with probability $0.57^{20} \approx 0.00001$. For $p = 0.00014$, even a thousand tests miss it with probability $0.99986^{1000} \approx 0.87$.
+
+So small ranges are much better: they produce equal values, zeros, touching intervals, and other special situations all the time. The values should have about the same size as $n$. Three more rules are useful:
+
+\begin{itemize}
+\item \textbf{Use the whole input format.} If negative numbers are allowed, generate them. If a graph may be disconnected, some of yours should be.
+\item \textbf{Vary the kind of input.} Pick the range at random for each test. Include arrays that are sorted, constant, or alternating.
+\item \textbf{Make the interesting case likely.} If nearly every random input has the answer ``impossible'', build inputs that have a solution. For example, choose the solution first and derive the input from it.
+\end{itemize}
+
+For our task the range has to include negative numbers. In the range from $-100$ to $100$, half of all arrays with $n = 5$ make the draft fail.
+
+\section{Making a failing input smaller}
+
+Suppose we find the failing input $[31, -58, 12, 77, -90, 45, 8]$. The right answer is $(-58) \cdot (-90) = 5220$, and the draft gives $77 \cdot 45 = 3465$. With seven numbers one can still see the reason. With fifty, or with a graph, it is difficult.
+
+A computer can simplify the input. Remove one number and test again. If the draft still fails, keep the shorter array, and otherwise put the number back. When nothing more can be removed, try to replace numbers by smaller ones. This is called \emph{shrinking}.
+
+\cppfile{stress-testing/shrink.hpp}{Simplifying a failing array}
+
+The function ends, because each successful step removes a number or brings one closer to $0$. The last round changed nothing, so in the result no single number can be removed without losing the failure.
+
+\begin{example}
+The condition is ``the array has at least two numbers, and the draft disagrees with the brute force''.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Start & Result & What it shows\\\midrule
+$[4, 9, 2, 9, 7]$ & $[9, 9]$ & the largest value occurs twice\\
+$[31, -58, 12, 77, -90, 45, 8]$ & $[-1, -1]$ & two negative numbers\\\bottomrule
+\end{tabular}
+\end{center}
+For $[-1, -1]$ the answer is $1$. The draft returns $0$, because \code{second} starts at $0$ and no number of the array replaces it.
+\end{example}
+
+The size of the second result may surprise you: the original failure had a different reason, since there the draft ignored the pair of negative numbers. Shrinking keeps \emph{a} failure, not necessarily the same one. Fix what you see, then run the stress test again.
+
+\section{The repaired solution}
+
+A product of two negative numbers is positive, so the two \emph{smallest} numbers may also give the best product. Are these two pairs enough?
+
+\begin{claim}
+The largest product is reached by the two largest numbers or by the two smallest numbers.
+\end{claim}
+
+\begin{proof}
+Take a best pair with values $x \le y$.
+
+If $x \ge 0$, both are at least $0$. Replacing them by the two largest numbers does not make either factor smaller, so the product does not get smaller.
+
+If $y < 0$, both are negative. Replacing them by the two smallest numbers does not make either absolute value smaller. The two smallest are also negative, so the product does not get smaller.
+
+If $x < 0 \le y$, the product is at most $0$. For $n = 2$ there is only one pair, and it is both the two largest and the two smallest. For $n \ge 3$, look at three of the numbers. Two of them are both negative or both at least $0$, and their product is at least $0$. The arguments of the first two cases work for any pair, so one of our two pairs also has a product of at least $0$, so it is at least as good as the best pair.
+\end{proof}
+
+The stress test guided us to the mistakes, but it does not replace this proof. It can only show that a program is wrong.
+
+\cppfile{stress-testing/max_product.hpp}{The repaired solution, in one pass}
+
+Equal values are now handled correctly, because each position is processed once and nothing is excluded by its value. This version agreed with the brute force on 36\,000 small arrays, with values from $-5$ to $5$.
+
+\subsection{What small tests cannot find}
+
+The third mistake is still open. In the draft, \code{first * second} multiplies two \code{int} values. For $100\,000$ and $90\,000$ the product does not fit into an \code{int} (\chref{cpp-toolkit}). Small random numbers never show this. So you need a second kind of test, with extreme values: the largest and smallest allowed numbers, mixed at random. Here the brute force is still fast, because $n$ stays small.
+
+There is a third kind: $n$ at its limit. A brute force cannot check the answer, but you learn how long the program runs and whether it crashes. For $n = 5\,000\,000$ the repaired function took less than 0.1 seconds.
+
+\begin{idea}[Three kinds of tests]
+\small
+\begin{tabular}{@{}lll@{}}
+small $n$, small values & compare with the brute force & wrong logic\\
+small $n$, extreme values & compare with the brute force & overflow, wrong start values\\
+largest $n$, several shapes & measure time and memory & too slow, crash, too much memory\\
+\end{tabular}
+\end{idea}
+
+\section{More than one correct answer}
+
+Many tasks say ``if there are several solutions, print any of them''. Then two correct programs may print different things, and comparing the outputs is useless. Write a \emph{checker} instead: a function that tests whether an output has all required properties.
+
+Suppose our task asks for the two positions as well.
+
+\cppfile{stress-testing/check_pair.hpp}{Testing an answer by its properties}
+
+The brute force supplies the best possible value, and the checker tests whether the printed positions reach it. For $a = [2, 3, 3]$ the best product is $9$, and only $(1, 2)$ is accepted. For $a = [2, 3, 2]$, both $(0, 1)$ and $(1, 2)$ are fine.
+
+If the answer is a real number, compare with a tolerance (\chref{geometry-primitives}). If your program has a conversation with the judge, write a small judge yourself that knows the secret and answers the questions. \chref{interactive-communication} covers this.
+
+\section{Letting the compiler help}
+
+Some mistakes do not give the same result every time. Reading behind the end of an array may give $0$ on your computer and something else on the judge's. The compilers GCC and Clang can add tests to your program that report such errors when they happen. These are called \emph{sanitizers}.
+
+\begin{lstlisting}[language=bash,numbers=none]
+g++ -std=c++17 -g -Wall -Wextra -fsanitize=address,undefined sol.cpp -o sol
+\end{lstlisting}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Option & Effect\\\midrule
+\code{-Wall -Wextra} & warnings about suspicious code while compiling\\
+\code{-g} & stores line numbers, so that messages can name the line\\
+\code{-fsanitize=undefined} & reports signed overflow, bad shifts, division by zero and more\\
+\code{-fsanitize=address} & reports access outside of arrays and use of freed memory\\
+\code{-D\_GLIBCXX\_DEBUG} & lets the containers of GCC's library check indices and iterators\\\bottomrule
+\end{tabularx}
+\end{center}
+
+This program has two mistakes:
+
+\begin{lstlisting}[firstnumber=4]
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int& x : a) cin >> x;
+    int first = a[0] * a[1];
+    for (int i = 0; i <= n; i++) first = max(first, a[i]);
+    cout << first << '\n';
+}
+\end{lstlisting}
+
+With the input \code{2 100000 90000} the sanitizers report both of them. The output is shortened here:
+
+\begin{lstlisting}[language={},numbers=none,basicstyle=\ttfamily\footnotesize]
+bad.cpp:9:22: runtime error: signed integer overflow:
+    100000 * 90000 cannot be represented in type 'int'
+ERROR: AddressSanitizer: heap-buffer-overflow
+READ of size 4
+    #1 in main bad.cpp:10
+\end{lstlisting}
+
+The numbers after the file name are the line, and in the first message also the column. In line 9 the product is too large, and in line 10 the loop runs one step too far.
+
+The best habit is to run the whole stress test with these options switched on. A test then fails even if the wrong memory access happened to give the right answer. The program becomes a few times slower, so do not measure its speed this way. Memory limits are not meaningful either.
+
+Sanitizers do not find everything. Reading a variable that was never given a value is not reported by the two options above. The warnings catch some of these cases, especially together with \code{-O2}, because then the compiler analyses the code more closely.
+
+\subsection{Printing values}
+
+Once you have a tiny failing input, work through it by hand and print what the program does. Look for the first moment at which the two differ.
+
+\cppfile{stress-testing/debug.hpp}{A print command that disappears on the judge}
+
+A \emph{macro} is a piece of text that is replaced before compiling, and \code{\#x} turns the expression into text. In line 12, \code{debug(width * 2)} prints \code{line 12: width * 2 = 14} if \code{width} is $7$. The output goes to \code{cerr}, a separate channel that most judges ignore. The command does something only if you compile with \code{-DLOCAL}. On the judge it becomes empty, so it costs no time.
+
+A second tool is \code{assert(condition);}. It stops the program if the condition is false. Use it for things that you believe to be always true, such as \code{assert(low <= high);}. A belief that is wrong is then reported where it first fails.
+
+\section{Checklists}
+
+If a submission fails, first read the verdict. Different verdicts have different causes.
+
+\subsection{Wrong answer (WA)}
+
+\begin{enumerate}
+\item Read the statement again, especially the output format and what is said about equal values.
+\item Check the types: can a sum or product exceed $2 \cdot 10^9$? Is the start value for a minimum large enough?
+\item Try the smallest inputs: $n = 1$, all values equal, answer $0$, no solution.
+\item If there are several test cases in one input, is everything reset between them? Did you stop reading a case too early, so that the next one starts in the middle?
+\item Stress test. If it finds nothing, look at the generator: does it cover the whole input format?
+\item If the brute force agrees and the judge still says no, you may have misread the task. Both programs then contain the same misunderstanding. Work out a sample by hand.
+\end{enumerate}
+
+\subsection{Time limit exceeded (TLE)}
+
+\begin{enumerate}
+\item Calculate the number of steps for the largest input (\chref{complexity}). Does the program end at all? An endless loop looks the same from outside.
+\item Create the largest input and measure: \code{time ./sol < big.txt}. Try several shapes, such as equal values, sorted values, a path and a star.
+\item Input and output: is the fast setup present, and do you use \code{\textquotesingle{}\textbackslash n\textquotesingle{}} and not \code{endl}?
+\item Look for hidden loops: a \code{vector} or \code{string} passed by value, \code{erase} in the middle, \code{memset} of a large array in each test case.
+\item If the running time is only slightly too long, try to save a constant factor. If it is ten times too long, you need a different algorithm.
+\end{enumerate}
+
+\subsection{Runtime error (RE)}
+
+\begin{enumerate}
+\item Run with the sanitizers. The most common cause is an index outside of the array. Is the array large enough for the limits, including arrays that need $2n$ or $4n$ places?
+\item Division or remainder by zero. On most computers, this stops the program even for integers.
+\item \code{front()}, \code{back()}, \code{top()} or \code{pop()} on an empty container, or using \code{end()} as if it pointed to an element.
+\item Recursion that is too deep. Each unfinished call takes space on the \emph{stack}, a memory area that is often only 8 MB large on your own computer. Test with a path. In a Linux terminal, \code{ulimit -s unlimited} removes the limit for programs started there. The judge may have its own limit.
+\end{enumerate}
+
+\subsection{Memory limit exceeded (MLE)}
+
+\begin{enumerate}
+\item Add up all arrays: number of elements times size of one element. A \code{long long} array with $10^8$ elements needs 800 MB.
+\item Can an \code{int} replace a \code{long long}? Does a table really need all rows, or only the previous one?
+\item Does something grow without limit, such as a queue that receives the same element many times?
+\item Recursion also needs memory. With a depth of $10^6$ and 100 bytes per call, that is 100 MB.
+\item On Linux, \code{/usr/bin/time -v ./sol < big.txt} shows the largest amount used, as ``Maximum resident set size''.
+\end{enumerate}
+
+\section{In a contest}
+
+A stress test takes about five minutes to write if you have practised it. That is worth it when a submission failed and you do not see the reason within a few minutes. It is also worth it \emph{before} submitting, if a wrong attempt is expensive or if you guessed a rule without proving it.
+
+At olympiads with partial points, you often have a slow solution for the small subtasks anyway. Keep it, since it is your brute force for the next attempt.
+
+\begin{pitfall}[Stress tests that find nothing]
+\begin{itemize}[leftmargin=*]
+\item The brute force shares code with the real solution. A mistake in the shared part gives the same wrong answer twice.
+\item All tests are the same, because the seed never changes.
+\item The generator makes only one kind of input, for example never an equal value or never a negative one.
+\item The comparison itself is broken. Put a mistake into the solution on purpose and see whether the test finds it.
+\end{itemize}
+\end{pitfall}
+
+\needspace{18\baselineskip}
+\begin{problems}
+\prob{Kattis}{Guess the Number}{https://open.kattis.com/problems/guess}{Easy}
+\prob{Codeforces}{Prove Him Wrong}{https://codeforces.com/problemset/problem/1651/B}{800}
+\prob{Codeforces}{Counterexample}{https://codeforces.com/problemset/problem/483/A}{1100}
+\prob{Kattis}{Checking For Correctness}{https://open.kattis.com/problems/checkingforcorrectness}{Medium}
+\prob{AtCoder}{Diverse Word}{https://atcoder.jp/contests/agc022/tasks/agc022_a}{Medium}
+\prob{Codeforces}{Mahmoud and Ehab and the wrong algorithm}{https://codeforces.com/problemset/problem/959/C}{1500}
+\prob{Codeforces}{Constructing Tests}{https://codeforces.com/problemset/problem/938/C}{1700}
+\prob{Codeforces}{Walk on Matrix}{https://codeforces.com/problemset/problem/1332/D}{1700}
+\prob{Codeforces}{Wrong Answer}{https://codeforces.com/problemset/problem/1129/B}{2000}
+\prob{Codeforces}{Wrong Floyd}{https://codeforces.com/problemset/problem/350/E}{2200}
+\end{problems}
