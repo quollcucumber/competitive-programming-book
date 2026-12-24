@@ -1,0 +1,215 @@
+\chapter{Prime Sieves and Factorisation}\label{ch:sieves}
+\chapterinfo{2}{\chref{complexity}, \chref{gcd-euclid}}{$O(\sqrt n)$ to factorise one number; $O(n\log\log n)$ or $O(n)$ to sieve all numbers up to $n$}
+
+A \emph{prime} is an integer $p \ge 2$ whose only positive divisors are $1$ and $p$. An integer $n \ge 2$ that is not prime is called \emph{composite}. Every integer $n \ge 1$ can be written as a product of primes in exactly one way, apart from the order (\chref{gcd-euclid} has the reason for ``exactly one''). We write this \emph{factorisation} as
+\[ n = p_1^{e_1} p_2^{e_2}\cdots p_k^{e_k}, \]
+where $p_1 < \dots < p_k$ are the different primes dividing $n$ and each exponent $e_i \ge 1$ says how often $p_i$ appears. For example $360 = 2^3\cdot3^2\cdot5$. The number $1$ is the empty product, with $k=0$.
+
+Questions about divisors, gcds and multiples usually become easy once we have the factorisation. So the task of this chapter is to get it quickly, in two settings: for one number that may be large, and for all numbers up to some limit.
+
+\section{One number: trial division}
+
+To test whether $n$ is prime we could try all possible divisors $2,3,\dots,n-1$. Most of that is wasted, because divisors come in pairs. If $n = d\cdot d'$ then the smaller of $d,d'$ is at most $\sqrt n$, since otherwise the product would exceed $\sqrt n\cdot\sqrt n = n$. So a composite $n$ has a divisor between $2$ and $\sqrt n$, and we can stop there.
+
+For the factorisation, whenever we find a divisor $d$ we divide it out as often as possible.
+
+\begin{claim}
+If we try $d = 2,3,4,\dots$ in order and always divide out completely, every $d$ that divides the current number is prime.
+\end{claim}
+\begin{proof}
+Suppose $d$ divides the current number and $d$ is composite. It has a prime factor $q < d$, which then also divides the current number. But when we tried $q$ earlier, we removed every factor $q$, and dividing further cannot bring one back. This is a contradiction.
+\end{proof}
+
+We stop when $d^2$ exceeds what is \emph{left}. The leftover has no divisor from $2$ up to $d-1$, so by the pairing argument it is either $1$ or a prime.
+
+\begin{example}
+Factorise $n = 1540$.
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}
+\toprule
+$d$ & what happens & left\\\midrule
+2 & divides twice, record $2^2$ & 385\\
+3, 4 & no & 385\\
+5 & divides once, record $5^1$ & 77\\
+6 & no & 77\\
+7 & divides once, record $7^1$ & 11\\
+8 & $8^2 = 64 > 11$, stop; record the leftover $11^1$ &\\\bottomrule
+\end{tabular}
+\end{center}
+So $1540 = 2^2\cdot5\cdot7\cdot11$. Without shrinking the bound we would have tried everything up to $39$.
+\end{example}
+
+\cppfile{sieves/trial_division.hpp}{Primality and factorisation by trial division}
+
+The loop condition \code{d <= n / d} means the same as $d^2 \le n$ but cannot overflow. The worst case is $O(\sqrt n)$ divisions, when $n$ is prime. That is fine for $n$ up to about $10^{12}$, a million divisions, or for a thousand numbers up to $10^9$. For more numbers, first make a list of the primes up to $\sqrt{10^9} \approx 31\,623$ and try only those. There are $3401$ of them, which saves a factor of about $9$. For a single number up to $10^{18}$ you need \chref{miller-rabin-pollard}.
+
+\section{All numbers: the sieve of Eratosthenes}
+
+Now we want every prime up to $n$. Testing each number separately costs up to $n\sqrt n$ in total. Turn the question around. Instead of asking for each number which primes divide it, ask for each prime which numbers it divides. Its multiples are $2p,3p,4p,\dots$, and we can step through them without any division.
+
+Go through $i = 2,3,\dots,n$. If $i$ has not been crossed out, it is prime. In that case cross out its multiples.
+
+\begin{itemize}
+\item \textbf{Why an uncrossed $i$ is prime.} If $i$ were composite it would have a prime factor $p < i$. When the loop was at $p$, it crossed out all multiples of $p$, including $i$.
+\item \textbf{Why crossed numbers are composite.} Only $2p,3p,\dots$ are crossed out, never $p$ itself.
+\item \textbf{Why we can start at $p^2$.} A multiple $kp$ with $2\le k<p$ has a prime factor of $k$, which is smaller than $p$. So $kp$ was crossed out when that smaller prime was processed.
+\end{itemize}
+
+\begin{example}[Sieving up to 50]
+Each composite number is coloured by the prime that crosses it out first. The prime $11$ has nothing to do, since $11^2 = 121 > 50$.
+\begin{center}
+\begin{tikzpicture}[x=0.92cm,y=0.68cm,every node/.style={font=\small,minimum width=0.86cm,minimum height=0.6cm,draw=black!15}]
+\foreach \n in {1,...,50}{
+ \pgfmathtruncatemacro{\c}{mod(\n-1,10)}\pgfmathtruncatemacro{\r}{(\n-1)/10}
+ \pgfmathtruncatemacro{\a}{\n==1?9:(\n<4?0:(mod(\n,2)==0?2:(\n>3&&mod(\n,3)==0?3:(\n>5&&mod(\n,5)==0?5:(\n>7&&mod(\n,7)==0?7:0)))))}
+ \ifnum\a=0 \node[draw=ink,thick,fill=white,font=\small\bfseries] at (\c,-\r){\n};\fi
+ \ifnum\a=2 \node[fill=black!10] at (\c,-\r){\n};\fi
+ \ifnum\a=3 \node[fill=warm] at (\c,-\r){\n};\fi
+ \ifnum\a=5 \node[fill=mint] at (\c,-\r){\n};\fi
+ \ifnum\a=7 \node[fill=ink!35] at (\c,-\r){\n};\fi
+ \ifnum\a=9 \node[text=black!40] at (\c,-\r){\n};\fi}
+\foreach \x/\f/\t in {0/black!10/by 2,2/warm/by 3,4/mint/by 5,6/ink!35/by 7}{
+ \node[fill=\f,minimum width=0.4cm,minimum height=0.35cm] at (\x+0.2,-5.1){};\node[draw=none,anchor=west] at (\x+0.35,-5.1){\t};}
+\end{tikzpicture}
+\end{center}
+The framed numbers are the $15$ primes up to $50$.
+\end{example}
+
+\cppfile{sieves/eratosthenes.hpp}{Sieve of Eratosthenes}
+
+The \code{long long} in the inner loop matters. For $n = 10^8$ and $i > 46\,340$, the product $i\cdot i$ does not fit in an \code{int}.
+
+\subsection{The cost}
+
+Crossing out multiples of $p$ takes at most $n/p$ steps, so the total is at most
+\[ n\sum_{p \le n} \frac1p, \qquad \text{summed over the primes } p \le n. \]
+A bound that is easy to prove comes from summing over all integers instead. We have $\frac12+\frac13+\dots+\frac1n \le \int_1^n \frac{dx}{x} = \ln n$, because the bar of width $1$ and height $\frac1i$ ending at $i$ lies under the curve $1/x$. So the sieve is at most $O(n \log n)$. The truth is better: the sum over primes grows like $\ln\ln n$. This is Mertens' second theorem, which we quote without proof, and it gives $O(n \log\log n)$. For $n = 10^8$, $\ln\ln n$ is about $2.9$, so it behaves like a constant.
+
+In practice memory is the limit. One byte per number is fine up to a few times $10^7$, and one bit per number (\code{bitset} or \code{vector<bool>}) goes to a few times $10^8$. Skipping even numbers halves both time and memory. Useful sizes: there are $78\,498$ primes up to $10^6$, $664\,579$ up to $10^7$ and $50\,847\,534$ up to $10^9$. In general there are about $n/\ln n$ primes up to $n$ (the prime number theorem).
+
+\section{Smallest prime factors and the linear sieve}
+
+Often we want factorisations of all numbers up to $n$, not just the primes. It is enough to know one number for each $x$: its \emph{smallest prime factor}, written $\operatorname{spf}(x)$. Then $x$ is factorised by dividing by $\operatorname{spf}(x)$, looking up the smallest prime factor of the result, and so on. For $x = 90$: $\operatorname{spf}(90) = 2$, leaving $45$; $\operatorname{spf}(45)=3$, leaving $15$; then $3$, leaving $5$; then $5$, leaving $1$. Each division at least halves $x$, so there are at most $\log_2 x$ steps.
+
+The sieve of Eratosthenes can fill this table: when $p$ crosses out a number that has no $\operatorname{spf}$ yet, store $p$. It still crosses out $30$ three times, once each for $2$, $3$ and $5$. The \emph{linear sieve} visits each composite exactly once.
+
+\begin{idea}
+Every composite $x$ can be written as $x = p \cdot i$ with $p = \operatorname{spf}(x)$ in exactly one way. Generate $x$ only from that pair. For a given $i$, the primes allowed are those with $p \le \operatorname{spf}(i)$, because then $p$ is the smallest prime factor of $p \cdot i$.
+\end{idea}
+
+So for each $i$ from $2$ to $n$, run through the primes $p$ in increasing order, mark $p \cdot i$ with $\operatorname{spf} = p$, and stop as soon as $p > \operatorname{spf}(i)$ or $p \cdot i > n$.
+
+\begin{claim}
+The linear sieve gives every $x$ with $2 \le x \le n$ the right value of $\operatorname{spf}(x)$, and writes to each composite exactly once.
+\end{claim}
+\begin{proof}
+We use induction on $x$. Assume that when the loop arrives at $i = x$, everything smaller than $x$ has its correct value, and the list contains all primes below $x$.
+
+\emph{Whatever is written is correct.} A write happens for $p\cdot i$ with $p \le \operatorname{spf}(i)$. The prime factors of $p \cdot i$ are $p$ and those of $i$, which are all at least $\operatorname{spf}(i) \ge p$. So $p$ is the smallest one.
+
+\emph{Every composite is written, once, and in time.} Let $x$ be composite, $p = \operatorname{spf}(x)$ and $i = x/p$. A write to $x$ stores the right value $p$, so it can only come from this one pair $(p,i)$. It does happen: $i \ge 2$, and the prime factors of $i$ are also prime factors of $x$, so $\operatorname{spf}(i)\ge p$. The prime $p$ satisfies $p\le i$, so it is on the list when the loop is at $i$, and the loop does not break before reaching $p$. Since $i < x$, the value is there when the outer loop reaches $x$.
+
+\emph{Primes.} A prime $x$ is never written to, because writes only hit products of two numbers that are at least $2$. So $\operatorname{spf}(x)$ is still $0$ when the loop arrives, and $x$ is correctly recognised as prime.
+\end{proof}
+
+Each round of the inner loop either writes to a new composite or breaks, so the total is at most $n$ writes plus $n$ breaks, which is $O(n)$.
+
+\begin{example}
+The first rounds with $n = 30$. The value $\operatorname{spf}(i)$ decides where the inner loop stops.
+\begin{center}\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+$i$ & $\operatorname{spf}(i)$ & primes so far & numbers written\\\midrule
+2 & 2 & 2 & 4\\
+3 & 3 & 2, 3 & 6, 9\\
+4 & 2 & 2, 3 & 8 \quad ($12$ must wait: its smallest prime factor is $2$, not $3$)\\
+5 & 5 & 2, 3, 5 & 10, 15, 25\\
+6 & 2 & 2, 3, 5 & 12\\
+7 & 7 & 2, 3, 5, 7 & 14, 21 \quad ($35 > 30$)\\
+8 & 2 & 2, 3, 5, 7 & 16\\
+9 & 3 & 2, 3, 5, 7 & 18, 27\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\cppfile{sieves/linear_sieve.hpp}{Linear sieve with factorisation}
+
+For primes alone, the linear sieve is not really faster than Eratosthenes on real machines, because it jumps around in memory and needs a 4-byte entry per number. Its strength is the table, and the fact that each composite is built from a smaller number by adding one known prime. \chref{euler-totient} uses that to compute functions of all numbers up to $n$ in linear time.
+
+\section{A window far away: the segmented sieve}
+
+Suppose we need the primes between $L$ and $R$, where $R$ may be $10^{12}$ but the window length $R - L + 1$ is at most about $10^6$. An array up to $R$ is impossible. But a composite $x \le R$ has a prime factor at most $\sqrt{R} \le 10^6$. So first sieve the small primes up to $\sqrt R$ in the normal way. Then cross out their multiples inside the window, in an array where index $j$ stands for the number $L + j$.
+
+For each small prime $p$ we need its first multiple that is at least $L$. That is $\lceil L/p \rceil\cdot p$, computed as \code{(L + p - 1) / p * p}. We must not cross out $p$ itself if it lies in the window, so we start at $\max(p^2, \lceil L/p \rceil p)$. As before, multiples below $p^2$ are handled by smaller primes.
+
+\begin{example}
+Let $L = 90$ and $R=100$. The small primes are $2,3,5,7$. Starting points: $90$ for $2$, $90$ for $3$, $90$ for $5$, and $91 = 13 \cdot 7$ for $7$.
+\begin{center}
+\begin{tikzpicture}[x=1.05cm,every node/.style={font=\small}]
+\foreach \v/\f in {90/black!10,91/ink!35,92/black!10,93/warm,94/black!10,95/mint,96/black!10,97/white,98/black!10,99/warm,100/black!10}{
+ \node[draw=ink!50,fill=\f,minimum width=1cm,minimum height=0.65cm] at (\v-90,0){\v};
+ \pgfmathtruncatemacro{\j}{\v-90}\node[font=\scriptsize,text=black!55] at (\v-90,-0.55){\j};}
+\foreach \v/\t in {90/{2,3,5},91/7,92/2,93/3,94/2,95/5,96/{2,3},97/{},98/{2,7},99/3,100/{2,5}}\node[font=\scriptsize,text=accent] at (\v-90,0.55){\t};
+\node[anchor=east,font=\scriptsize,text=black!55] at (-0.6,-0.55){index};\node[anchor=east,font=\scriptsize,text=accent] at (-0.6,0.55){crossed by};
+\end{tikzpicture}
+\end{center}
+Only $97$ is left, so it is the only prime in the window.
+\end{example}
+
+\cppfile{sieves/segmented_sieve.hpp}{Primes in a window}
+
+The cost is $O(\sqrt R\log\log R)$ for the small sieve, plus $O((R-L+1)\log\log R)$ for the crossing out and $O(\sqrt R/\log R)$ for the starting points. If you need full factorisations in the window, keep an array with the numbers themselves. Each time a small prime $p$ hits an entry, divide it out completely and record it. Whatever is left in the end is $1$ or one prime larger than $\sqrt R$. There cannot be two of those, as their product would exceed $R$. For that version start at the first multiple of $p$ in the window, even if it is below $p^2$.
+
+\section{Divisors}
+
+\subsection{Divisors of one number}
+
+A divisor of $n = p_1^{e_1}\cdots p_k^{e_k}$ has the form $p_1^{f_1}\cdots p_k^{f_k}$ with $0 \le f_i \le e_i$. It has no other primes, because a prime dividing the divisor divides $n$. It has no larger exponents: if $p^{e+1}$ divided $n$, that would give a second factorisation of $n$. So we can build the list prime by prime. Start with $[1]$. For each prime, take every divisor we have so far and multiply it by $p, p^2,\dots,p^e$. For $n = 12 = 2^2\cdot3$:
+\[ [1] \;\longrightarrow\; [1,2,4] \;\longrightarrow\; [1,2,4,3,6,12]. \]
+
+\cppfile{sieves/divisors.hpp}{Divisors of one number, and of all numbers up to $n$}
+
+\subsection{Divisor lists for all numbers}
+
+The second function goes through each $d$ and appends it to the lists of $d,2d,3d,\dots$. The total length of all lists is
+\[ \sum_{d=1}^n \Bigl\lfloor \frac nd\Bigr\rfloor \le n\Bigl(1+\frac12+\dots+\frac1n\Bigr) \le n(1+\ln n). \]
+This is called the \emph{harmonic sum}, and the bound is worth remembering: looping over all multiples of every number up to $n$ costs only $O(n\log n)$. For $n = 10^6$ that is about $1.4\cdot10^7$ steps. The lists themselves use a lot of memory then, so if you only need a sum or a count per number, add it directly and do not store the lists.
+
+\subsection{How many divisors can a number have?}
+
+Far fewer than $\sqrt n$ in practice. It pays to know these when you plan a loop over all divisors.
+\begin{center}\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+numbers up to & $10^4$ & $10^6$ & $10^9$ & $10^{12}$ & $10^{18}$\\\midrule
+most divisors & 64 & 240 & 1344 & 6720 & 103\,680\\
+most different primes & 5 & 7 & 9 & 11 & 15\\\bottomrule
+\end{tabular}
+\end{center}
+The second row comes from multiplying the smallest primes: $2\cdot3\cdot5\cdots23 = 223\,092\,870$ uses nine primes, and including $29$ passes $10^9$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{The number 1} is not prime and has no prime factors. Sieves that start at $2$ leave its entry unmarked, which can look like ``prime''. The number $0$ has the same problem in a window that starts at $0$.
+\item \textbf{Forgetting the leftover.} In trial division, a prime factor larger than $\sqrt n$ is never found by the loop. It is what remains, if that is more than $1$.
+\item \textbf{Overflow in $i\cdot i$ and $p\cdot i$.} Convert to \code{long long} before multiplying.
+\item \textbf{Array one too small.} To ask about $n$ itself you need $n+1$ entries.
+\item \textbf{Square roots in floating point.} \code{sqrt} on a 64-bit integer can be off by one. Correct it with integer arithmetic, as the segmented sieve does.
+\item \textbf{Sieving per test case.} Build the table once for the largest possible input, before reading the queries.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Counting Divisors}{https://cses.fi/problemset/task/1713}{Easy}
+\prob{AtCoder}{2017-like Number}{https://atcoder.jp/contests/abc084/tasks/abc084_d}{Easy}
+\prob{Codeforces}{T-primes}{https://codeforces.com/problemset/problem/230/B}{1300}
+\prob{CSES}{Common Divisors}{https://cses.fi/problemset/task/1081}{Easy}
+\prob{SPOJ}{Prime Generator}{https://www.spoj.com/problems/PRIME1/}{Medium}
+\prob{Codeforces}{Soldier and Number Game}{https://codeforces.com/problemset/problem/546/D}{1700}
+\prob{Codeforces}{Bear and Prime Numbers}{https://codeforces.com/problemset/problem/385/C}{1700}
+\prob{Codeforces}{Multiplicity}{https://codeforces.com/problemset/problem/1061/C}{1700}
+\prob{Kattis}{Non-Prime Factors}{https://open.kattis.com/problems/nonprimefactors}{Medium}
+\prob{AtCoder}{Divisors of Binomial Coefficient}{https://atcoder.jp/contests/abc227/tasks/abc227_g}{Hard}
+\prob{Library Checker}{Enumerate Primes}{https://judge.yosupo.jp/problem/enumerate_primes}{Hard}
+\prob{Codeforces}{The Neutral Zone}{https://codeforces.com/problemset/problem/1017/F}{2500}
+\end{problems}
