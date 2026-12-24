@@ -1,0 +1,315 @@
+\chapter{Bridges, Articulation Points and Block-Cut Trees}\label{ch:bridges-articulation}
+\chapterinfo{3}{\chref{graph-traversal}, \chref{tree-basics}}{$O(n+m)$ time and memory for everything in this chapter}
+
+Think of a road network drawn as an undirected graph with $n$ vertices (towns) and $m$ edges (roads). Some roads matter more than others: if one of them is closed, two towns that could reach each other no longer can. The same can happen with a town, when the only routes between two other places run through it.
+
+To test one road, delete it and search the graph again. A search costs $O(n+m)$, so testing every road costs $O(m(n+m))$. With $n = m = 200\,000$ that is about $8\cdot 10^{10}$ steps. This chapter finds all critical roads and all critical towns in a single depth-first search. It then compresses the graph into a tree, which is often much easier to work with than the graph itself.
+
+\begin{definition}
+A \emph{connected component} is a maximal set of vertices that can all reach each other. An edge is a \emph{bridge} if deleting it increases the number of connected components. A vertex is an \emph{articulation point}, or \emph{cut vertex}, if deleting it together with its edges increases the number of connected components.
+\end{definition}
+
+We allow parallel edges (several edges between the same two vertices) and self-loops (an edge from a vertex to itself), because contracting parts of a graph tends to create both.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6.2mm,inner sep=0pt,font=\small},cut/.style={v,fill=warm},e/.style={thick,ink!70},br/.style={line width=1.8pt,accent}]
+\node[v] (a) at (0,1) {a};\node[v] (b) at (0,-1) {b};\node[cut] (c) at (1.6,0) {c};
+\node[cut] (d) at (3.4,0) {d};\node[cut] (e) at (5,1) {e};\node[v] (f) at (5,-1) {f};\node[v] (g) at (6.9,1) {g};
+\draw[e] (a)--(b)--(c)--(a) (d)--(e)--(f)--(d);
+\draw[br] (c)--(d) (e)--(g);
+\end{tikzpicture}
+\end{center}
+
+The two thick edges are the bridges of this graph. The three shaded vertices are its cut vertices. We will use the same graph for the first worked example.
+
+\section{What a depth-first search leaves behind}
+
+An edge is safe to delete exactly when there is a way around it. So a bridge is an edge that lies on no cycle: if edge $a$--$b$ is on a cycle, the rest of the cycle joins $a$ to $b$ after the deletion, and if $a$ and $b$ are still joined by some path after the deletion, that path together with the edge is a cycle. (A self-loop counts as a cycle here, and so do two parallel edges.)
+
+There can be exponentially many cycles, so we cannot list them. A depth-first search (DFS) gives us a cheap way to reason about all of them at once.
+
+Run a DFS. When it moves from $v$ to an unvisited vertex $u$, we call $v$ the \emph{parent} of $u$ and the edge a \emph{tree edge}. The tree edges form a rooted tree in each connected component. A vertex $x$ is an \emph{ancestor} of $y$ if $x$ lies on the tree path from the root to $y$, and then $y$ is a \emph{descendant} of $x$. Every vertex counts as its own ancestor and descendant. The \emph{subtree} $T(v)$ is the set of all descendants of $v$.
+
+Let $\mathrm{tin}[v]$ (time in) be the number of vertices visited before $v$. An ancestor is always visited before its descendants, so along any tree path going down, $\mathrm{tin}$ increases.
+
+\begin{lemma}[No cross edges]
+In a DFS of an undirected graph, the two ends of every edge are an ancestor and a descendant of each other.
+\end{lemma}
+\begin{proof}
+Take an edge $x$--$y$ where $x$ was visited first. The call at $x$ does not return before it has looked at all neighbours of $x$. When it looks at $y$, either $y$ is unvisited and becomes a child of $x$, or $y$ was visited earlier during the call at $x$. All vertices visited during the call at $x$ are descendants of $x$, so $y$ is one in both cases.
+\end{proof}
+
+An edge that is not a tree edge is therefore a shortcut between a vertex and one of its ancestors. We call it a \emph{back edge}. A back edge from $x$ up to $y$ closes a cycle with the tree path from $y$ down to $x$, so \textbf{a back edge is never a bridge}. Only the tree edges remain as candidates, and there are at most $n-1$ of them.
+
+\section{The low-link}
+
+Take a tree edge from $p$ down to its child $v$. Deleting it cuts the DFS tree into $T(v)$ and the rest. The graph falls apart unless some other edge joins these two sides. By the lemma, that other edge must be a back edge that starts inside $T(v)$ and ends at a proper ancestor of $v$, that is, at $p$ or higher.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small}]
+\draw[ink!40,fill=soft!60] (2.2,-1.2) -- (0.8,-4.1) -- (3.6,-4.1) -- cycle;
+\node[v] (r) at (2.2,1.5) {$r$};\node[v] (p) at (2.2,0) {$p$};\node[v] (v) at (2.2,-1.6) {$v$};\node[v] (x) at (2.2,-3.4) {$x$};
+\draw[thick,ink,dashed] (r)--(p);\draw[line width=1.6pt,accent] (p)--node[left,font=\small]{?}(v);\draw[thick,ink,dashed] (v)--(x);
+\draw[thick,leaf,->] (x) to[out=15,in=-15,looseness=1.35] node[right,font=\small,xshift=2pt]{a way around the edge} (r);
+\node[font=\small] at (0.45,-3.2) {$T(v)$};
+\end{tikzpicture}
+\end{center}
+
+So we want to know how far up the back edges from $T(v)$ reach. Since all those ends are ancestors of $v$ or lie inside $T(v)$, ``higher'' just means a smaller $\mathrm{tin}$. One number per vertex is enough.
+
+\begin{definition}
+$\mathrm{low}[v]$ is the smallest value among $\mathrm{tin}[v]$ and all $\mathrm{tin}[y]$ where a back edge joins some vertex of $T(v)$ to $y$.
+\end{definition}
+
+In other words: walk down as many tree edges as you like from $v$, then take at most one back edge up, and see how early a vertex you can reach. The value is computed on the way back from the children, because $T(v)$ consists of $v$ and the subtrees of its children:
+\[ \mathrm{low}[v] = \min\Bigl(\mathrm{tin}[v],\ \min_{\text{back edges } v\text{--}y} \mathrm{tin}[y],\ \min_{\text{children } u} \mathrm{low}[u]\Bigr). \]
+
+\begin{theorem}[Bridges]
+A tree edge from $p$ to its child $v$ is a bridge if and only if $\mathrm{low}[v] > \mathrm{tin}[p]$.
+\end{theorem}
+\begin{proof}
+If $\mathrm{low}[v] \le \mathrm{tin}[p]$, then some back edge joins $T(v)$ to a vertex $y$ with $\mathrm{tin}[y] \le \mathrm{tin}[p]$. Vertices of $T(v)$ all have larger $\mathrm{tin}$ than $p$, so $y$ is outside $T(v)$. After deleting the tree edge, $T(v)$ is connected by its own tree edges, the rest of the component is connected by its tree edges, and the back edge joins the two. So $p$--$v$ is not a bridge.
+
+If $\mathrm{low}[v] > \mathrm{tin}[p]$, then no back edge from $T(v)$ reaches $p$ or a higher ancestor, since those all have $\mathrm{tin} \le \mathrm{tin}[p]$. By the lemma, nothing except the tree edge leaves $T(v)$. Deleting it separates $v$ from $p$.
+\end{proof}
+
+\begin{example}
+Run the DFS on the first picture, starting at a and visiting neighbours in alphabetical order. The tree path goes a, b, c, d, e, f, and then g is visited from e. In this example the back edges are c--a and f--d.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},n/.style={font=\scriptsize,text=ink},e/.style={thick,ink!70,-{Stealth[length=2mm]}},br/.style={line width=1.7pt,accent,-{Stealth[length=2.4mm]}}]
+\foreach \name/\x/\y/\t/\l in {a/0/0/0/0,b/1.7/0/1/0,c/3.4/0/2/0,d/5.1/0/3/3,e/6.8/0/4/3,f/8.5/0.7/5/3,g/8.5/-0.7/6/6}{\node[v] (\name) at (\x,\y) {\name};\node[n,below=0.5mm of \name] {\t\,/\,\l};}
+\draw[e] (a)--(b);\draw[e] (b)--(c);\draw[br] (c)--(d);\draw[e] (d)--(e);\draw[e] (e)--(f);\draw[br] (e)--(g);
+\draw[thick,leaf,dashed,-{Stealth[length=2mm]}] (c) to[bend right=38] (a);\draw[thick,leaf,dashed,-{Stealth[length=2mm]}] (f) to[bend right=32] (d);
+\end{tikzpicture}
+
+\small Under each vertex: $\mathrm{tin}$ / $\mathrm{low}$. Dashed: back edges. Thick: bridges.
+\end{center}
+
+The values of $\mathrm{low}$ are finished in the order in which the calls return.
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}
+\toprule
+vertex & what goes into $\mathrm{low}$ & test on the edge from its parent\\\midrule
+f & own 5, back edge to d gives 3 & $3 > \mathrm{tin}[\mathrm{e}] = 4$? No\\
+g & own 6 & $6 > \mathrm{tin}[\mathrm{e}] = 4$? \textbf{Yes, e--g is a bridge}\\
+e & own 4, child f gives 3, child g gives 6 & $3 > \mathrm{tin}[\mathrm{d}] = 3$? No\\
+d & own 3, child e gives 3 & $3 > \mathrm{tin}[\mathrm{c}] = 2$? \textbf{Yes, c--d is a bridge}\\
+c & own 2, back edge to a gives 0, child d gives 3 & $0 > \mathrm{tin}[\mathrm{b}] = 1$? No\\
+b & own 1, child c gives 0 & $0 > \mathrm{tin}[\mathrm{a}] = 0$? No\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\subsection{Two details in the code}
+
+Each undirected edge sits in the lists of both its ends, so at $v$ we also see the tree edge we arrived by. It is not a back edge and must be skipped. Skip it by its \emph{edge index}, not by comparing the neighbour with the parent. If two parallel edges join $p$ and $v$, the second one really is a way around the first.
+
+A back edge is seen twice as well, once from each end. From the upper end it offers the $\mathrm{tin}$ of a descendant, which is larger than $\mathrm{tin}[v]$ and changes nothing.
+
+\cppfile{bridges-articulation/bridges.hpp}{Finding all bridges}
+
+Every vertex is entered once and every adjacency entry is looked at once, so the total is $O(n+m)$.
+
+\section{2-edge-connected components and the bridge tree}
+
+\begin{definition}
+Two vertices are \emph{2-edge-connected} if they are in the same connected component and stay connected after the deletion of any single edge.
+\end{definition}
+
+Suppose $a$ and $b$ are 2-edge-connected, and so are $b$ and $c$. Delete any one edge. Then $a$ still reaches $b$, and $b$ still reaches $c$, so $a$ still reaches $c$. The relation therefore splits the vertices into groups, called the \emph{2-edge-connected components}. The next claim shows how to find them.
+
+\begin{claim}
+Delete all bridges at once. The connected components that remain are exactly the 2-edge-connected components.
+\end{claim}
+\begin{proof}
+Suppose $a$ and $b$ are joined by a path without bridges. Delete one edge $x$. If $x$ is a bridge, it is not on that path, so the path survives. If $x$ is not a bridge, deleting it disconnects nothing. So $a$ and $b$ are 2-edge-connected.
+
+Suppose instead that every path between $a$ and $b$ uses a bridge (and that there is such a path). Contract every bridge-free piece to a single node, and keep the bridges as edges. This contracted graph is a forest: a cycle in it could be completed inside the pieces to a cycle of the original graph through a bridge, and bridges lie on no cycle. The nodes of $a$ and $b$ are different, so the route between them in the forest has at least one edge. That edge is a bridge, and deleting it separates the two nodes, because a forest has no second route. So $a$ and $b$ are not 2-edge-connected.
+\end{proof}
+
+The contracted graph from this proof deserves its own name. It is the \emph{bridge tree} of a connected graph (a \emph{bridge forest} in general): one node for each 2-edge-connected component, one edge for each bridge.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=5.4mm,inner sep=0pt,font=\scriptsize},e/.style={thick,ink!70},br/.style={line width=1.7pt,accent},node distance=8mm,grp/.style={draw=ink!30,fill=soft!60,rounded corners=8pt,inner sep=4pt}]
+\node[v] (a) at (0,0.9) {0};\node[v] (b) at (0,-0.4) {1};\node[v] (c) at (1.1,0.25) {2};
+\node[v] (d) at (2.6,0.25) {3};
+\node[v] (e) at (4,1.3) {4};\node[v] (f) at (5.1,1.3) {5};\node[v] (g) at (5.1,0.3) {6};\node[v] (h) at (4,0.3) {7};
+\node[v] (i) at (2.6,-1.2) {8};
+\begin{scope}[on background layer]\node[grp,fit=(a)(b)(c)]{};\node[grp,fit=(d)]{};\node[grp,fit=(e)(f)(g)(h)]{};\node[grp,fit=(i)]{};\end{scope}
+\draw[e] (a)--(b)--(c)--(a) (e)--(f)--(g)--(h)--(e) (e)--(g);\draw[br] (c)--(d) (d)--(h) (d)--(i);
+\draw[->,very thick,ink!50] (6.2,0.2)--(7.2,0.2);
+\begin{scope}[xshift=8.3cm,t/.style={rounded corners=5pt,draw=ink,fill=soft,font=\scriptsize,minimum height=6mm,inner sep=4pt}]
+\node[t] (A) at (0,0.25) {0 1 2};\node[t] (B) at (1.9,0.25) {3};\node[t] (C) at (4,0.8) {4 5 6 7};\node[t] (D) at (1.9,-1.1) {8};
+\draw[br] (A)--(B)--(C) (B)--(D);\end{scope}
+\end{tikzpicture}
+\end{center}
+
+In a forest, deleting an edge separates exactly the pairs of nodes whose route uses it. So the bridges that separate $a$ from $b$ are the edges on the tree path between their nodes, and their number is the distance in the bridge tree. In the picture, 1 and 5 are separated by two bridges. Questions about paths in trees can then be answered with the tools from \chref{lca}.
+
+Adding an edge between vertices $a$ and $b$ is also easy to describe: it closes a cycle through all bridges on the tree path from $a$ to $b$. They stop being bridges, and their nodes merge into one.
+
+\cppfile{bridges-articulation/bridge_tree.hpp}{2-edge-connected components and the bridge tree}
+
+The second search uses its own list of vertices to visit, so it needs no recursion.
+
+\section{Cut vertices}
+
+Now delete a vertex $p$ and all its edges. If $p$ is not the root of the DFS tree, the tree breaks into the part above $p$ and one subtree $T(v)$ for each child $v$ of $p$. There are no cross edges between the subtrees of two different children, because of the lemma. So each $T(v)$ has to save itself, with a back edge to a vertex strictly above $p$. A back edge that ends at $p$ is no help, since $p$ is gone. That is why the comparison changes from $>$ to $\ge$.
+
+\begin{theorem}[Cut vertices]
+A vertex $p$ that is not a root is a cut vertex if and only if it has a child $v$ with $\mathrm{low}[v] \ge \mathrm{tin}[p]$. A root is a cut vertex if and only if it has at least two children.
+\end{theorem}
+\begin{proof}
+Let $p$ be a non-root. If a child $v$ has $\mathrm{low}[v] \ge \mathrm{tin}[p]$, no edge joins $T(v)$ to a proper ancestor of $p$, and none joins it to the subtree of another child. So removing $p$ separates $T(v)$ from the parent of $p$. If instead every child has $\mathrm{low}[v] < \mathrm{tin}[p]$, each $T(v)$ has a back edge to a proper ancestor of $p$. Every remaining piece is then attached to the part above $p$, which is connected through tree edges. The component stays in one piece.
+
+If $p$ is a root, nothing is above it. Its children's subtrees have no edges between them, so removing $p$ leaves exactly as many pieces as $p$ has children. This is more than one piece when there are at least two children.
+\end{proof}
+
+In the first worked example, d is a cut vertex because its child e has $\mathrm{low} = 3 = \mathrm{tin}[\mathrm{d}]$, although the edge d--e is not a bridge. This is the case where $\ge$ and $>$ differ: the subtree of e gets back as far as d itself, and no further.
+
+\cppfile{bridges-articulation/cut_vertices.hpp}{Finding all cut vertices}
+
+This code does not bother to skip the edge to the parent. Counting it can only lower $\mathrm{low}[v]$ to $\mathrm{tin}[p]$, where $p$ is the parent, and the test $\mathrm{low}[v] \ge \mathrm{tin}[p]$ gives the same answer whether $\mathrm{low}[v]$ equals $\mathrm{tin}[p]$ or is larger. For bridges it would be wrong.
+
+\begin{pitfall}[Watch out: tin, not low]
+For a visited neighbour $u$, use $\mathrm{tin}[u]$. Writing \code{low[v] = min(low[v], low[u])} there happens to be safe for bridges but breaks cut vertices. Take the triangles 0,\,1,\,$x$ and $x$,\,3,\,4, which share the vertex $x$.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},e/.style={thick,ink!70}]
+\node[v] (o) at (0,0.8) {0};\node[v] (i) at (0,-0.8) {1};\node[v,fill=warm] (x) at (1.5,0) {$x$};\node[v] (t) at (3,0.8) {3};\node[v] (f) at (3,-0.8) {4};
+\draw[e] (o)--(i)--(x)--(o) (x)--(t)--(f)--(x);
+\end{tikzpicture}
+\end{center}
+
+A DFS visits 0, 1, $x$, sees the back edge from $x$ to 0 and sets $\mathrm{low}[x] = 0$. Then it visits 3 and 4. From 4 the back edge goes to $x$, whose $\mathrm{tin}$ is 2, so $\mathrm{low}[4] = \mathrm{low}[3] = 2 \ge \mathrm{tin}[x]$ and $x$ is found. With the wrong line, 4 takes $\mathrm{low}[x] = 0$, so $\mathrm{low}[3] = 0$ and the cut vertex $x$ is missed. The wrong line lets a path pass through the very vertex we are trying to delete.
+\end{pitfall}
+
+\section{Blocks}
+
+We would like a compressed picture for vertex deletions too. With edges, the vertices split neatly into groups. With vertices this fails, because a cut vertex belongs to several sides at once. In the pitfall above, $x$ belongs to both triangles. So the pieces must be allowed to share cut vertices.
+
+\begin{definition}
+A \emph{block}, also called a \emph{biconnected component}, is a maximal set of vertices $B$ such that the graph made of $B$ and the edges inside $B$ is connected and has no cut vertex of its own.
+\end{definition}
+
+``Of its own'' matters: $x$ is a cut vertex of the whole graph but not of either triangle taken alone. A bridge with its two ends has no cut vertex of its own, and it forms a block of size 2. An isolated vertex is a block of size 1.
+
+\begin{claim}
+Two different blocks share at most one vertex, and a shared vertex is a cut vertex of the graph. Every edge between two different vertices is inside exactly one block.
+\end{claim}
+\begin{proof}
+Suppose blocks $A$ and $B$ share two vertices $s$ and $t$. Remove any one vertex from $A \cup B$. What is left of $A$ is connected, what is left of $B$ is connected, and at least one of $s$, $t$ is still there to join them. So $A \cup B$ has no cut vertex, which contradicts that $A$ and $B$ were maximal.
+
+Suppose they share only $s$, and removing $s$ does not disconnect the graph. Take a shortest path $P$ avoiding $s$ from a vertex of $A \setminus \{s\}$ to a vertex of $B \setminus \{s\}$. Then $A \cup B \cup P$ has no cut vertex: if we remove $s$, the path joins the two sides; if we remove an inner vertex of $P$, both halves of $P$ hang on to $A$ and $B$, which still meet in $s$; and if we remove another vertex of $A$ or $B$, the rest of $A$ and of $B$ are connected, meet in $s$, and $P$ is still attached at one end at least. Again this contradicts maximality.
+
+For the last statement, the two ends of an edge form a connected set without a cut vertex, so they can be extended to a maximal one. Two blocks containing the edge would share two vertices.
+\end{proof}
+
+\subsection{The block-cut tree}
+
+Build a new graph with one round node for each vertex and one square node for each block, and join a vertex to every block that contains it. This is the \emph{block-cut tree}. (Some authors include only the cut vertices as round nodes. Keeping all the vertices makes the code and most queries simpler.)
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=5.6mm,inner sep=0pt,font=\small},cut/.style={v,fill=warm},b/.style={draw=leaf,fill=mint,minimum size=5.6mm,inner sep=2pt,font=\scriptsize},e/.style={thick,ink!70}]
+\node[v] (a) at (0,0.9) {a};\node[v] (b) at (0,-0.9) {b};\node[cut] (c) at (1.2,0) {c};\node[v] (d) at (2.4,0.9) {d};\node[cut] (e) at (3.6,0) {e};\node[v] (f) at (2.4,-0.9) {f};\node[v] (g) at (1.2,-1.6) {g};\node[v] (h) at (4.8,0.9) {h};\node[v] (i) at (4.8,-0.9) {i};
+\draw[e] (a)--(b)--(c)--(a) (c)--(d)--(e)--(f)--(c) (d)--(f) (c)--(g) (e)--(h)--(i)--(e);
+\begin{scope}[xshift=6.6cm]
+\node[b] (B1) at (0.9,0.7) {1};\node[cut] (C) at (2.1,0) {c};\node[b] (B2) at (3.5,0) {2};\node[cut] (E) at (4.9,0) {e};\node[b] (B3) at (6.1,0) {3};\node[b] (B4) at (0.9,-0.9) {4};
+\node[v] (A) at (-0.2,1.3) {a};\node[v] (BB) at (-0.2,0.2) {b};\node[v] (D) at (3.5,1.1) {d};\node[v] (F) at (3.5,-1.1) {f};\node[v] (G) at (-0.2,-0.9) {g};\node[v] (H) at (7.1,0.8) {h};\node[v] (I) at (7.1,-0.8) {i};
+\draw[e] (A)--(B1)--(BB) (B1)--(C)--(B2)--(E)--(B3)--(H) (B3)--(I) (C)--(B4)--(G) (D)--(B2)--(F);\end{scope}
+\end{tikzpicture}
+
+\small The blocks are $1 = \{a,b,c\}$, $2 = \{c,d,e,f\}$, $3 = \{e,h,i\}$ and $4 = \{c,g\}$.
+\end{center}
+
+\begin{claim}
+For a connected graph the block-cut tree is a tree. For two vertices $a$ and $b$, a third vertex $w$ lies on every path from $a$ to $b$ if and only if the round node $w$ is on the tree path from $a$ to $b$.
+\end{claim}
+\begin{proof}
+It is connected, because each step along an edge of the graph can be copied by a step through the block containing the edge. Suppose it had a cycle. It would pass through distinct blocks $B_1, \dots, B_k$ with $k \ge 2$ and distinct vertices $s_1, \dots, s_k$, each $s_i$ shared by $B_i$ and its successor. For $k = 2$ the two blocks share two vertices, which we have ruled out. For larger $k$, removing one vertex from the union leaves each $B_i$ connected and destroys at most one of the links $s_i$ in the ring, and a ring with one link gone is still connected. So the union has no cut vertex and contradicts maximality.
+
+If $w$ is not on the tree path, walk along that path: inside each block on the way, the two vertices we enter and leave by can be joined without using $w$, because the block has no cut vertex. This gives a path from $a$ to $b$ avoiding $w$. If $w$ is on the tree path, look at any path from $a$ to $b$ in the graph and copy it to the tree step by step. The copy is a walk from node $a$ to node $b$, and in a tree every such walk goes through all nodes of the tree path. The only round nodes the copy uses are vertices of the graph path, so the path contains $w$.
+\end{proof}
+
+In particular, a vertex is a cut vertex exactly when it has at least two neighbours in the block-cut tree. The tree has at most $n + (n-1)$ nodes, because rooting it at a vertex gives each block a child of its own.
+
+\section{Cutting off the blocks}
+
+The blocks come out of the same DFS. Whenever a child $v$ of $p$ returns with $\mathrm{low}[v] \ge \mathrm{tin}[p]$, the vertex $p$ separates $T(v)$ from everything else. This holds for the root as well. Call such a $v$ a \emph{block top}. (The name refers to $v$ being the first vertex of the block below $p$.) The block consists of $p$ and the part of $T(v)$ that has not already been cut off by deeper block tops.
+
+Keep a stack of visited vertices. On finding a block top $v$, pop the stack until $v$ comes out, and add $p$ without popping it, since more blocks may need $p$.
+
+\begin{example}[Worked example: the stack]
+Take the last picture and visit neighbours in the order a, b, c, then d, e, f below c, then h, i below e, and g last. Here are all the moments when a block is cut off.
+
+\begin{center}\small
+\begin{tabular}{@{}cclll@{}}
+\toprule
+child $v$, parent $p$ & $\mathrm{low}[v]$, $\mathrm{tin}[p]$ & stack before & popped & block\\\midrule
+h, e & 4, 4 & a b c d e f h i & i, h & e, i, h\\
+d, c & 2, 2 & a b c d e f & f, e, d & c, f, e, d\\
+g, c & 2, 2 & a b c g & g & c, g\\
+b, a & 0, 0 & a b c & c, b & a, c, b\\\bottomrule
+\end{tabular}
+\end{center}
+When d returns, h and i are already gone, which is why they do not end up in the block of c and d.
+\end{example}
+
+\cppfile{bridges-articulation/block_cut_tree.hpp}{Blocks and the block-cut tree}
+
+\subsection{Why the popped sets are blocks}
+
+We should prove this, since ``the stack happens to hold the right things'' is easy to believe and easy to get wrong. Let $v$ be a block top with parent $p$, and let $S$ be the popped set: all vertices of $T(v)$ for which $v$ is the nearest block top on the way up (a vertex may be its own nearest block top). We show that $S \cup \{p\}$ is a block.
+
+\textbf{It has no cut vertex.} Take a vertex $w \in S$ other than $v$, and let $q$ be its parent, which is also in $S$. Since $w$ is not a block top, $\mathrm{low}[w] < \mathrm{tin}[q]$, so some back edge goes from a vertex $z \in T(w)$ to a vertex $y$ strictly above $q$. We need both ends to be in $S \cup \{p\}$.
+\begin{itemize}
+\item If $z$ were not in $S$, there would be a block top $t$ between $z$ and $w$, with $t \ne w$. Its parent is in $T(w)$, so $\mathrm{tin}[y] \ge \mathrm{low}[t] \ge \mathrm{tin}[\text{parent of } t] \ge \mathrm{tin}[w]$. But $y$ is above $w$, a contradiction.
+\item Since $\mathrm{low}[v] \ge \mathrm{tin}[p]$, the vertex $y$ is $p$ or lies on the tree path from $v$ to $q$. There is no block top on the path from $w$ up to $v$ except $v$, so that whole path is in $S$.
+\end{itemize}
+Now remove a vertex $q \in S$. The vertices of $S$ below $q$ fall into groups, one for each child $w \in S$ of $q$, and each group is connected by tree edges inside $S$. By what we just showed, each group has a back edge past $q$ to the part above it, so everything stays connected. If we remove $p$, then $S$ is still connected through $v$.
+
+\textbf{It is maximal.} Suppose a larger set $B$ without a cut vertex contained $S \cup \{p\}$ and another vertex $y$. If $y$ is outside $T(v)$, then removing $p$ separates $y$ from $v$, because no back edge leaves $T(v)$ to above $p$. If $y$ is inside $T(v)$, it is below some block top $t$ whose parent $s$ is in $S$, and removing $s$ separates $y$ from $p$. In both cases $B$ has a cut vertex after all.
+
+Every non-root vertex has a nearest block top, since children of the root are always block tops. So every tree edge, and with it every block, is accounted for. For the last step, note that any block with at least two vertices contains an edge, both ends of an edge lie in one of our popped sets with its $p$ (for a back edge from $z$ to $y$, follow the tree path between them and use the two bullet points), and two blocks cannot share an edge.
+
+\section{Which tool to use}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xll@{}}
+\toprule
+Question & Structure & Test for child $v$ of $p$\\\midrule
+What does deleting one edge do? & bridges, bridge tree & $\mathrm{low}[v] > \mathrm{tin}[p]$\\
+What does deleting one vertex do? & cut vertices, block-cut tree & $\mathrm{low}[v] \ge \mathrm{tin}[p]$\\
+Paths that repeat no edge & 2-edge-connected components & \\
+Paths that repeat no vertex & blocks & \\\bottomrule
+\end{tabularx}
+\end{center}
+
+As a small use of the block-cut tree, suppose we want the number of vertices cut off from $a$ when $w$ is deleted, for a connected graph and $w \ne a$. Give round nodes weight 1 and square nodes weight 0, and root the tree at $a$. The vertices cut off are the round nodes strictly below $w$, so the answer is the weight of the subtree of $w$ minus 1. In the picture, take $a = \mathrm{b}$ and $w = \mathrm{c}$. The nodes below c are d, e, f, h, i and g, so 6 vertices are cut off, and only the vertex a stays connected to b.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Skipping the parent vertex instead of the parent edge.} It reports a bridge between vertices joined by two parallel edges.
+\item \textbf{Forgetting the root rule.} The test with $\ge$ always succeeds at a root, even for a triangle.
+\item \textbf{Forgetting that the graph may be disconnected.} Start a DFS from every unvisited vertex.
+\item \textbf{Mixing up the two kinds of component.} Two triangles sharing a vertex are one 2-edge-connected component but two blocks.
+\item \textbf{Array sizes.} The block-cut tree needs room for almost $2n$ nodes.
+\item \textbf{Local crashes on long paths.} On a path of 200\,000 vertices these recursive functions use more than the 8 MB of stack that Linux gives a program by default. Run \code{ulimit -s unlimited} in the terminal before testing. Many judges set the stack limit equal to the memory limit.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Bridge}{https://atcoder.jp/contests/abc075/tasks/abc075_c}{Easy}
+\prob{Kattis}{Birthday Party}{https://open.kattis.com/problems/birthday}{Easy}
+\prob{CSES}{Necessary Cities}{https://cses.fi/problemset/task/2077}{Medium}
+\prob{Codeforces}{Non-academic Problem}{https://codeforces.com/problemset/problem/1986/F}{1900}
+\prob{Codeforces}{Bertown roads}{https://codeforces.com/problemset/problem/118/E}{2000}
+\prob{Library Checker}{Biconnected Components}{https://judge.yosupo.jp/problem/biconnected_components}{Medium}
+\prob{Codeforces}{We Need More Bosses}{https://codeforces.com/problemset/problem/1000/E}{2100}
+\prob{Codeforces}{Tourist Reform}{https://codeforces.com/problemset/problem/732/F}{2300}
+\prob{oj.uz}{One-Way Streets}{https://oj.uz/problem/view/CEOI17_oneway}{Hard}
+\prob{USACO}{Push a Box}{https://usaco.org/index.php?page=viewproblem2\&cpid=769}{Hard}
+\prob{oj.uz}{Duathlon}{https://oj.uz/problem/view/APIO18_duathlon}{Hard}
+\prob{Codeforces}{Tourists}{https://codeforces.com/problemset/problem/487/E}{3200}
+\end{problems}
