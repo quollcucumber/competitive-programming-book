@@ -1,0 +1,172 @@
+\chapter{Directed Minimum Spanning Trees}\label{ch:directed-mst}
+\chapterinfo{5}{\chref{mst}, \chref{heaps}, \chref{dsu}}{$O(nm)$ for the simple version, $O(m\log m)$ with mergeable heaps}
+
+A water tank stands at vertex $r$ of a network with $n$ vertices. There are $m$ possible pipes. Pipe $i$ carries water in one direction only, from one vertex to another, and costs $w_i$ to build. What is the cheapest set of pipes that brings water to every vertex?
+
+If water could flow both ways, this would be the minimum spanning tree of \chref{mst}. Here the pipes are directed edges, which we call \emph{arcs}. In a cheapest solution every vertex except $r$ has exactly one arc coming in, since a second one could be dropped, and $r$ has none. Such a set of $n-1$ arcs in which every vertex can be reached from $r$ is called an \emph{arborescence} with root $r$. We want the one with the smallest total weight. Once the task is stated like this, with exactly $n-1$ arcs, weights may be negative too.
+
+\section{Why Prim and Kruskal fail}
+
+Take three vertices with root $0$ and arcs $0\to1$ of weight $5$, $0\to2$ of weight $6$ and $2\to1$ of weight $1$. Prim's algorithm starts at $0$ and takes the cheapest arc out, $0\to1$. Then it has to take $0\to2$, for a total of $11$. But $0\to2$ and $2\to1$ cost only $7$.
+
+In an undirected graph, reaching $1$ early is never a waste, because the edge between $1$ and $2$ works in both directions. With arcs, the order in which vertices are reached matters, and growing from the root is short-sighted. So look at it from the other end: each vertex other than $r$ needs exactly one arc \emph{into} it.
+
+\section{Chu-Liu/Edmonds}
+
+Let every vertex $v\ne r$ pick the cheapest arc into it. No solution can cost less than the sum of these picks. If the picked arcs form an arborescence, we are done.
+
+What else could they form? Start at some vertex and walk backwards along the picks. The walk ends at $r$, or it runs into a cycle. If it always ends at $r$, everything is reachable. So the only thing that can go wrong is a cycle of picked arcs, cut off from the root.
+
+\begin{idea}
+Any solution must enter a picked cycle from outside at least once. When it enters at $v$, the arc of the cycle into $v$ is no longer needed, and all other arcs of the cycle can stay. So the cycle behaves like one big vertex. An arc entering it at $v$ really costs its weight minus the weight of the cycle arc it replaces.
+\end{idea}
+
+To make this precise, let $\ell(v)$ be the weight of the cheapest arc into $v$. Subtract $\ell(v)$ from the weight of every arc into $v$, for each $v\neq r$. Every arborescence has exactly one arc into $v$, so its weight drops by exactly $\sum_{v\ne r}\ell(v)$, whichever arborescence it is. The best one stays the best. After this change no weight is negative, and all picked arcs have weight $0$. We call the new weights \emph{reduced}.
+
+Now contract the picked cycle $C$ into a single vertex $c$. Arcs inside $C$ disappear. Arcs into or out of $C$ now go into or out of $c$, with their reduced weights.
+
+\begin{theorem}\label{directed-mst:contract}
+With reduced weights, the cheapest arborescence of the original graph and the cheapest arborescence of the contracted graph have the same weight.
+\end{theorem}
+\begin{proof}
+Take an arborescence of the contracted graph. It has one arc into $c$, which in the original graph enters $C$ at some vertex $v$. Add all arcs of $C$ except the one into $v$. They have weight $0$. From $v$ we can now go all the way around $C$, so every vertex is reachable, and every vertex other than $r$ has one arc coming in. This is an arborescence of the original graph with the same weight.
+
+In the other direction, take an arborescence of the original graph and contract $C$ in it. Every vertex of the contracted graph can still be reached from $r$, though there may now be several arcs into $c$. Keep only the arcs of some arborescence among them. The reduced weights are not negative, so dropping arcs does not make it more expensive.
+\end{proof}
+
+So we repeat: pick, subtract, contract all cycles, until the picks have no cycle. The answer is the sum of all the $\ell$ values that were ever subtracted. If at any point some vertex other than the root has no arc into it, no arborescence exists.
+
+\begin{example}
+The root is $0$. Picked arcs are thick. The label of an arc is its current weight.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},a/.style={-{Stealth[length=2mm]},black!65},p/.style={-{Stealth[length=2.2mm]},very thick,accent},l/.style={font=\scriptsize,fill=white,inner sep=1pt,text=black},x=1.15cm,y=1.1cm]
+\begin{scope}
+\node[v] (0) at (1.5,3){0};\node[v] (1) at (0,1.5){1};\node[v] (2) at (1.5,0){2};\node[v] (3) at (1.5,1.5){3};\node[v] (4) at (3,1.5){4};
+\draw[a] (0)--node[l]{8}(1);\draw[a] (0) to[out=200,in=100,looseness=1.6] node[l,pos=0.3]{10} (-0.75,1.4) to[out=-80,in=190] (2);
+\draw[a] (0)--node[l]{12}(3);\draw[a] (0)--node[l]{11}(4);
+\draw[p] (1)--node[l]{3}(2);\draw[p] (2)--node[l]{4}(3);\draw[p] (3)--node[l]{2}(1);\draw[p] (3)--node[l]{5}(4);\draw[a] (4)--node[l]{4}(2);
+\node[font=\small] at (1.2,-0.75){Round 1: $2+3+4+5=14$};
+\end{scope}
+\begin{scope}[shift={(4.7,0)}]
+\node[v] (0) at (1.2,3){0};\node[v,minimum size=1cm,fill=mint] (c) at (0.3,0.8){1,2,3};\node[v] (4) at (2.3,0.8){4};
+\draw[a] (0) to[bend right=38] node[l]{6}(c);\draw[a] (0) to[bend right=8] node[l]{7}(c);\draw[a] (0) to[bend left=22] node[l]{8}(c);\draw[a] (0) to[bend left=15] node[l]{6}(4);
+\draw[p] (c) to[bend left=22] node[l]{0}(4);\draw[p] (4) to[bend left=22] node[l]{1}(c);
+\node[font=\small] at (1.2,-0.75){Round 2: $0+1=1$};
+\end{scope}
+\begin{scope}[shift={(8.6,0)}]
+\node[v] (0) at (1.2,3){0};\node[v,minimum size=1.15cm,fill=mint] (c) at (1.2,0.8){1,2,3,4};
+\draw[p] (0) to[bend right=60] node[l]{5}(c);\draw[a] (0) to[bend right=20] node[l]{6}(c);\draw[a] (0) to[bend left=20] node[l]{7}(c);\draw[a] (0) to[bend left=60] node[l]{6}(c);
+\node[font=\small] at (1.2,-0.75){Round 3: $5$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Round 1.} The picks are $3\to1$ (2), $1\to2$ (3), $2\to3$ (4) and $3\to4$ (5). The first three form a cycle. In the second picture, the arc $0\to1$ has weight $8-2=6$, because taking it saves the cycle arc $3\to1$. In the same way $0\to2$ becomes $10-3=7$, $0\to3$ becomes $12-4=8$ and $4\to2$ becomes $4-3=1$.
+
+\textbf{Round 2.} The contracted vertex picks the arc of weight $1$ from $4$, and $4$ still picks its arc from $3$. This is another cycle.
+
+\textbf{Round 3.} Of the four arcs from $0$, the cheapest is the old $0\to1$, now at $6-1=5$. No cycle is left.
+
+The total is $14+1+5=20$. To find the arcs, undo the contractions. The arc $0\to1$ enters at vertex $1$, so $1$ gives up its pick $3\to1$. The vertices $2$, $3$, $4$ keep their first picks. Indeed $8+3+4+5=20$.
+\end{example}
+
+Finding the picks and the cycles takes $O(n+m)$ per round. Every round but the last contracts a cycle with at least two vertices, so there are at most $n$ rounds, and the total is $O(nm)$. The code contracts all cycles of a round at once, which often finishes after few rounds. In the code \code{low} is $\ell$, and \code{id} gives each vertex its number after the contraction.
+
+\cppfile{directed-mst/chu_liu.hpp}{Chu-Liu/Edmonds, weight only}
+
+For $n\le 1000$ and $m\le10^4$ or so, this is all you need.
+
+\section{A faster version with heaps}
+
+The slow part is touching all arcs in every round, only to subtract and renumber. We need to do three things to the set of arcs entering a vertex:
+\begin{itemize}
+\item find the cheapest one,
+\item subtract a number from all of them,
+\item on contraction, merge several such sets into one.
+\end{itemize}
+So each vertex gets a heap of the arcs entering it. The heap must support a fast merge and a lazy ``add to everything''.
+
+\subsection{Leftist heaps with a lazy tag}
+
+A \emph{leftist heap} is a binary tree with the smallest key at the top, in which every key is at most the keys of its children. Let the \emph{rank} of a node be the number of nodes on the path that starts at the node and keeps going right until it ends. We demand that the left child's rank is never smaller than the right child's.
+
+A node of rank $k$ has at least $2^k-1$ nodes in its tree, itself included. This follows by induction: its right child has rank $k-1$, its left child at least that, and $1+2(2^{k-1}-1)=2^k-1$. So in a heap with $q$ nodes, the path to the right has at most $\log_2(q+1)$ nodes.
+
+To merge two heaps, keep the smaller top as the new top, and merge the other heap into its right child, recursively. Then swap the two children if the ranks are in the wrong order. The recursion only walks down the two right paths, so it takes $O(\log m)$ steps. Removing the top is merging its two children.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.58cm,inner sep=0pt,font=\small},w/.style={v,fill=warm},x=0.8cm,y=0.85cm]
+\node[v] (a) at (0,0){2};\node[v] (b) at (-0.7,-1){7};\node[v] (c) at (0.7,-1){5};\draw (a)--(b) (a)--(c);
+\node at (1.6,-0.4){$+$};
+\node[w] (d) at (2.8,0){3};\node[w] (e) at (2.1,-1){9};\draw (d)--(e);
+\draw[-{Stealth},thick] (3.8,-0.4)--(4.8,-0.4);
+\node[v] (a) at (7,0){2};\node[w] (d) at (6,-1){3};\node[v] (b) at (8,-1){7};\node[w] (e) at (5.4,-2){9};\node[v] (c) at (6.6,-2){5};
+\draw (a)--(d) (a)--(b) (d)--(e) (d)--(c);
+\end{tikzpicture}
+\end{center}
+
+In this picture $2$ stays on top. Its right child $5$ is merged with the heap of $3$, which gives $3$ on top with children $9$ and $5$. This result has rank $2$ and the old left child $7$ has rank $1$, so they trade places.
+
+To add a number to all keys, change the top and leave a note in \code{add} that says ``my children still have to receive this''. The note is passed down one level just before the children are looked at. It is the same trick as in \chref{lazy-propagation}.
+
+\subsection{One path instead of rounds}
+
+Working in rounds is also not needed. The proof of Theorem~\ref{directed-mst:contract} handles one cycle at a time, in any order. So we can chase a single path of picks backwards:
+
+\begin{enumerate}
+\item Call the root \emph{done}. Take a vertex $s$ that is not done and start a path with it.
+\item Let $v$ be the last vertex of the path. Pick the cheapest arc into $v$, add its weight to the answer, and subtract it from the whole heap of $v$. Let $u$ be the vertex where the arc starts.
+\item If $u$ is new, append it to the path and go to step 2.
+\item If $u$ is on the path, then $u$ and everything after it form a cycle. Merge their heaps into the heap of a new vertex $c$. Replace the cycle on the path by $c$ and go to step 2.
+\item If $u$ is done, the whole path is connected to the root. Mark all of it as done, and go to step 1.
+\end{enumerate}
+
+Which vertex an original vertex currently belongs to is stored in a DSU, the array \code{rep}. After a contraction, the merged heap still contains arcs that start inside $c$. They are recognised by \code{find(from) == v} and thrown away when they come to the top.
+
+\begin{example}
+On the graph above, start with $s=1$. The picks go $1\leftarrow3\leftarrow2\leftarrow1$. That closes a cycle, with $2+4+3=9$ added so far. The new vertex $5$ has a merged heap with the arcs into $1$, $2$ and $3$ in reduced form. The three cycle arcs have key $0$; they start inside and are thrown away. Next is $4\to2$ with key $1$, so $4$ joins the path. Its cheapest arc is $3\to4$ with weight $5$, and $3$ is now part of vertex $5$: a second cycle, contracted to vertex $6$. The cheapest arc from outside is $0\to1$ with key $6-1=5$. It comes from the root, so we stop. The total is $9+1+5+5=20$ again.
+\end{example}
+
+\subsection{Recovering the arcs}
+
+Each contraction creates a new vertex, numbered from $n$ upwards. We remember in \code{up} which vertex swallowed which, and in \code{in[x]} which arc $x$ picked. Here is the contraction tree for the example, with the pick of each vertex next to it:
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},n/.style={v,fill=mint},s/.style={font=\scriptsize,text=accent},x=1.5cm,y=0.95cm]
+\node[n] (6) at (1.5,0){6};\node[n] (5) at (1,-1){5};\node[v] (4) at (2.4,-1){4};\node[v] (1) at (0,-2){1};\node[v] (2) at (1,-2){2};\node[v] (3) at (2,-2){3};
+\draw (6)--(4) (5)--(2) (5)--(3);\draw[very thick,accent] (6)--(5)--(1);
+\node[s,anchor=west] at (1.75,0.1){$0\to1$};\node[s,anchor=east] at (0.75,-0.95){$4\to2$};\node[s,anchor=west] at (2.65,-1){$3\to4$};
+\node[s] at (0,-2.55){$3\to1$};\node[s] at (1,-2.55){$1\to2$};\node[s] at (2,-2.55){$2\to3$};
+\end{tikzpicture}
+\end{center}
+
+Go through the contracted vertices from the newest to the oldest. Vertex $c$ is entered by the arc \code{in[c]}, which really ends at an original vertex $v$ somewhere inside $c$. Every vertex on the way from $v$ up to $c$ is entered by this same arc, so its own pick is overwritten. All others keep theirs. In the example, $6$ was entered by $0\to1$. The way from $1$ up to $6$ is $1,5,6$, so $5$ and $1$ get this arc. Vertex $5$ is already settled, and its old pick $4\to2$ is forgotten. The arcs left at the original vertices are $0\to1$, $1\to2$, $2\to3$ and $3\to4$.
+
+Each original or contracted vertex is overwritten at most once, so this takes $O(n)$.
+
+\cppfile{directed-mst/tarjan_dmst.hpp}{Directed minimum spanning tree with leftist heaps}
+
+There are at most $n-1$ contractions, since each reduces the number of vertices by at least one. Building the heaps takes at most $m$ merges, contractions add at most $2n$ more, and every arc is removed at most once. Each of these costs $O(\log m)$, so the total is $O(m\log m)$. With $n=2\cdot10^5$ and $m=5\cdot10^5$ the code runs in about $0.05$ seconds.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Weights that are already reduced.} When you add a pick to the answer, use the key in the heap, not the original weight. The reduction accounts for the pick it replaces.
+\item \textbf{Notes on the heap.} Call \code{pushDown} before you touch the children, in \code{merge} and in \code{pop}.
+\item \textbf{Unreachable vertices.} An empty heap means there is no solution. Do not treat it as a pick of weight $0$.
+\item \textbf{Overflow.} Reduced weights can be sums of several original ones. Use \code{long long}.
+\end{itemize}
+\end{pitfall}
+
+\section{When no root is given}
+
+If any vertex may be the root, add a new vertex $R$ with an arc of weight $B$ to every vertex, where $B$ is larger than the sum of the absolute values of all weights. Solve with root $R$ and subtract $B$. Because $B$ is so large, the solution uses only one of these arcs if it can, and the vertex at its end is the best root. If the answer used two or more, no single root reaches everything. If instead you may open several sources and opening one at $v$ has its own price, use that price as the weight of the arc from $R$ to $v$.
+
+\begin{problems}
+\prob{UVa}{Teen Girl Squad}{https://onlinejudge.org/index.php?option=com_onlinejudge\&Itemid=8\&page=show_problem\&problem=2124}{Easy}
+\prob{Library Checker}{Directed MST}{https://judge.yosupo.jp/problem/directedmst}{Medium}
+\prob{Luogu P4716}{Minimum Arborescence}{https://www.luogu.com.cn/problem/P4716}{Medium}
+\prob{UVa}{Stream My Contest}{https://onlinejudge.org/index.php?option=com_onlinejudge\&Itemid=8\&page=show_problem\&problem=2965}{Medium}
+\prob{Kattis}{Fastest Speedrun}{https://open.kattis.com/problems/fastestspeedrun}{Hard}
+\prob{Codeforces}{Road Repairs}{https://codeforces.com/problemset/problem/240/E}{2800}
+\end{problems}

@@ -1,0 +1,176 @@
+\chapter{Online Dynamic Connectivity}\label{ch:online-dynamic-connectivity}
+\chapterinfo{5}{\chref{splay-tree}, \chref{euler-tour-trees}, \chref{offline-dynamic-connectivity}}{$O(\log^2 n)$ amortised per added or removed edge, $O(\log n)$ amortised per question}
+
+A graph has $n$ vertices and no edges at first. Three operations arrive one after another, and each must be answered before the next one is shown to us:
+\begin{itemize}
+\item add an edge between $u$ and $v$,
+\item remove a given edge,
+\item are $u$ and $v$ connected?
+\end{itemize}
+
+If we knew the whole sequence beforehand, or at least when each edge will be removed, the methods of \chref{offline-dynamic-connectivity} would do. Here we know neither. This chapter explains the structure of Holm, de Lichtenberg and Thorup, usually called HDT. The code is long, but it splits into two parts that can be understood and tested one at a time.
+
+\section{Where the difficulty is}
+
+As in the offline chapter, keep a \emph{spanning forest}: a subset of the edges that has no cycle and connects everything the graph connects. We call its edges \emph{tree edges} and all others \emph{extra edges}. Two of the operations are simple if we have a structure for forests that can link two trees, cut an edge, and tell whether two vertices are in the same tree.
+
+\begin{itemize}
+\item A new edge becomes a tree edge if its ends are in different trees, and an extra edge otherwise.
+\item Removing an extra edge changes no connection.
+\item Removing a tree edge splits its tree into two parts. Now some extra edge may connect the two parts again. If so, it is a \emph{replacement} and must become a tree edge.
+\end{itemize}
+
+The last case is the hard one. To find a replacement, we can take the smaller of the two parts and look at every extra edge that leaves one of its vertices. If the other end is in the other part, we are done. But we might look at a huge number of extra edges that have both ends in the same part, learn nothing from it, and have to do it again after the next removal.
+
+\begin{idea}
+Make every useless look count. When we look at an extra edge and it turns out to have both ends in the smaller part, that part has at most half of the vertices of the tree. So we now know that this edge lives inside a small cluster. Write that down by raising the \emph{level} of the edge by one. A set can only be halved $\log_2 n$ times, so each edge can only be looked at in vain $\log_2 n$ times.
+\end{idea}
+
+\section{Levels}
+
+Each edge $e$ has a level $\ell(e)$, a whole number that starts at $0$ and never goes down. Let $F_i$ be the forest made of all tree edges with level at least $i$. So $F_0$ is the whole spanning forest, and $F_0\supseteq F_1\supseteq F_2\supseteq\cdots$. We keep two promises at all times:
+
+\begin{enumerate}
+\item[(P1)] Every tree of $F_i$ has at most $n/2^i$ vertices.
+\item[(P2)] The two ends of an extra edge with level $i$ are in the same tree of $F_i$.
+\end{enumerate}
+
+By (P1), an edge of level $i$ needs a tree with at least two vertices, so $2\le n/2^i$, and levels never exceed $\log_2 n-1$.
+
+\subsection{Removing a tree edge}
+
+Let $e=uv$ be a tree edge with level $\ell$. It is in $F_0,\dots,F_\ell$, and we cut it out of all of them. Can a replacement have a level $j>\ell$? No: by (P2) the ends of such an extra edge are joined in $F_j$, and $F_j$ never contained $e$. So these edges do not cross between the two parts.
+
+Search for a replacement at level $i=\ell$ first, then $\ell-1$, and so on down to $0$. At level $i$, the tree of $F_i$ that contained $e$ has been cut into two parts, one with $u$ and one with $v$. Let $A$ be the smaller one.
+
+\begin{enumerate}
+\item Every tree edge in $A$ with level exactly $i$ gets level $i+1$, so it is also added to $F_{i+1}$.
+\item Look at the extra edges with level exactly $i$ that have an end in $A$, one at a time. If the other end is in $A$ too, raise the level to $i+1$. If not, this edge is the replacement: it becomes a tree edge with level $i$, is added to $F_0,\dots,F_i$, and we stop.
+\end{enumerate}
+
+If no level gives a replacement, the component really has fallen apart.
+
+\begin{claim}
+Both promises still hold after the removal, and $F_0$ is still a spanning forest.
+\end{claim}
+\begin{proof}
+\emph{(P1).} Before the removal, the tree at level $i$ had at most $n/2^i$ vertices, so $A$, the smaller part, has at most $n/2^{i+1}$. Step 1 can only build trees in $F_{i+1}$ that stay inside $A$. Adding a replacement to $F_0,\dots,F_i$ joins the two parts of trees that were in one piece before, so no tree is larger than it was.
+
+\emph{(P2).} After step 1, all of $A$ is connected in $F_{i+1}$, since every edge of $F_i$ inside $A$ now has level at least $i+1$. So an extra edge with both ends in $A$ may have level $i+1$. What about extra edges of level $i$ whose ends used to be joined through $e$? If a replacement is found, both parts are joined again in $F_i$. If none is found, then step 2 has looked at all extra edges of level $i$ with an end in $A$ and found that none of them crosses.
+
+\emph{Spanning.} An extra edge of any level that crosses between the parts would have been found, by the argument above. So the two parts are left separate only if nothing connects them.
+\end{proof}
+
+\needspace{20\baselineskip}
+\begin{example}
+Six vertices. The edges were added in the order $0$--$1$, $1$--$2$, $0$--$2$, $2$--$3$, $3$--$4$, $4$--$5$, $3$--$5$, $0$--$5$. Those that closed a cycle are extra, drawn dashed. All levels are $0$. Edges with level $1$ will be drawn in red.
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.55cm,inner sep=0pt,font=\small},t/.style={line width=1.4pt,ink},ex/.style={dashed,ink,thick},TT/.style={line width=1.4pt,accent},EX/.style={dashed,accent,thick},x=0.95cm,y=0.95cm]
+\foreach \k/\dx/\dy/\lab in {1/0/0/{start},2/7/0/{after removing $2$--$3$},3/0/-3/{after removing $0$--$5$},4/7/-3/{after removing $0$--$1$}}{
+\begin{scope}[shift={(\dx,\dy)}]
+\node[v] (0) at (0,1){0};\node[v] (1) at (-0.6,0){1};\node[v] (2) at (1.1,0){2};
+\node[v] (3) at (2.7,0){3};\node[v] (5) at (3.6,1){5};\node[v] (4) at (4.4,0){4};
+\draw[t] (3)--(4) (4)--(5);\draw[ex] (3)--(5);
+\ifnum\k=1 \draw[t] (0)--(1) (1)--(2) (2)--(3);\draw[ex] (0)--(2) (0)--(5);\fi
+\ifnum\k=2 \draw[TT] (0)--(1) (1)--(2);\draw[EX] (0)--(2);\draw[t] (0)--(5);\fi
+\ifnum\k=3 \draw[TT] (0)--(1) (1)--(2);\draw[EX] (0)--(2);\fi
+\ifnum\k=4 \draw[TT] (1)--(2) (0)--(2);\fi
+\node[font=\small] at (1.9,-0.65){\lab};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Remove $2$--$3$}, a tree edge of level $0$. The parts $\{0,1,2\}$ and $\{3,4,5\}$ have equal size; take $A=\{0,1,2\}$. The tree edges $0$--$1$ and $1$--$2$ go to level $1$. Then we look at the extra edges at $A$. Say $0$--$2$ comes first. Both ends are in $A$, so it goes to level $1$. Next is $0$--$5$, which crosses, so it becomes a tree edge.
+
+\textbf{Remove $0$--$5$}, again of level $0$. The parts are the same. This time $A$ has no tree edge and no extra edge of level $0$. We find out at once that there is no replacement. The work from the first removal was not repeated.
+
+\textbf{Remove $0$--$1$}, of level $1$. In $F_1$ the tree $\{0,1,2\}$ is cut into $\{0\}$ and $\{1,2\}$, so $A=\{0\}$. Its only extra edge of level $1$ is $0$--$2$, which crosses. It becomes a tree edge with level $1$. We never had to go down to level $0$.
+\end{example}
+
+\subsection{Counting the work}
+
+Suppose that for each forest $F_i$ we have a structure in which linking, cutting, testing connection, and finding the next edge of level exactly $i$ in a given tree all take $O(\log n)$ amortised. Then:
+
+\begin{itemize}
+\item Each time an edge is raised, it pays $O(\log n)$. An edge is raised fewer than $\log_2 n$ times in its life. So when it is added, we charge it $O(\log^2 n)$ in advance for everything of that kind.
+\item Removing a tree edge cuts it from at most $\log_2 n$ forests, and the replacement is linked into at most $\log_2 n$ forests. That is $O(\log^2 n)$.
+\item A question only looks at $F_0$, for $O(\log n)$.
+\end{itemize}
+
+This gives $O(\log^2 n)$ amortised per update, whatever the order of operations.
+
+\section{Forests as sequences}
+
+For the forests we use Euler tour trees. \chref{euler-tour-trees} treats them in detail, and here is what we need. Write a tree as a circular sequence: walk around it, and write down each vertex once and each edge twice, once for each direction. Below, the \emph{arc} $uv$ stands for walking from $u$ to $v$.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.55cm,inner sep=0pt,font=\small},c/.style={draw=ink!50,minimum height=0.55cm,minimum width=0.62cm,font=\small,inner sep=0pt},a/.style={c,fill=mint},b/.style={c,fill=warm},n/.style={c,fill=white},x=1cm,y=1cm]
+\node[v] (u) at (0,0.5){$u$};\node[v] (w) at (-0.8,-0.5){$w$};\node[v,fill=warm] (v) at (1.2,0.5){$v$};\node[v,fill=warm] (z) at (2,-0.5){$z$};
+\draw[thick] (u)--(w) (v)--(z);\draw[very thick,accent] (u)--(v);
+\foreach \t/\s [count=\i] in {u/a,uv/n,v/b,vz/b,z/b,zv/b,vu/n,uw/a,w/a,wu/a}\node[\s] at (3+\i*0.68,0.5){$\t$};
+\draw[-{Stealth},thick] (6.7,0.05)--node[right,font=\small]{cut $uv$}(6.7,-0.5);
+\foreach \t [count=\i] in {v,vz,z,zv}\node[b] at (3+\i*0.68,-0.95){$\t$};
+\foreach \t [count=\i] in {uw,w,wu,u}\node[a] at (6.5+\i*0.68,-0.95){$\t$};
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item \textbf{Cut} $uv$: the part between the arcs $uv$ and $vu$ is the tour of one tree. The rest, read circularly, is the tour of the other. The two arcs are thrown away.
+\item \textbf{Link} $u$ and $v$: rotate the tour of $u$ so that it starts at $u$, and that of $v$ so that it starts at $v$. Then write down the tour of $u$, the arc $uv$, the tour of $v$, and the arc $vu$. This is a correct walk: around $u$'s tree and back to $u$, across, around $v$'s tree, and back.
+\end{itemize}
+
+Each tour is stored in a splay tree in which the order from left to right is the order of the sequence. Cutting out and joining sequences are splits and joins of splay trees, at $O(\log n)$ amortised each. Two vertices are in the same tree of the forest if their nodes are in the same splay tree. To test that, splay one and then the other. If the first one now has a parent, they are together.
+
+\subsection{Finding edges of the right level}
+
+In $F_i$ we must find tree edges and extra edges of level \emph{exactly} $i$ inside a given tree. We mark nodes of the sequence:
+\begin{itemize}
+\item \code{TREE} is put on one of the two arcs of each tree edge with level exactly $i$. Edges with a higher level are also in $F_i$ but are not marked there.
+\item \code{EXTRA} is put on a vertex if at least one extra edge of level $i$ ends there. The list of these edges is stored beside the vertex.
+\end{itemize}
+Each splay node also knows which marks occur anywhere in its subtree. To find a marked node, walk down from the top, always into a part that contains the mark. Then splay the node that was found, which pays for the walk.
+
+The number of vertices in the subtree is stored too. We need it to decide which part is smaller, and it answers questions about component sizes for free.
+
+\cppfile{online-dynamic-connectivity/euler_forest.hpp}{Euler tours in splay trees}
+
+\section{Putting it together}
+
+All tours of all levels live in one pool of nodes. Vertex $v$ may need a node in each $F_i$, but most vertices never get beyond the first levels, so \code{node(i, v)} makes the node when it is asked for the first time. For every tree edge we remember its pair of arc nodes in each forest it belongs to. For every extra edge we remember its position in the lists of its two ends, so that it can be removed in constant time by moving the last entry of the list into its place.
+
+\cppfile{online-dynamic-connectivity/hdt.hpp}{Holm-de Lichtenberg-Thorup}
+
+\code{insert} returns a number for the edge, and \code{erase} takes this number. If the input names an edge by its ends, keep a map from pairs to numbers. Loops and parallel edges are fine: a loop is always an extra edge.
+
+In \code{replace}, step 1 takes marked tree edges one after another until none is left. In step 2, the edge is first taken out of its lists. Then its two ends are compared. If they are connected in $F_i$, both are in $A$, because the two parts have been cut apart at this level. Otherwise it is the replacement.
+
+\subsection{How fast it is}
+
+With $n=10^5$ vertices and $3\cdot10^5$ random insertions and removals, each followed by a question, the code takes about two seconds. The offline methods are more than ten times faster on inputs of this size. So use HDT only when the problem forces you to answer online.
+
+Arc nodes are never reused here, which keeps the code shorter. The number of nodes is $O((n+q)\log n)$ in the worst case, where $q$ is the number of updates, and in practice a small multiple of $n+q$. If memory is tight, put the nodes of a cut edge on a free list.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Raising only the extra edges.} If step 1 is left out, (P2) fails: an extra edge moves up to level $i+1$, but its ends are not connected there. The answers become wrong much later, which makes this hard to find.
+\item \textbf{Searching from level $0$ upwards.} Go down from the level of the removed edge. If a replacement of level $j$ were put in place while one of a higher level exists, the forests $F_i$ above $j$ would stay split and break (P2).
+\item \textbf{Forgetting to splay.} After any walk down a splay tree, splay the node where it ended. Otherwise the amortised bound is lost.
+\item \textbf{Changing a mark deep in the tree.} Splay the node first, change it, then update it. Then no other node has to be corrected.
+\end{itemize}
+\end{pitfall}
+
+\section{What else it can carry}
+
+Any value on vertices that can be combined along a sequence, such as a sum or a maximum, fits into the splay nodes of $F_0$ in the same way as the count of vertices.
+
+A minimum spanning forest is harder. With HDT levels one can handle the version in which edges are only removed, always taking the lightest replacement. The fully dynamic version needs another logarithmic layer around that, and I do not know of a contest where it was required.
+
+\begin{problems}
+\prob{SPOJ}{Dynamic Tree Connectivity}{https://www.spoj.com/problems/DYNACON1/}{Medium}
+\prob{Library Checker}{Dynamic Tree Vertex Add Subtree Sum}{https://judge.yosupo.jp/problem/dynamic_tree_vertex_add_subtree_sum}{Medium}
+\prob{CSES}{Dynamic Connectivity}{https://cses.fi/problemset/task/2133}{Hard}
+\prob{SPOJ}{Dynamic Graph Connectivity}{https://www.spoj.com/problems/DYNACON2/}{Hard}
+\prob{Codeforces}{Forced Online Queries Problem}{https://codeforces.com/problemset/problem/1217/F}{2600}
+\prob{Codeforces}{Graph Inclusion}{https://codeforces.com/problemset/problem/2069/F}{2800}
+\prob{Library Checker}{Dynamic Graph Vertex Add Component Sum}{https://judge.yosupo.jp/problem/dynamic_graph_vertex_add_component_sum}{Very hard}
+\end{problems}

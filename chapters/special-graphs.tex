@@ -1,0 +1,269 @@
+\chapter{Chordal Graphs, Cliques, Colouring and Independent Sets}\label{ch:special-graphs}
+\chapterinfo{4}{\chref{graph-traversal}, \chref{complete-search}, \chref{bitset-tricks}, \chref{inclusion-exclusion}}{Linear for chordal graphs, $O(m\sqrt m)$ for triangles and 4-cycles, exponential for the general versions}
+
+Four questions about an undirected graph come up again and again.
+\begin{itemize}
+\item A \emph{clique} is a set of vertices in which every two are joined by an edge. How large can one be?
+\item An \emph{independent set} is a set in which no two are joined. How large can one be?
+\item A \emph{colouring} gives each vertex a colour so that the ends of every edge differ. How few colours are enough?
+\item How many triangles does the graph have, or cycles with four vertices?
+\end{itemize}
+
+The last question has a fast answer for every graph. The first three are NP-hard, so nobody knows a polynomial algorithm, and there probably is none. That leaves two ways out. Either the graph has a special structure, or it is small and we search cleverly. This chapter has tools for both. Throughout, $n$ is the number of vertices and $m$ the number of edges, and there are no loops or parallel edges.
+
+This small graph will serve for most of the examples:
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},x=1.2cm,y=0.95cm]
+\node[v] (1) at (0,0){1};\node[v] (0) at (1,1){0};\node[v] (2) at (1,-1){2};\node[v] (3) at (2,0){3};\node[v] (4) at (2.4,-1){4};
+\draw[thick] (0)--(1)--(2)--(3)--(0)--(2)--(4);
+\end{tikzpicture}
+\end{center}
+
+\section{Chordal graphs}
+
+A \emph{chord} of a cycle is an edge between two vertices of the cycle that are not neighbours on it. A graph is \emph{chordal} if every cycle with four or more vertices has a chord. The graph above is chordal: its only cycle with four vertices is $0,1,2,3$, and $0$--$2$ is a chord. Without that edge it would not be.
+
+Trees are chordal, since they have no cycles. Another example comes from intervals on a line. Let each interval be a vertex, and join two if they overlap. Take a cycle of four or more intervals without a chord, and look at the one that ends first. Its two neighbours on the cycle both contain its right end, so they overlap, and that is a chord.
+
+\subsection{Taking the graph apart}
+
+Chordal graphs matter because they can be taken apart one vertex at a time in a convenient way.
+
+\begin{definition}
+A \emph{perfect elimination order} is an order of all vertices such that for each vertex $v$, the neighbours of $v$ that come later in the order form a clique.
+\end{definition}
+
+If you delete vertices in this order, then each vertex, at the moment it is deleted, has only neighbours that all know each other. In the example, $1,3,0,2,4$ is such an order. The later neighbours of $1$ are $0,2$, those of $3$ are $0,2$, that of $0$ is $2$, and that of $2$ is $4$.
+
+If a graph has a perfect elimination order, it is chordal. Take a cycle with four or more vertices and look at the vertex on it that is eliminated first. Both of its neighbours on the cycle come later, so they are joined, and that edge is a chord. The other direction is also true, and the proof comes with an algorithm.
+
+\subsection{Maximum cardinality search}
+
+Visit the vertices one at a time. Always choose an unvisited vertex that has the largest number of visited neighbours, breaking ties in any way. This is \emph{maximum cardinality search}, or MCS.
+
+\begin{theorem}
+If the graph is chordal, the reverse of the visiting order is a perfect elimination order.
+\end{theorem}
+\begin{proof}
+Suppose it is not. Then some vertex $v$ has two neighbours, both visited before $v$, that are not joined. So there is a \emph{bad path}: a path $x_0,x_1,\dots,x_k$ with $k\ge2$, in which vertices that are not consecutive are never joined, and whose inner vertices were all visited later than both ends.
+
+Among all bad paths, choose one whose later-visited end was visited as early as possible. Call this end $b=x_k$ and the other one $a=x_0$. When $b$ was chosen, $x_1$ was still waiting. It had $a$ as a visited neighbour, and $b$ is not joined to $a$. Since $b$ had at least as many visited neighbours as $x_1$, there is a vertex $c$, visited before $b$, that is joined to $b$ but not to $x_1$.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.62cm,inner sep=0pt,font=\small},w/.style={v,fill=warm},x=1.3cm,y=1cm]
+\node[v] (a) at (0,0){$a$};\node[w] (1) at (1,0){$x_1$};\node[w] (2) at (2,0){$x_2$};\node[w] (3) at (3,0){$x_3$};\node[v] (b) at (4,0){$b$};\node[v] (c) at (4.9,0.8){$c$};
+\draw[thick] (a)--(1)--(2)--(3)--(b)--(c);\draw[dashed,accent,thick] (c) to[bend right=22] node[above,font=\small,text=accent]{not joined}(1);
+\end{tikzpicture}
+\end{center}
+
+Let $j\ge1$ be the smallest index for which $c$ is joined to $x_j$. It exists because $c$ is joined to $x_k=b$, and $j\ge2$. Look at $a,x_1,\dots,x_j,c$. No two vertices of this path are joined unless they are consecutive, except possibly $a$ and $c$.
+\begin{itemize}
+\item If $a$ and $c$ are joined, we have a cycle with at least four vertices and no chord. The graph is not chordal.
+\item If they are not, this is a bad path: $x_1,\dots,x_j$ were all visited at the time of $b$ or later, and $a$ and $c$ before $b$. Its later end was visited before $b$, which contradicts our choice.\qedhere
+\end{itemize}
+\end{proof}
+
+So a graph is chordal exactly when it has a perfect elimination order, and MCS finds one.
+
+To run MCS in linear time, keep a bucket for each number of visited neighbours. When a vertex gains a visited neighbour, put it into the next bucket and leave the old entry where it is. Outdated entries are recognised and skipped when they are taken out. The largest nonempty bucket goes up by at most one per visited vertex, so the pointer to it moves $O(n)$ steps in total.
+
+\subsection{Checking the order}
+
+If we do not know whether the graph is chordal, we have to check the result. Testing every pair of neighbours could take quadratic time. Instead, let $p$ be the last visited one among the neighbours of $v$ that were visited before $v$. Test only that all the others are joined to $p$. If $v$ passes and $p$ itself has passed, that is enough: the others are neighbours of $p$ visited before $p$, so they form a clique among themselves.
+
+The code first collects all these tests, grouped by $p$, and then marks the neighbours of each $p$ once. The total is $O(n+m)$.
+
+\begin{example}
+Start MCS on the graph above at vertex $4$.
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}
+\toprule
+visited & visited neighbours of the waiting vertices & next\\\midrule
+4 & $2$ has 1, the others 0 & 2\\
+4, 2 & $0$, $1$, $3$ have 1 each & 0 (a tie)\\
+4, 2, 0 & $1$ and $3$ have 2 each & 3 (a tie)\\
+4, 2, 0, 3 & $1$ has 2 & 1\\\bottomrule
+\end{tabular}
+\end{center}
+Reversed, this is the order $1,3,0,2,4$ from before. Check vertex $1$: its earlier visited neighbours are $2$ and $0$, the later of them is $p=0$, and $2$ is joined to $0$.
+\end{example}
+
+\subsection{Colours, cliques and independent sets for free}
+
+With a perfect elimination order, all three hard problems turn into greedy loops.
+
+\textbf{Colouring and largest clique.} Go through the order from back to front and give each vertex the smallest colour not used by its neighbours that are already coloured. For a vertex $v$ these neighbours form a clique $K$, so at most $|K|$ colours are forbidden, and $v$ gets a colour among the first $|K|+1$. But $K$ together with $v$ is also a clique. So if the highest colour used is number $k$, counted from $1$, there is a clique with $k$ vertices. No colouring can use fewer than $k$ colours, and no clique can be larger than $k$, since its vertices all need different colours. Both answers are $k$.
+
+\textbf{Largest independent set.} Go through the order from front to back. Take each vertex that has no neighbour taken so far. When we take $v$, consider the clique made of $v$ and its later neighbours. Every vertex that is skipped later because of $v$ is in this clique. So the cliques of the taken vertices cover the whole graph. An independent set can have at most one vertex in each of them, so none can be larger than ours.
+
+In the example, going backwards gives $4,2,0,3,1$ the colours $0,1,0,2,2$. Three colours are used, and $\{0,1,2\}$ is a clique with three vertices. Going forwards, we take $1$ and block $0$ and $2$, then take $3$, then take $4$. The independent set is $\{1,3,4\}$.
+
+\cppfile{special-graphs/chordal.hpp}{Chordal graphs: elimination order and what follows from it}
+
+\section{Cliques in small graphs}
+
+For a general graph we have to search. A clique in $G$ is an independent set in the \emph{complement} of $G$, the graph with exactly the missing edges. So everything in this section also finds independent sets, after flipping the adjacency matrix. And the vertices outside a largest independent set form a smallest \emph{vertex cover}, a set that touches every edge.
+
+\subsection{Listing all maximal cliques}
+
+A clique is \emph{maximal} if no vertex can be added to it. The Bron--Kerbosch algorithm lists each maximal clique exactly once. It keeps three sets:
+\begin{itemize}
+\item $R$, the clique built so far,
+\item $P$, the vertices joined to all of $R$ that may still be added,
+\item $X$, the vertices joined to all of $R$ for which all cliques containing $R$ and that vertex have already been listed.
+\end{itemize}
+
+If $P$ is empty, nothing can be added. Then $R$ is maximal if $X$ is empty too. Otherwise a vertex of $X$ could be added, and the bigger clique was found earlier. If $P$ is not empty, try each $v$ in $P$: add it to $R$ and keep only the neighbours of $v$ in $P$ and $X$. Afterwards, move $v$ from $P$ to $X$.
+
+That is already correct, but it goes down many useless branches. The cure is a \emph{pivot}. Pick any vertex $u$ from $P$ or $X$. A maximal clique that contains $R$ and otherwise only vertices from $P$ cannot consist of $R$ and neighbours of $u$ alone, because then $u$ could be added. So it contains $u$ itself or some vertex of $P$ that is not a neighbour of $u$. It is enough to branch on those. We choose the $u$ with the most neighbours in $P$, which leaves the fewest branches.
+
+\begin{example}
+On our graph, start with $P=\{0,1,2,3,4\}$. Vertex $2$ has all others as neighbours, so it is the pivot, and we only branch on $2$ itself.
+
+Now $R=\{2\}$ and $P=\{0,1,3,4\}$. The best pivot is $0$, with neighbours $1$ and $3$ in $P$. We branch on $0$ and $4$.
+\begin{itemize}
+\item $R=\{2,0\}$, $P=\{1,3\}$. These two are not joined, so we branch on both, and list $\{0,1,2\}$ and $\{0,2,3\}$.
+\item $R=\{2,4\}$. No vertex is joined to both, so $P$ and $X$ are empty and we list $\{2,4\}$.
+\end{itemize}
+These are all three maximal cliques.
+\end{example}
+
+\cppfile{special-graphs/bron_kerbosch.hpp}{All maximal cliques, for up to 64 vertices}
+
+A graph can have up to $3^{n/3}$ maximal cliques: split the vertices into groups of three and join two vertices exactly when they are in different groups. Then every choice of one vertex per group is a maximal clique. Moon and Moser proved that no graph has more, and with this pivot rule the running time is $O(3^{n/3})$ as well (I do not prove either here). For $n=48$ that is about $43$ million cliques, which the code lists in under half a second. Typical graphs have far fewer.
+
+\subsection{One largest clique}
+
+If we only want the largest clique, we can cut off branches that cannot win. We need an upper bound for the largest clique inside the current candidate set $P$. Colouring gives one: a clique needs a different colour for each of its vertices, so if $P$ can be coloured with $k$ colours, no clique inside it has more than $k$ vertices. The colouring does not have to be optimal.
+
+So colour the candidates greedily. Take the first vertex, add the next one that is not joined to it, and so on until no more fits. This independent set gets colour $1$. Repeat with the rest for colour $2$, and so on. List the vertices in order of colour. If position $i$ in the list has colour $c_i$, then all vertices up to position $i$ together use only $c_i$ colours.
+
+Now branch from the \emph{end} of the list. When we get to position $i$, only the vertices at positions up to $i$ are still candidates. If the current clique has $q$ vertices, then no more than $q+c_i$ can be reached. If that does not beat the best clique so far, stop. All earlier positions have even smaller bounds.
+
+With a \code{bitset} for each row of the adjacency matrix, intersecting candidate sets and finding independent sets handles $64$ vertices per machine step.
+
+\cppfile{special-graphs/max_clique.hpp}{Largest clique with bitsets and a colour bound}
+
+The worst case is still exponential, but random graphs with $n=200$ and half of all edges take about five milliseconds. Dense graphs with structure can be much harder. For guaranteed bounds with $n$ up to about $40$, use \chref{meet-in-the-middle}.
+
+\section{The fewest colours}
+
+The \emph{chromatic number} is the smallest number of colours in a colouring. A direct DP over subsets splits off one colour class at a time and costs $O(3^n)$ (\chref{bitmask-dp}). Inclusion-exclusion gets this down to about $2^n n$.
+
+A colouring with $k$ colours covers the vertices with $k$ independent sets. If the sets overlap, we may drop repeated vertices. So $k$ colours are enough exactly when there is a list of $k$ independent sets, repetitions allowed, whose union is everything. Count these lists! For a set $S$ of vertices, let $i(S)$ be the number of independent sets contained in $S$, with the empty set included. Then $i(S)^k$ lists use only vertices from $S$, and by inclusion-exclusion (\chref{inclusion-exclusion}) the number of lists that cover all vertices is
+\[ \sum_{S}(-1)^{\,n-|S|}\; i(S)^k . \]
+
+To compute $i(S)$, pick a vertex $v$ in $S$. The independent sets without $v$ number $i(S\setminus\{v\})$. Those with $v$ use no neighbour of $v$, so there are $i(S\setminus\{v\}\setminus N(v))$ of them, where $N(v)$ is the set of neighbours. Both values belong to smaller sets.
+
+\begin{example}
+Take the path $0$--$1$--$2$. Here $i=1$ for the empty set, $2$ for each single vertex, $3$ for $\{0,1\}$ and for $\{1,2\}$, $4$ for $\{0,2\}$, and $5$ for all three vertices (the empty set, three single vertices, and $\{0,2\}$).
+
+For $k=1$ the sum is $5-(3+3+4)+(2+2+2)-1=0$, so one colour is not enough. For $k=2$ it is $25-(9+9+16)+(4+4+4)-1=2$. Two colours are enough, and the two lists are $\{0,2\},\{1\}$ in either order.
+\end{example}
+
+The numbers get huge, so we compute them modulo a prime. A positive count could then happen to be $0$ modulo the prime, and the code would miss that value of $k$. For a prime near $10^9$ this is very unlikely unless someone builds a test against it. If you are worried, use a random large prime.
+
+\cppfile{special-graphs/chromatic_number.hpp}{Chromatic number}
+
+\section{Counting triangles and 4-cycles}
+
+Now for graphs with $n$ and $m$ around $10^5$. To count triangles, we could look at all pairs of neighbours of each vertex. A star shows the problem: its centre has $n-1$ neighbours, giving about $n^2/2$ pairs and no triangle.
+
+\begin{idea}
+Vertices with many neighbours are few. Give each edge a direction, from the end with the smaller degree to the end with the larger one, and only walk along the directions.
+\end{idea}
+
+Rank the vertices by degree (the number of neighbours), breaking ties in any fixed way. Point every edge from the lower rank to the higher.
+
+\begin{claim}
+Every vertex has at most $\sqrt{2m}$ outgoing edges.
+\end{claim}
+\begin{proof}
+Let $v$ have $k$ outgoing edges. They lead to $k$ different vertices of higher rank, so each of these has degree at least that of $v$, which is at least $k$. The sum of all degrees is $2m$, so $k\cdot k\le 2m$.
+\end{proof}
+
+Each triangle has a lowest vertex $a$, a middle one $b$ and a highest one $c$, with edges $a\to b$, $a\to c$ and $b\to c$. To find it, mark all vertices that $a$ points to. Then for each $b$ with $a\to b$ and each $c$ with $b\to c$, check whether $c$ is marked. Each triangle turns up exactly once. For every edge $a\to b$ we walk over at most $\sqrt{2m}$ edges out of $b$, so the total is $O(m\sqrt m)$.
+
+For cycles with four vertices, let $t$ be the vertex of highest rank on the cycle, and let $f$ be the one opposite to it. The other two are common neighbours of $t$ and $f$. So fix $t$, and walk over all paths $t$--$x$--$f$ in which $x$ and $f$ both rank below $t$. Count how often each $f$ is reached. If $f$ is reached $q$ times, there are $q(q-1)/2$ ways to choose the two middle vertices, and each is one cycle.
+
+For the cost, we have to add up the degree of $x$ over all edges $xt$ in which $x$ has the lower rank. If the degree of $x$ is at most $\sqrt{2m}$, the edge contributes at most $\sqrt{2m}$, which is fine. If it is larger, then every such $t$ also has degree above $\sqrt{2m}$, and there are fewer than $\sqrt{2m}$ vertices like that. So each $x$ is counted fewer than $\sqrt{2m}$ times, and the degrees of all $x$ add up to at most $2m$. The total is again $O(m\sqrt m)$.
+
+\begin{example}
+In our graph the degrees of $0,\dots,4$ are $3,2,4,2,1$. The ranking from low to high is $4,1,3,0,2$, and the edges point like this:
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt,font=\small},e/.style={-{Stealth[length=2.2mm]},thick},x=1.4cm,y=1cm]
+\foreach \i [count=\k] in {4,1,3,0,2}\node[v] (\i) at (\k,0){\i};
+\draw[e] (3)--(0);\draw[e] (0)--(2);\draw[e] (1) to[bend left=32] (0);\draw[e] (3) to[bend right=30] (2);\draw[e] (1) to[bend left=48] (2);\draw[e] (4) to[bend right=38] (2);
+\end{tikzpicture}
+\end{center}
+\textbf{Triangles.} From $a=1$ the marked vertices are $0$ and $2$. Going on from $b=0$ we reach $2$, which is marked: triangle $1,0,2$. In the same way $a=3$ gives $3,0,2$. There are $2$ triangles.
+
+\textbf{4-cycles.} With $t=2$, the paths $2$--$1$--$0$ and $2$--$3$--$0$ reach $f=0$ twice. The paths through $0$ reach $1$ and $3$ once each. That is $1$ cycle, the one with vertices $0,1,2,3$. No other $t$ gives anything.
+\end{example}
+
+\cppfile{special-graphs/small_cycles.hpp}{Triangles and 4-cycles by degree order}
+
+With $6\cdot10^5$ edges, listing triangles in a sparse test graph took about ten milliseconds. A random graph with $2000$ vertices and $250\,000$ edges needs about $0.2$ seconds for the 4-cycles.
+
+\section{Colouring the edges of a bipartite graph}
+
+Finally, colour \emph{edges} instead of vertices: edges that share an end must get different colours. Think of teachers on the left, classes on the right, and an edge for each lesson. A colour is a time slot, and nobody can be in two lessons at once.
+
+Let $D$ be the largest degree. A vertex with $D$ edges needs $D$ colours. In a bipartite graph $D$ is always enough, a fact due to K\H{o}nig, and the proof tells us what to do. Parallel edges are allowed in this section.
+
+Add the edges one at a time. Let the new edge join $u$ on the left to $v$ on the right. Before it is coloured, both ends have fewer than $D$ coloured edges. So some colour $a$ is free at $u$, and some colour $b$ is free at $v$. If $a$ is also free at $v$, use it. Otherwise start at $v$ and follow the edge with colour $a$, then one with colour $b$, then $a$ again, for as long as possible. At each vertex there is at most one edge of each colour, so this is a path. It cannot close up, because $b$ is free at $v$. Swap $a$ and $b$ along the path. The colouring stays correct, and now $a$ is free at $v$.
+
+\begin{claim}
+The path never reaches $u$, so $a$ is still free at $u$ after the swap.
+\end{claim}
+\begin{proof}
+The path starts on the right side with an edge of colour $a$. So it always goes from right to left along colour $a$, and from left to right along colour $b$. It could only arrive at $u$, which is on the left, along an edge with colour $a$. But $u$ has no such edge.
+\end{proof}
+
+\begin{example}
+The left vertices are $L_0,L_1$ and the right ones $R_0,R_1$. The edges arrive in the order $L_0R_0$, $L_0R_1$, $L_1R_0$, and $D=2$. Colour $0$ is thick red and colour $1$ is blue.
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=0.68cm,inner sep=0pt,font=\small},r/.style={accent,line width=2pt},b/.style={ink,thick},x=1cm,y=1.1cm]
+\foreach \s/\dx/\lab in {1/0/{two edges coloured},2/4.4/{swap along the path from $R_0$},3/8.8/{now $0$ is free at $R_0$}}{
+\begin{scope}[shift={(\dx,0)}]
+\node[v] (l0) at (0,1){$L_0$};\node[v] (l1) at (0,0){$L_1$};\node[v] (r0) at (1.8,1){$R_0$};\node[v] (r1) at (1.8,0){$R_1$};
+\ifnum\s=1 \draw[r] (l0)--(r0);\draw[b] (l0)--(r1);\draw[dashed] (l1)--(r0);\fi
+\ifnum\s=2 \draw[b] (l0)--(r0);\draw[r] (l0)--(r1);\draw[dashed] (l1)--(r0);\fi
+\ifnum\s=3 \draw[b] (l0)--(r0);\draw[r] (l0)--(r1);\draw[r] (l1)--(r0);\fi
+\node[font=\small] at (0.9,-0.7){\lab};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+For the third edge, $u=L_1$ has $a=0$ free, and $v=R_0$ has $b=1$ free. Colour $0$ is taken at $R_0$, so we follow $R_0$--$L_0$ (colour $0$) and $L_0$--$R_1$ (colour $1$) and swap them.
+\end{example}
+
+\cppfile{special-graphs/edge_colouring.hpp}{Edge colouring of a bipartite graph}
+
+A path has at most as many edges as there are vertices, so the cost is $O(m(n+D))$. In practice the paths are short, and $10^5$ edges between $1000$ and $1000$ vertices take about $0.02$ seconds.
+
+In a graph that is not bipartite, $D$ colours may be too few. A triangle has $D=2$ but needs three. Vizing's theorem says that $D+1$ is always enough, and deciding between $D$ and $D+1$ is NP-hard.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Maximal is not maximum.} A maximal clique cannot be extended, but a different one may be larger.
+\item \textbf{Trusting MCS blindly.} It returns some order for every graph. Only the check tells you whether the graph is chordal.
+\item \textbf{Parallel edges.} They break the counts of triangles and 4-cycles. Remove them first.
+\item \textbf{Loops in bitmasks.} If a vertex is its own neighbour in \code{adj}, Bron--Kerbosch and the chromatic number code give wrong results.
+\item \textbf{Greedy on general graphs.} The greedy colouring and the greedy independent set are only optimal along a perfect elimination order.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Coloring Graphs}{https://open.kattis.com/problems/coloring}{Easy}
+\prob{Kattis}{All Friends}{https://open.kattis.com/problems/friends}{Medium}
+\prob{Library Checker}{Enumerate Triangles}{https://judge.yosupo.jp/problem/enumerate_triangles}{Medium}
+\prob{Library Checker}{Maximum Independent Set}{https://judge.yosupo.jp/problem/maximum_independent_set}{Medium}
+\prob{Codeforces}{Helping Hiasat}{https://codeforces.com/problemset/problem/1105/E}{2200}
+\prob{Library Checker}{Chromatic Number}{https://judge.yosupo.jp/problem/chromatic_number}{Medium}
+\prob{Library Checker}{Counting $C_4$'s}{https://judge.yosupo.jp/problem/counting_c4}{Medium}
+\prob{Library Checker}{Chordal Graph Recognition}{https://judge.yosupo.jp/problem/chordal_graph_recognition}{Hard}
+\prob{Codeforces}{Graph Subset Problem}{https://codeforces.com/problemset/problem/1439/B}{2600}
+\prob{Codeforces}{Team Players}{https://codeforces.com/problemset/problem/985/G}{2700}
+\prob{Codeforces}{Edge coloring of bipartite graph}{https://codeforces.com/problemset/problem/600/F}{2800}
+\prob{Library Checker}{Edge Coloring of Bipartite Graph}{https://judge.yosupo.jp/problem/bipartite_edge_coloring}{Hard}
+\end{problems}
