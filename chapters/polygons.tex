@@ -1,0 +1,260 @@
+\chapter{Polygons}\label{ch:polygons}
+\chapterinfo{3}{\chref{geometry-primitives}, \chref{gcd-euclid}, \chref{binary-search}}{$O(n)$ for area, centroid, point in polygon and cutting; $O(\log n)$ per point if the polygon is convex}
+
+A \emph{polygon} is given by its corners, called \emph{vertices}, in the order in which you meet them when you walk round the boundary. We store them as $p_0, p_1, \dots, p_{n-1}$, where $n$ is the number of vertices. The straight pieces $p_0p_1,\ p_1p_2,\ \dots,\ p_{n-1}p_0$ are its \emph{edges}. The last edge returns to the start, so in formulas $p_n$ means $p_0$.
+
+A polygon is \emph{simple} if its boundary does not touch or cross itself. The input order may be counterclockwise, with the inside always on your left, or clockwise, with the inside on your right. A polygon is \emph{convex} if you never turn away from the inside as you walk: going counterclockwise, every turn is to the left. It is \emph{strictly} convex if in addition no three vertices lie on one line.
+
+The point type \code{P} and the function \code{cross} are those of \chref{geometry-primitives}.
+
+\section{Area}
+
+For a triangle we already have half a cross product. A polygon could be cut into triangles, but finding the cuts in a polygon with dents is work. It turns out that no real cutting is needed if we allow areas with a sign.
+
+Suppose first that all of the polygon is above the $x$-axis, and that we walk counterclockwise. For an edge from $a = (a_x, a_y)$ to $b = (b_x, b_y)$, look at the region between the edge and the $x$-axis. It is a trapezium of width $|a_x - b_x|$ and average height $\frac{a_y+b_y}2$. Give it the signed area
+\[ T(a, b) = \frac{(a_x - b_x)(a_y + b_y)}{2}, \]
+which is positive if the edge goes to the left and negative if it goes to the right.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.72,>=Stealth]
+\begin{scope}
+\fill[mint] (5,2)--(4.2,4.5)--(1,3.5)--(1,0)--(5,0)--cycle;
+\draw[->,black!50] (-0.3,0)--(6,0);
+\draw[->,very thick,leaf] (5,2)--(4.2,4.5);\draw[->,very thick,leaf] (4.2,4.5)--(1,3.5);
+\draw[thick,black!40] (1,3.5)--(2,1)--(5,2);
+\node[font=\small] at (3,-0.6){edges going left: add};
+\end{scope}
+\begin{scope}[xshift=7.2cm]
+\fill[warm] (1,3.5)--(2,1)--(5,2)--(5,0)--(1,0)--cycle;
+\draw[->,black!50] (-0.3,0)--(6,0);
+\draw[thick,black!40] (5,2)--(4.2,4.5)--(1,3.5);
+\draw[->,very thick,accent] (1,3.5)--(2,1);\draw[->,very thick,accent] (2,1)--(5,2);
+\node[font=\small] at (3,-0.6){edges going right: subtract};
+\end{scope}
+\begin{scope}[xshift=14.4cm]
+\fill[soft] (5,2)--(4.2,4.5)--(1,3.5)--(2,1)--cycle;
+\draw[->,black!50] (-0.3,0)--(6,0);\draw[very thick,ink] (5,2)--(4.2,4.5)--(1,3.5)--(2,1)--cycle;
+\node[font=\small] at (3,-0.6){what is left};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{claim}
+For a simple polygon walked counterclockwise, the sum of $T$ over all edges is its area.
+\end{claim}
+\begin{proof}
+Take any vertical line that passes through no vertex, and look at the edges it crosses, from top to bottom. The inside is on the left of every edge. An edge going left has its left side below it, so just below it we are inside. An edge going right has the inside above it. Coming down from far above, we are outside, then inside, then outside again, and so on. So the crossed edges alternate: left, right, left, right. Their heights are therefore added and subtracted in turn, and the result is the total length of the parts of this vertical line that are inside. Adding this up over all vertical lines gives the area on one side and the sum of $T$ on the other.
+\end{proof}
+
+Going clockwise reverses every edge, so the sum is minus the area. This is useful: the sign tells you the direction of the input.
+
+Now multiply out: $2T(a,b) = (a_xb_y - b_xa_y) + (a_xa_y - b_xb_y)$. The last bracket is a value at $a$ minus the same value at $b$. Added over a closed walk, those cancel. What remains is the \emph{shoelace formula}
+\[ 2\cdot\text{area} = \sum_{i=0}^{n-1} p_i \times p_{i+1}. \]
+Moving the whole polygon does not change its area, so the formula also holds if every point is measured from $p_0$, and this removes the assumption that the polygon is above the axis. The two terms that contain $p_0 - p_0 = (0,0)$ vanish. The rest is the sum of the cross products of $p_i - p_0$ and $p_{i+1} - p_0$ for $1 \le i \le n-2$: the triangles $p_0p_ip_{i+1}$ with signs. Measuring from $p_0$ also keeps the numbers small.
+
+\begin{example}[Worked example: a polygon with a dent]
+Let the vertices be $(1,1), (6,1), (5,5), (4,2), (2,5)$. Measured from $p_0$ the others are $(5,0), (4,4), (3,1), (1,4)$.
+\begin{center}
+\begin{minipage}{0.36\linewidth}\centering
+\begin{tikzpicture}[scale=0.62]
+\draw[black!15] (0,0) grid (7,6);
+\fill[soft] (1,1)--(6,1)--(5,5)--(4,2)--(2,5)--cycle;
+\draw[dashed,black!50] (1,1)--(5,5) (1,1)--(4,2);
+\draw[thick,ink] (1,1)--(6,1)--(5,5)--(4,2)--(2,5)--cycle;
+\foreach \x/\y/\n/\p in {1/1/p_0/below left,6/1/p_1/below right,5/5/p_2/above right,4/2/p_3/below,2/5/p_4/above left}{\fill (\x,\y) circle (2.4pt);\node[\p,font=\small] at (\x,\y){$\n$};}
+\end{tikzpicture}
+\end{minipage}\begin{minipage}{0.6\linewidth}\small
+\begin{tabular}{@{}lll@{}}
+\toprule Triangle & Cross product & Running sum\\\midrule
+$p_0p_1p_2$ & $5\cdot4 - 0\cdot4 = 20$ & $20$\\
+$p_0p_2p_3$ & $4\cdot1 - 4\cdot3 = -8$ & $12$\\
+$p_0p_3p_4$ & $3\cdot4 - 1\cdot1 = 11$ & $23$\\\bottomrule
+\end{tabular}
+
+\medskip The area is $\frac{23}2 = 11.5$. The triangle $p_0p_2p_3$ turns right, so it counts as negative. It takes back the part of $p_0p_1p_2$ above $p_0p_3p_2$, which is outside the polygon.
+\end{minipage}
+\end{center}
+\end{example}
+
+\section{Lattice points and Pick's theorem}
+
+A \emph{lattice point} is a point with two integer coordinates. Suppose all vertices are lattice points. Let $A$ be the area, $B$ the number of lattice points on the boundary, vertices included, and $I$ the number strictly inside. Testing every lattice point is hopeless if coordinates go up to $10^9$. We can compute $A$, and $B$ is also easy.
+
+\textbf{Boundary.} Take an edge whose vector is $(x, y)$ and let $g = \gcd(|x|, |y|)$. The smallest integer vector in this direction is $(\frac xg, \frac yg)$, so the lattice points on the edge are $g$ equal steps apart. The edge has $g$ of them if we count one end and not the other. Adding $g$ over all edges counts every boundary point once.
+
+\begin{theorem}[Pick]
+For a simple polygon with lattice vertices, $A = I + \dfrac B2 - 1$.
+\end{theorem}
+
+\begin{proof}
+Write $W = I + \frac B2 - 1$ for the right-hand side. We show that $W$ behaves like an area.
+
+\emph{Cutting.} Cut a polygon into two along a segment between two of its vertices that runs through the inside. Let $k$ be the number of lattice points strictly inside that segment, and mark the two parts with 1 and 2. The $k$ points are inside the whole polygon but on the boundary of both parts, so $I = I_1 + I_2 + k$. On the boundary, $B_1 + B_2$ counts the $k$ points twice and the two ends of the cut once too often each, so $B = B_1 + B_2 - 2k - 2$. Then
+\[ W = I_1 + I_2 + k + \tfrac{B_1+B_2}{2} - k - 1 - 1 = W_1 + W_2. \]
+So if $W$ equals the area for two of the three polygons, it does for the third.
+
+\emph{Rectangles} with sides $a$ and $b$ along the axes have $I = (a-1)(b-1)$ and $B = 2a + 2b$, so $W = ab$.
+
+\emph{Right triangles} with legs $a$ and $b$ along the axes: two copies, one turned by $180^\circ$, form a rectangle. The two copies have the same $W$, so $W = \frac{ab}2$.
+
+\emph{Any triangle:} draw the smallest rectangle around it, with sides along the axes. At least one vertex of the triangle is a corner of the rectangle. What surrounds the triangle can be cut into right triangles of the previous kind and at most one rectangle, so by subtraction $W = A$ for the triangle.
+
+\emph{Any simple polygon} can be cut into triangles along segments between its vertices. This is a known fact that I use here without proof.
+\end{proof}
+
+Solving for $I$ gives $I = A - \frac B2 + 1 = \frac{2A - B + 2}{2}$, which stays in integers. For the example, the edge vectors are $(5,0), (-1,4), (-1,-3), (-2,3), (-1,-4)$ with greatest common divisors $5, 1, 1, 1, 1$, so $B = 9$ and $I = \frac{23 - 9 + 2}2 = 8$. You can count the eight points in the picture.
+
+\cppfile{polygons/area.hpp}{Area and lattice points}
+
+\section{Centroid}
+
+The \emph{centroid} is the point on which a flat plate in the shape of the polygon would balance. It is not the average of the vertices: extra vertices on one edge change that average but not the plate. Two facts from physics are enough. The centroid of a triangle is the average of its three corners. And a shape made of parts with areas $A_1, A_2, \dots$ and centroids $c_1, c_2, \dots$ has centroid
+\[ \frac{A_1c_1 + A_2c_2 + \dots}{A_1 + A_2 + \dots}. \]
+A part that is cut away counts with negative area. So the signed triangles $p_0p_ip_{i+1}$ work here just as they did for the area. Measured from $p_0$, the triangle with sides $u$ and $v$ has centroid $\frac{0 + u + v}{3}$.
+
+\begin{example}[Worked example: an L shape]
+\begin{center}
+\begin{minipage}{0.33\linewidth}\centering
+\begin{tikzpicture}[scale=0.52]
+\draw[black!15] (0,0) grid (7,7);
+\fill[soft] (0,0)--(6,0)--(6,2)--(2,2)--(2,6)--(0,6)--cycle;
+\draw[dashed,black!50] (0,0)--(6,2) (0,0)--(2,2) (0,0)--(2,6);
+\draw[thick,ink] (0,0)--(6,0)--(6,2)--(2,2)--(2,6)--(0,6)--cycle;
+\fill[accent] (2.2,2.2) circle (3.5pt) node[above right,font=\small]{centroid};
+\end{tikzpicture}
+\end{minipage}\begin{minipage}{0.64\linewidth}\small
+The vertices are $(0,0),(6,0),(6,2),(2,2),(2,6),(0,6)$.
+
+\begin{tabular}{@{}llll@{}}
+\toprule $u$ & $v$ & weight $w = u\times v$ & $u + v$\\\midrule
+$(6,0)$ & $(6,2)$ & $12$ & $(12,2)$\\
+$(6,2)$ & $(2,2)$ & $8$ & $(8,4)$\\
+$(2,2)$ & $(2,6)$ & $8$ & $(4,8)$\\
+$(2,6)$ & $(0,6)$ & $12$ & $(2,12)$\\\bottomrule
+\end{tabular}
+
+\medskip The weights add up to $40$. For $x$: $12\cdot12 + 8\cdot8 + 8\cdot4 + 12\cdot2 = 264$, and $\frac{264}{3\cdot40} = 2.2$. By symmetry $y$ is $2.2$ too. The centroid is outside the L, which is allowed.
+\end{minipage}
+\end{center}
+\end{example}
+
+\cppfile{polygons/centroid.hpp}{Centroid}
+
+\section{Is a point inside a simple polygon?}
+
+Let $q$ be the point. Send a ray from $q$ horizontally to the right, and count how often it crosses the boundary. Far away the ray is outside. Each crossing switches between inside and outside. So $q$ is inside exactly when the number of crossings is odd.
+
+The trouble is with special positions: the ray may pass through a vertex, or run along a horizontal edge. We need a rule that treats those consistently.
+
+\begin{idea}
+Move the ray up by a tiny amount, less than the height difference to the next vertex above it. If $q$ is not on the boundary, this tiny move does not take it across the boundary, so the answer is the same, and the moved ray passes through no vertex. The effect of the move on the test is only this: a vertex at exactly the height of $q$ now counts as \emph{below} the ray.
+\end{idea}
+
+So an edge with lower end $a$ and upper end $b$ is crossed by the ray's line exactly when $a_y \le q_y < b_y$. Horizontal edges never qualify. Given that, the crossing is to the right of $q$ exactly when $q$ is on the left of the directed line from $a$ up to $b$. Points on the boundary are handled first, by testing each edge with \code{onSegment}.
+
+\begin{example}[Worked example: a ray through a vertex]
+\begin{center}
+\begin{minipage}{0.36\linewidth}\centering
+\begin{tikzpicture}[scale=0.62]
+\draw[black!15] (0,0) grid (7,6);
+\fill[soft] (1,1)--(6,1)--(5,5)--(4,2)--(2,5)--cycle;
+\draw[thick,ink] (1,1)--(6,1)--(5,5)--(4,2)--(2,5)--cycle;
+\draw[-Stealth,accent,thick] (2,2)--(6.9,2);
+\draw[-Stealth,accent,thick,dashed] (2,2.25)--(6.9,2.25);
+\fill[accent] (2,2) circle (2.8pt) node[below]{$q$};
+\end{tikzpicture}
+\end{minipage}\begin{minipage}{0.6\linewidth}\small
+Take the first polygon again and $q = (2,2)$. The ray hits the vertex $(4,2)$. The dashed ray is the moved one.
+
+\begin{tabular}{@{}llll@{}}
+\toprule Edge, lower end first & $a_y \le 2 < b_y$ & cross & counts\\\midrule
+$(1,1), (6,1)$ & no & & no\\
+$(6,1), (5,5)$ & yes & $15$ & yes\\
+$(4,2), (5,5)$ & yes & $6$ & yes\\
+$(4,2), (2,5)$ & yes & $6$ & yes\\
+$(1,1), (2,5)$ & yes & $-3$ & no\\\bottomrule
+\end{tabular}
+
+\medskip Three crossings: $q$ is inside.
+\end{minipage}
+\end{center}
+\end{example}
+
+\cppfile{polygons/point_in_polygon.hpp}{Point in a simple polygon, $O(n)$}
+
+\section{Convex polygons: logarithmic time}
+
+If the polygon is fixed and there are $m$ query points, the previous test costs $O(nm)$. For a strictly convex polygon in counterclockwise order, binary search answers a query in $O(\log n)$.
+
+Stand at $p_0$ and look at the other vertices. Because the polygon is convex, they appear in counterclockwise order, all within an angle of less than $180^\circ$. The rays from $p_0$ through $p_1, p_2, \dots, p_{n-1}$ cut the polygon into $n-2$ triangles, like slices of a cake.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.68]
+\fill[mint] (1,0)--(7,4)--(5,7)--cycle;
+\draw[black!40] (1,0)--(7,4) (1,0)--(5,7) (1,0)--(2,6);
+\draw[thick,ink] (1,0)--(5,1)--(7,4)--(5,7)--(2,6)--(0,3)--cycle;
+\foreach \x/\y/\n/\p in {1/0/p_0/below left,5/1/p_1/below right,7/4/p_2/right,5/7/p_3/above,2/6/p_4/above left,0/3/p_5/left}{\fill (\x,\y) circle (2.4pt);\node[\p,font=\small] at (\x,\y){$\n$};}
+\fill[accent] (5,5) circle (3pt) node[right,font=\small]{$q$};
+\end{tikzpicture}
+\end{center}
+
+First check that $q$ is between the rays through $p_1$ and $p_{n-1}$. If it is not, it is outside. Otherwise find the slice that contains it. ``Is $q$ on the left of the ray through $p_i$, or on it?'' is true for small $i$ and false from some $i$ on, because the rays are in angular order. That is the setting for binary search. Keep $lo$ with the answer yes and $hi$ with the answer no (or $hi = n-1$), and stop when $hi = lo + 1$. Finally, $q$ is in the polygon if it is not on the outer side of the edge $p_{lo}p_{hi}$.
+
+\begin{example}[Worked example: four orientation tests]
+The polygon in the picture is $(1,0),(5,1),(7,4),(5,7),(2,6),(0,3)$ and $q = (5,5)$. From $p_0$ the vector to $q$ is $(4,5)$.
+\begin{itemize}
+\item $p_1 - p_0 = (4,1)$ gives $4\cdot5 - 1\cdot4 = 16 \ge 0$, and $p_5 - p_0 = (-1,3)$ gives $-5 - 12 = -17 \le 0$. So $q$ is in the wedge, with $lo = 1$ and $hi = 5$.
+\item Middle $3$: $(4,7)$ gives $20 - 28 = -8 < 0$, so $hi = 3$.
+\item Middle $2$: $(6,4)$ gives $30 - 16 = 14 \ge 0$, so $lo = 2$.
+\item Edge $p_2p_3$: $(-2,3)\times(-2,1) = -2 + 6 = 4 > 0$. So $q$ is strictly inside.
+\end{itemize}
+\end{example}
+
+When is $q$ on the boundary? The boundary parts of the slice are the edge $p_{lo}p_{hi}$, and the two outer rays, $p_0p_1$ and $p_0p_{n-1}$. The inner rays are not boundary. This gives the last line of the code. One case deserves a check: $q$ could be on the line $p_0p_1$ but behind $p_0$, so that $q - p_0 = -s\,(p_1 - p_0)$ with $s > 0$. Then $(p_{n-1}-p_0)\times(q-p_0) = s\,(p_1-p_0)\times(p_{n-1}-p_0) > 0$, since $p_{n-1}$ is on the left of $p_0p_1$. The wedge test therefore rejects it.
+
+\cppfile{polygons/convex_location.hpp}{Point in a strictly convex polygon, $O(\log n)$}
+
+\section{Cutting a convex polygon with a line}
+
+Given a directed line from $a$ to $b$, we want the part of a convex polygon on its left. Walk round the polygon. For each edge $cd$:
+\begin{itemize}
+\item if $c$ is on the left or on the line, keep $c$;
+\item if $c$ and $d$ are strictly on different sides, add the point where the edge meets the line.
+\end{itemize}
+The result is again in walking order. For the meeting point, let $s_c$ and $s_d$ be the cross products that tell the sides of $c$ and $d$. They are proportional to the signed distances from the line, and signed distance changes evenly along the edge. It goes from $s_c$ to $s_d$, so it reaches $0$ after a fraction $\frac{s_c}{s_c - s_d}$ of the way.
+
+\begin{example}[Worked example: cutting a corner off a rectangle]
+Take the rectangle $(0,0),(6,0),(6,4),(0,4)$ and the line from $a = (0,3)$ to $b = (6,0)$, so $b - a = (6,-3)$. The side values of the four vertices are
+$-18,\ 0,\ 24,\ 6$.
+Vertex $(0,0)$ is dropped, and $(6,0)$ is on the line and kept. $(6,4)$ and $(0,4)$ are kept. The edge from $(0,4)$ to $(0,0)$ goes from $6$ to $-18$, so it is cut after $\frac{6}{6+18} = \frac14$ of its length, at $(0,3)$. The result is $(6,0),(6,4),(0,4),(0,3)$. Its area is $24 - 9 = 15$, the rectangle without the triangle below the line.
+\end{example}
+
+\cppfile{polygons/cut.hpp}{The part of a convex polygon on the left of a line, $O(n)$}
+
+For the right-hand part, swap $a$ and $b$. Cutting again and again gives the intersection of several half-planes in $O(n)$ per cut, or $O(n^2)$ for $n$ of them. \chref{half-plane-intersection} does it in $O(n\log n)$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Halving too early.} $2A$ is an integer and $A$ may end in $.5$. Keep the doubled area, and print the half at the end.
+\item \textbf{Overflow in the area.} With coordinates up to $10^9$ in absolute value, $2A$ is at most $8\cdot10^{18}$ and fits in \code{long long}. For a polygon that winds like a spiral, the partial sums could be larger than the result. If the limits are that extreme, add in \code{\_\_int128}.
+\item \textbf{Clockwise input.} \code{whereInConvex} and \code{cutLeft} need to know which side is inside. If \code{doubledArea} is negative, reverse the array first. \code{whereInPolygon} and \code{centroid} accept both directions.
+\item \textbf{Vertices on one line in the convex test.} If $p_0, p_1, p_2$ are on one line, a boundary point can be reported as inside. Remove such vertices, for example with \chref{convex-hull}.
+\item \textbf{Polygons with dents in \code{cutLeft}.} The part on the left may then consist of several pieces. The code returns one list that joins them along the line.
+\item \textbf{The tolerance in \code{cutLeft}} is compared with a cross product, which is a distance times $|b - a|$. If $a$ and $b$ are very close together or very far apart, adjust it.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Polygon Area}{https://cses.fi/problemset/task/2191}{Easy}
+\prob{AtCoder}{Convex Quadrilateral}{https://atcoder.jp/contests/abc266/tasks/abc266_c}{Easy}
+\prob{Kattis}{Jabuke}{https://open.kattis.com/problems/jabuke}{Easy}
+\prob{CSES}{Point in Polygon}{https://cses.fi/problemset/task/2192}{Medium}
+\prob{CSES}{Polygon Lattice Points}{https://cses.fi/problemset/task/2193}{Medium}
+\prob{Kattis}{Crane Balancing}{https://open.kattis.com/problems/crane}{Medium}
+\prob{AtCoder}{Polygon and Points}{https://atcoder.jp/contests/abc296/tasks/abc296_g}{Medium}
+\prob{Codeforces}{Polygons}{https://codeforces.com/problemset/problem/166/B}{2100}
+\prob{AtCoder}{Integer Convex Hull}{https://atcoder.jp/contests/abc202/tasks/abc202_f}{Hard}
+\prob{Kattis}{Cutting a polygon}{https://open.kattis.com/problems/cuttingpolygon}{Hard}
+\prob{Codeforces}{Hag's Khashba}{https://codeforces.com/problemset/problem/975/E}{2600}
+\prob{Codeforces}{Cut Length}{https://codeforces.com/problemset/problem/598/F}{2900}
+\end{problems}
