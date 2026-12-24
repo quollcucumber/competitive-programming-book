@@ -1,0 +1,245 @@
+\chapter{Half-Plane Intersection}\label{ch:half-plane-intersection}
+\chapterinfo{4}{\chref{geometry-primitives}, \chref{convex-hull}, \chref{circles} for backwards analysis}{$O(n\log n)$ for the whole region, expected $O(n)$ for one best point}
+
+A straight line cuts the plane into two sides. One side together with the line itself is called a \emph{half-plane}. Many conditions that look unrelated to geometry are half-planes in disguise: ``$x$ is at least 0'', ``$2x+3y$ is at most 12'', ``this point is closer to $A$ than to $B$''. When a problem lists $n$ such conditions and all must hold, the allowed points form the intersection of $n$ half-planes. This chapter computes that region, and then shows a shorter method for when a single best point is enough.
+
+\section{Writing a half-plane as three numbers}
+
+We write a half-plane as three numbers $(a,b,c)$, meaning all points $(x,y)$ with
+\[ ax+by+c\ge0 . \]
+The line where $ax+by+c=0$ is its \emph{border}. The vector $(a,b)$ is perpendicular to the border and points into the allowed side, because moving from $(x,y)$ by $(a,b)$ changes the left side by $a^2+b^2>0$. We call $(a,b)$ the \emph{normal}. It must not be $(0,0)$.
+
+For example, ``$x+y$ is at most 6'' becomes $-x-y+6\ge0$, so it is $(-1,-1,6)$, and its normal points down and to the left, towards smaller sums.
+
+If the input gives the border as two points $p$ and $q$, with the allowed side on the left when walking from $p$ to $q$, turn $q-p$ left by $90^\circ$ to get the normal $(a,b)=(p_y-q_y,\;q_x-p_x)$. The border passes through $p$, so $c=-(a\,p_x+b\,p_y)$.
+
+\subsection{Testing a crossing point without fractions}
+
+The algorithm repeatedly asks one question: do the borders of half-planes $f$ and $g$ cross at a point that $h$ allows? Computing the point needs a division, which brings rounding errors. We can avoid it.
+
+Let $T(f,g)=f_ag_b-f_bg_a$, the cross product of the two normals. It is positive when turning from the normal of $f$ to the normal of $g$ is a left turn of less than $180^\circ$. Solving the two border equations gives the crossing point
+\[ x=\frac{f_bg_c-g_bf_c}{T(f,g)},\qquad y=\frac{g_af_c-f_ag_c}{T(f,g)} . \]
+Put this into $h_ax+h_by+h_c$ and multiply by $T(f,g)$. Collecting the terms with $f_c$, $g_c$ and $h_c$ leaves
+\[ V(f,g,h)=T(g,h)\,f_c+T(h,f)\,g_c+T(f,g)\,h_c . \]
+If $T(f,g)>0$, the multiplication did not change the sign. So the point is strictly inside $h$ when $V>0$, on the border of $h$ when $V=0$, and outside when $V<0$. Only integers are involved. For borders through points with coordinates up to $10^9$, we have $|a|,|b|\le2\cdot10^9$ and $|c|\le4\cdot10^{18}$. Each $T$ is at most $8\cdot10^{18}$ in size, so $|V|\le3\cdot8\cdot10^{18}\cdot4\cdot10^{18}<10^{38}$, which fits in \code{\_\_int128}.
+
+\cppfile{half-plane-intersection/half.hpp}{Half-planes and the exact test}
+
+\section{From cutting to sorting}
+
+The region is always convex, meaning that it contains the whole segment between any two of its points: each half-plane has that property, so the intersection has it too.
+
+The direct method starts with a huge square and cuts it with one half-plane after another. A cut walks around the current polygon, keeps the allowed corners and adds the two points where the border crosses the polygon. The polygon can have as many as $n+4$ corners, so $n$ cuts cost $O(n^2)$. That is good enough for $n$ up to a few thousand. The waste is that a cut looks at every corner although it only removes some consecutive ones, and we do not know in advance where those are.
+
+Choosing the order fixes this. Walk anticlockwise around a convex polygon and watch the normals of the edges. At each corner we turn left, so the normals turn left too, and after one lap they have turned by $360^\circ$ in total. \textbf{Sort the half-planes by the angle of their normal, and each new border can only become the newest edge of the chain.} Whatever it cuts off is at the two ends of the chain, where we can reach it at once.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+\fill[soft] (0,0)--(5,0)--(5,1)--(10/3,8/3)--(0,1)--cycle;
+\draw[thick,ink] (0,0)--(5,0)--(5,1)--(10/3,8/3)--(0,1)--cycle;
+\draw[-{Stealth},thick,accent] (0,.5)--+(0.7,0) node[right,font=\small]{$A$};
+\draw[-{Stealth},thick,accent] (2.5,0)--+(0,.6) node[right,font=\small]{$B$};
+\draw[-{Stealth},thick,accent] (5,.5)--+(-.7,0) node[left,font=\small]{$C$};
+\draw[-{Stealth},thick,accent] (4.17,1.83)--+(-.5,-.5) node[left,font=\small]{$D$};
+\draw[-{Stealth},thick,accent] (1.67,1.835)--+(.31,-.62) node[left=2pt,font=\small]{$F$};
+\begin{scope}[xshift=9cm,yshift=1.3cm]
+\foreach \an/\n in {0/A,90/B,180/C,225/D,296.57/F}{\draw[-{Stealth},thick,accent] (0,0)--(\an:1.1);\node[font=\small] at (\an:1.4){$\n$};}
+\end{scope}
+\end{tikzpicture}
+
+\small The normals of the edges, and the same normals drawn from one point. Their angles increase as we walk around.
+\end{center}
+
+\section{The algorithm}
+
+We keep the current chain of half-planes in a deque (a list we can change at both ends, see \chref{stacks-queues-deques}). Call its first element the \emph{front} and its last the \emph{back}. Two neighbours in the deque meet at a corner of the chain.
+
+\begin{enumerate}
+\item Add the four sides of a large box: $|x|\le M$ and $|y|\le M$, where the number $M$ is larger than any coordinate that matters. The region can then never be infinite.
+\item Sort by the angle of the normal. Among half-planes with the same direction keep only the tightest one.
+\item For each half-plane $h$ in this order:
+ \begin{enumerate}
+ \item while the corner of the last two elements is not strictly inside $h$, remove the back;
+ \item while the corner of the first two elements is not strictly inside $h$, remove the front;
+ \item if the turn from the back to $h$ is $180^\circ$ or more, the answer is empty: stop;
+ \item append $h$ at the back.
+ \end{enumerate}
+\item At the end, while the corner of the last two elements is not strictly inside the front, remove the back.
+\end{enumerate}
+
+\begin{example}
+Take these seven half-planes, already sorted by angle. For readability we leave out the box, whose sides would be removed or stay unused.
+
+\begin{center}\small
+\begin{tabular}{@{}clcr@{\qquad}clcr@{}}
+\toprule
+Name & Condition & $(a,b,c)$ & Angle & Name & Condition & $(a,b,c)$ & Angle\\\midrule
+$A$ & $x\ge0$ & $(1,0,0)$ & $0^\circ$ & $E$ & $y\le4$ & $(0,-1,4)$ & $270^\circ$\\
+$B$ & $y\ge0$ & $(0,1,0)$ & $90^\circ$ & $F$ & $2y\le x+2$ & $(1,-2,2)$ & $297^\circ$\\
+$C$ & $x\le5$ & $(-1,0,5)$ & $180^\circ$ & $G$ & $y\le 2x-1$ & $(2,-1,-1)$ & $333^\circ$\\
+$D$ & $x+y\le6$ & $(-1,-1,6)$ & $225^\circ$ & & & &\\\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item $A,B,C,D,E$ enter without removing anything. The corners are $AB=(0,0)$, $BC=(5,0)$, $CD=(5,1)$ and $DE=(2,4)$.
+\item $F$: corner $DE$ gives $2-8+2=-4$, so $E$ is removed. Corner $CD$ gives $5-2+2=5$, which is fine. At the front, $AB$ gives $2$, fine. Append $F$. The new corner is $DF=(\frac{10}3,\frac83)$.
+\item $G$: corner $DF$ gives $\frac{20}3-\frac83-1=3$, fine. At the front, $AB$ gives $-1$, so $A$ is removed. The next front corner $BC$ gives $9$, fine. Append $G$, with new corner $FG=(\frac43,\frac53)$.
+\item End: the corner $FG$ gives $y=\frac53>0$ in the front $B$, so nothing is removed.
+\end{itemize}
+The deque is $B,C,D,F,G$, and the last corner closes the polygon: $GB=(\frac12,0)$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62]
+\begin{scope}
+\fill[soft] (0,0)--(5,0)--(5,1)--(2,4)--(0,4)--cycle;
+\draw[thick,ink] (0,0)--(5,0)--(5,1)--(2,4)--(0,4)--cycle;
+\draw[thick,accent,dashed] (-0.7,.65)--(5.6,3.8) node[right,font=\small]{$F$};
+\fill[accent] (2,4) circle(3pt) node[above right,font=\small,black]{$DE$};
+\node[font=\small] at (2.5,-.7){$F$ cuts off $DE$};
+\end{scope}
+\begin{scope}[xshift=8cm]
+\fill[soft] (0,0)--(5,0)--(5,1)--(10/3,8/3)--(0,1)--cycle;
+\draw[thick,ink] (0,0)--(5,0)--(5,1)--(10/3,8/3)--(0,1)--cycle;
+\draw[thick,accent,dashed] (.2,-.6)--(2.4,3.8) node[right,font=\small]{$G$};
+\fill[accent] (0,0) circle(3pt) node[left,font=\small,black]{$AB$};
+\node[font=\small] at (2.9,-.7){$G$ cuts off $AB$};
+\end{scope}
+\begin{scope}[xshift=16cm]
+\fill[soft] (.5,0)--(5,0)--(5,1)--(10/3,8/3)--(4/3,5/3)--cycle;
+\draw[thick,ink] (.5,0)--(5,0)--(5,1)--(10/3,8/3)--(4/3,5/3)--cycle;
+\foreach \x/\y in {.5/0,5/0,5/1,3.333/2.667,1.333/1.667}\fill (\x,\y) circle(2.5pt);
+\node[font=\small] at (2.7,-.7){result};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\cppfile{half-plane-intersection/intersect.hpp}{Intersection of half-planes}
+
+Sorting costs $O(n\log n)$. After that every half-plane is appended once and removed at most once, so the loops cost $O(n)$ together. If the input is already sorted by angle, for example the edges of one convex polygon, only the sort needs to go.
+
+\section{Why removing from the ends is right}
+
+Let $h$ be the new half-plane and let $L$ be the back of the deque. Its edge starts at the corner $P$ it shares with the element before it, and runs from there in direction $d_L$, which is the normal of $L$ turned \emph{right} by $90^\circ$ (walking anticlockwise keeps the inside on the left).
+
+\begin{claim}
+If $P$ is not strictly inside $h$ and the turn from $L$ to $h$ is less than $180^\circ$, then $L$ carries no edge of the new region.
+\end{claim}
+\begin{proof}
+Look at the value of $h$ while moving from $P$ in direction $d_L$. It changes at the rate $h_n\cdot d_L$, where $h_n$ is the normal of $h$ and $\cdot$ is the dot product. With the normal $(L_a,L_b)$ we have $d_L=(L_b,-L_a)$, so the rate is $h_aL_b-h_bL_a=-T(L,h)$. This is negative because the turn from $L$ to $h$ is a left turn of less than $180^\circ$. The value is at most $0$ at $P$ and only gets smaller, so no point of the edge after $P$ is inside $h$.
+\end{proof}
+
+A half-plane without an edge can be forgotten. A convex region with positive area is fenced in by its edges alone, so dropping an unused border does not change it. After removing $L$ the same argument applies to the new back. The front is the mirror image: its edge \emph{ends} at the first corner, we move backwards along it, and the turn is measured from $h$ on to the front.
+
+\subsection{When the region is empty}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.75]
+\begin{scope}
+\fill[soft] (-2,0) rectangle (2,-.9);\fill[warm] (-2,1) rectangle (2,1.9);
+\draw[thick,ink] (-2,0)--(2,0);\draw[thick,accent] (-2,1)--(2,1);
+\draw[-{Stealth},ink,thick] (0,0)--(0,-.6);\draw[-{Stealth},accent,thick] (0,1)--(0,1.6);
+\node[font=\small] at (0,-1.5){turn of exactly $180^\circ$};
+\end{scope}
+\begin{scope}[xshift=7cm]
+\draw[thick,ink] (-2,-.3)--(2,-.3);\draw[-{Stealth},ink,thick] (-1.2,-.3)--+(0,-.65);
+\draw[thick,accent] (-1.6,-1.0)--(.35,1.9);\draw[-{Stealth},accent,thick] (-.8,.19)--+(-.55,.37);
+\draw[thick,leaf] (1.6,-1.0)--(-.35,1.9);\draw[-{Stealth},leaf,thick] (.8,.19)--+(.55,.37);
+\node[font=\small] at (0,-1.5){three borders, no common point};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Suppose the region had positive area before $h$ and has none after it. Then every corner of the region lies on or outside the border of $h$. Step (a) therefore removes elements from the back until one half-plane $F$ is left, the front.
+
+Now suppose the turn from $F$ to $h$ were less than $180^\circ$. All half-planes so far have angles from $F$ on up to $h$, so each of them, other than $F$ itself, is a left turn of less than $180^\circ$ from $F$. Start on the border of $F$ and go far backwards, in direction $-d_F$. By the rate computed in the proof, the value of every one of them grows without limit. So far enough back all are satisfied with room to spare, and the region has positive area after all. This contradiction shows that the turn is at least $180^\circ$, and step (c) reports ``empty''.
+
+In the other direction, step (c) never fires by mistake. The box contributes normals at $0^\circ$, $90^\circ$, $180^\circ$ and $270^\circ$, so in the sorted order two neighbours are never more than $90^\circ$ apart. If the turn from the back $L$ to $h$ is $180^\circ$ or more, everything between them has been removed, including a box side $K$ whose normal is strictly less than $180^\circ$ after $L$. If the region had positive area, those removals would all have been justified, and the elements left would describe it. But all of these have angles from $h$ round to $L$, a turn of at most $180^\circ$, so from any point of the region we could walk in direction $d_L$ forever. That walk leaves $K$, a contradiction.
+
+One detail is left out of this argument. The newest half-plane can miss the region completely and still be appended, because only the front cuts off its edge. Such unused elements form a tail at the back. By the claim they are removed as soon as a later half-plane cuts off the true last corner, and step 4 removes those left at the end. We have not written out that case in full. The code has been compared with plain cutting on more than $10^5$ small random inputs, including empty and flat regions.
+
+\begin{pitfall}[Degenerate cases]
+\begin{itemize}
+\item \textbf{A single point or a segment.} The code says ``empty'' when the area is 0, because it removes a corner lying exactly on a border. If a single common point counts as a solution, use the method of the next section.
+\item \textbf{Same direction.} Two half-planes with equal direction never cross, so $T=0$ and the test means nothing. Keep only the tighter one. With $(a,b,c)$ scaled differently you cannot compare the $c$ values directly; the code multiplies each by the size of the other normal.
+\item \textbf{Opposite directions.} Two such borders must not become neighbours. Step (c) catches them.
+\item \textbf{Unbounded regions.} If a side of the box survives in the result, the true region extends at least that far. For exact answers choose $M$ beyond every possible crossing point.
+\item \textbf{Real coefficients.} The exact test needs integers. If you must use \code{long double}, compare with a small tolerance and first divide every triple by $\sqrt{a^2+b^2}$. Then $ax+by+c$ is a true distance.
+\end{itemize}
+\end{pitfall}
+
+\section{Just one point: linear programming in the plane}
+
+Often we do not need the region. We need one point in it, or the point where some quantity is largest. Given constraints $a_ix+b_iy+c_i\ge0$ for $i=1,\dots,n$ and numbers $g_x,g_y$, find an allowed point with the largest $g_xx+g_yy$. This is called a \emph{linear program} with two variables, and $g_xx+g_yy$ is its \emph{objective}. \chref{simplex} handles many variables.
+
+The objective grows fastest in the direction $(g_x,g_y)$, so the best point is the last point of the region that a line perpendicular to this direction touches as it sweeps along. That is a corner (or an entire edge, if the edge is perpendicular too). We could build the region and try all corners. The following is shorter and also handles regions that are a single point.
+
+Add the constraints in random order and keep the best point $v$ so far, starting from the best corner of the box.
+
+\begin{idea}
+If $v$ satisfies the next constraint, $v$ is still best, since a new constraint cannot make anything better. If it does not, a new best point lies \emph{on the border} of that constraint.
+\end{idea}
+
+To see the second part, take any best point $w$ under the new constraints. The segment from $v$ to $w$ starts outside the new half-plane and ends inside, so it crosses the border at some point $z$. Both ends satisfy the old constraints, hence so does $z$. The objective changes steadily along a segment, and it is at least as large at $v$ as at $w$, so it is at least as large at $z$ as at $w$. So $z$ is best too.
+
+On the border there is only one unknown. Write the points of the border as $p+t\,d$, where $p$ is its point closest to the origin, $d$ is a unit vector along it, and $t$ is a number. Each earlier constraint becomes ``$t$ is at least this'' or ``$t$ is at most that''. Take the tightest limits, and go to the end where the objective is larger. If the limits contradict each other, nothing is allowed.
+
+\begin{example}
+Find the largest $y$ in the earlier example, with box size $M=10$. The objective is $(g_x,g_y)=(0,1)$ and we start at the corner $(10,10)$. Suppose the random order begins with $E$, $D$, $F$.
+\begin{enumerate}
+\item $E$ is $y\le4$, violated. On its border every point has the same height, and the code takes the end $(10,4)$.
+\item $D$ is $x+y\le6$, violated since $14>6$. On the border $x+y=6$, constraint $E$ forces $x\ge2$ and the box forces $x\le10$. The highest allowed point is $(2,4)$.
+\item $F$ is $2y\le x+2$, violated since $8>4$. On the border $x=2y-2$, constraint $D$ gives $3y-2\le6$, so $y\le\frac83$. The new point is $(\frac{10}3,\frac83)$.
+\item $A$, $B$, $C$ and $G$ are satisfied by this point in any order.
+\end{enumerate}
+The answer $\frac83$ is the height of the top corner in the picture of the result.
+\end{example}
+
+\cppfile{half-plane-intersection/lp.hpp}{Best point under linear constraints}
+
+\begin{theorem}
+With a random order, the expected running time is $O(n)$.
+\end{theorem}
+\begin{proof}
+Assume first that no border is perpendicular to the objective, so the best point is unique. Handling constraint $i$ costs $O(1)$ if $v$ survives and $O(i)$ if it does not. In the second case the best point under the first $i$ constraints is different from the best one without constraint $i$. The best point $v$ is a corner. Two of the borders through it are enough to make it best, since one of them limits movement to each side. Removing a constraint other than those two changes nothing. Of the first $i$ constraints each is equally likely to be the last, so the probability of the expensive case is at most $2/i$. The expected cost is at most $\sum_{i=1}^n\big(O(1)+\frac2i\cdot O(i)\big)=O(n)$.
+
+If ties are possible, imagine the objective turned by a tiny angle, which makes the best point unique and changes the argument in no other way. The code does not do this. To have the bound in such cases as well, turn $(g_x,g_y)$ by a small random angle if you only need \emph{some} allowed point.
+\end{proof}
+
+\section{Worked application: the largest circle that fits}
+
+A convex region is given by its borders. What is the largest circle inside it?
+
+A circle of radius $r$ is inside a half-plane exactly when its centre is at distance at least $r$ from the border, on the allowed side. The distance is $(ax+by+c)/\sqrt{a^2+b^2}$. So the centre must satisfy
+\[ ax+by+\left(c-r\sqrt{a^2+b^2}\right)\ge0, \]
+which is again a half-plane: the old one moved inwards by $r$. For a fixed $r$ we only ask whether all the moved half-planes share a point. If radius $r$ fits, so does every smaller one, and that permits a binary search on $r$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.85]
+\foreach \s/\r in {0/0.6,8/1.5}{\begin{scope}[xshift=\s cm]
+\draw[thick,ink,fill=soft] (0,0)--(6,0)--(3,4)--cycle;
+\end{scope}}
+% moved triangle r=.6: incenter (3,1.5), scale (1.5-.6)/1.5=.6
+\draw[accent,thick,dashed,fill=warm] (1.2,.6)--(4.8,.6)--(3,3)--cycle;
+\draw[leaf,thick] (1.7,1.2) circle(.6);\fill[leaf] (1.7,1.2) circle(2pt);
+\node[font=\small] at (3,-.5){$r=0.6$: many centres};
+\begin{scope}[xshift=8cm]\draw[leaf,thick] (3,1.5) circle(1.5);\fill[accent] (3,1.5) circle(3pt);
+\node[font=\small] at (3,-.5){$r=1.5$: one centre left};\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The triangle with corners $(0,0)$, $(6,0)$, $(3,4)$ has the borders $y\ge0$, $4x-3y\ge0$ and $-4x-3y+24\ge0$. The last two normals have length 5. After moving by $r$ the conditions are $y\ge r$, $4x-3y\ge5r$ and $4x+3y\le24-5r$. From the last two, $5r+3y\le4x\le24-5r-3y$, which needs $6y\le24-10r$. With $y\ge r$ this needs $6r\le24-10r$, so $r\le1.5$. At $r=1.5$ exactly one centre remains, $(3,1.5)$.
+
+\cppfile{half-plane-intersection/largest_circle.hpp}{Largest circle inside a set of half-planes}
+
+Each step of the search costs expected $O(n)$, so 60 steps cost $60n$ basic operations up to a constant. At the end of the search the moved region is nearly a single point, which is why the version that accepts such regions was used here.
+
+\needspace{7cm}
+\begin{problems}
+\prob{Kattis}{Big Brother}{https://open.kattis.com/problems/bigbrother}{Medium}
+\prob{Timus}{Triathlon}{https://acm.timus.ru/problem.aspx?num=1062}{Medium}
+\prob{Codeforces}{Freelancer's Dreams}{https://codeforces.com/problemset/problem/605/C}{2400}
+\prob{Codeforces}{Save the City!}{https://codeforces.com/problemset/problem/67/E}{2500}
+\prob{Codeforces}{Tavas and Pashmaks}{https://codeforces.com/problemset/problem/535/E}{2600}
+\prob{Codeforces}{...Dary!}{https://codeforces.com/problemset/problem/696/F}{3300}
+\end{problems}
