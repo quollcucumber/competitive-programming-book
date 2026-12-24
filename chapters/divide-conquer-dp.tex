@@ -1,0 +1,222 @@
+\chapter{Divide and Conquer DP Optimisation}\label{ch:divide-conquer-dp}
+\chapterinfo{4}{\chref{dp-introduction}, \chref{divide-and-conquer}, \chref{fenwick-tree}}{$O(kn\log n)$ for $k$ layers of $n$ states, instead of $O(kn^2)$}
+
+Some DPs are computed in layers, where each layer only looks at the layer before. If the best choice moves to the right as the state moves to the right, then the best choice for one state narrows down the choices for all the others. Divide and conquer turns that into a very short algorithm.
+
+\section{Cutting an array into blocks}
+
+There are $n$ numbers $a_0, \dots, a_{n-1}$ in a row. An \emph{inversion} is a pair of positions $p < q$ with $a_p > a_q$. We cut the row into exactly $k$ non-empty blocks of neighbouring elements, where $1 \le k \le n$, and count only inversions with both ends in the same block. What is the smallest possible total?
+
+Cuts lie between elements, so number the gaps: gap $j$ is just before $a_j$, and gap $n$ is the right end. The block from gap $j$ to gap $i$ contains $a_j, \dots, a_{i-1}$. Write
+\[ c(j,i) = \text{the number of inversions inside } a_j, \dots, a_{i-1}. \]
+Let $f_t(i)$ be the smallest total when the first $i$ elements are cut into exactly $t$ blocks. With one block there is no choice, so $f_1(i) = c(0,i)$. For more blocks, the last one starts at some gap $j$:
+\begin{equation}\label{divide-conquer-dp:rec}
+f_t(i) = \min_{t-1 \le j < i} \bigl( f_{t-1}(j) + c(j,i) \bigr), \qquad 2 \le t \le i \le n.
+\end{equation}
+The lower limit is there because $t-1$ non-empty blocks need at least $t-1$ elements. The answer is $f_k(n)$.
+
+Even if $c(j,i)$ came for free, each layer looks at about $n^2/2$ pairs $(j,i)$. For $n = 50\,000$ and $k = 20$ that is $2.5\cdot 10^{10}$ steps. The convex hull trick from \chref{convex-hull-trick} does not help, because the number of inversions is not a product of something about $j$ and something about $i$.
+
+\section{Look at where the minimum is}
+
+Take $a = [4,2,5,1,6,3,2]$ and compute $f_2$ by hand. Every entry in the table is $f_1(j) + c(j,i)$, and the smallest one in each row is shaded. If there is a tie, we shade the leftmost.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=0.58cm,font=\small]
+\foreach \r/\vals/\o in {2/{0}/1,3/{0,1}/1,4/{2,2,1}/3,5/{2,2,1,4}/3,6/{4,4,2,5,4}/3,7/{7,7,4,7,5,7}/3}{
+ \node[anchor=east] at (0.3,-\r){$i=\r$};
+ \foreach \v [count=\j] in \vals{
+  \ifnum\j=\o \node[draw=accent,fill=warm,minimum width=0.95cm,minimum height=0.52cm,inner sep=0] at (\j,-\r){\v};
+  \else \node[draw=ink!25,minimum width=0.95cm,minimum height=0.52cm,inner sep=0] at (\j,-\r){\v};\fi}
+ \node[anchor=west] at (7,-\r){$\mathrm{opt}(\r)=\o$};}
+\foreach \j in {1,...,6}{\node at (\j,-1){$j=\j$};}
+\end{tikzpicture}
+\end{center}
+
+Let $\mathrm{opt}(i)$ be the position of the shaded cell: the smallest $j$ that reaches the minimum in \eqref{divide-conquer-dp:rec}. Going down the rows it never moves left. Suppose for now that this always happens for our cost:
+\[ \mathrm{opt}(i) \le \mathrm{opt}(i+1) \quad\text{for all } i. \]
+We say the optimum is \emph{monotone}. We will prove it in Section~\ref{divide-conquer-dp:proof}.
+
+\begin{idea}
+Compute the middle row first, by trying every $j$. If its best position is $p$, then every row above only needs $j \le p$, and every row below only needs $j \ge p$. Both halves are smaller problems of the same kind, so repeat.
+\end{idea}
+
+It is tempting to go row by row and start each search at the previous optimum. That is correct, but it does not limit the search from the right. If every optimum is $1$, each row still scans everything. Starting in the middle limits both sides.
+
+\section{The algorithm}
+
+\code{solve(lo, hi, optLo, optHi)} fills in $f_t(i)$ for $lo \le i \le hi$, given that all their optima lie between $optLo$ and $optHi$, both included.
+
+\begin{enumerate}
+\item If $lo > hi$, there is nothing to do.
+\item Let $mid = \lfloor (lo+hi)/2 \rfloor$. Try every $j$ from $optLo$ to $\min(optHi, mid-1)$, store the minimum and remember the leftmost best $j$ as $p$.
+\item Call \code{solve(lo, mid-1, optLo, p)} and \code{solve(mid+1, hi, p, optHi)}.
+\end{enumerate}
+
+\begin{example}
+Here is the whole run for $f_2$ on $a=[4,2,5,1,6,3,2]$. Each box shows the rows it is responsible for, the allowed range of $j$, and what it finds for its middle row.
+
+\begin{center}
+\begin{tikzpicture}[b/.style={draw=ink!60,fill=white,align=center,font=\footnotesize,inner sep=4pt,rounded corners=1pt},level distance=1.85cm,
+ level 1/.style={sibling distance=7cm},level 2/.style={sibling distance=3.9cm},edge from parent/.style={draw=ink!50,-{Stealth}}]
+\node[b]{rows $2..7$, $j \in 1..6$\\row 4: best $j=3$, value 1}
+ child{node[b]{rows $2..3$, $j\in 1..3$\\row 2: best $j=1$, value 0}
+  child{node[b]{rows $3..3$, $j\in 1..3$\\row 3: best $j=1$, value 0}}}
+ child{node[b]{rows $5..7$, $j\in 3..6$\\row 6: best $j=3$, value 2}
+  child{node[b]{rows $5..5$, $j\in 3..3$\\row 5: best $j=3$, value 1}}
+  child{node[b]{rows $7..7$, $j\in 3..6$\\row 7: best $j=3$, value 4}}};
+\end{tikzpicture}
+\end{center}
+
+Row 7 says that two blocks cost $4$: cut at gap 3 to get $[4,2,5]$ with $1$ inversion and $[1,6,3,2]$ with $3$. One more layer in the same way gives $f_3(7) = 2$, with the cuts at gaps 3 and 5: the blocks $[4,2,5]$, $[1,6]$, $[3,2]$ have $1$, $0$ and $1$ inversions.
+\end{example}
+
+\subsection{How much work is that?}
+
+Look at all calls at one depth of the recursion. Their row ranges are disjoint, and there are at most $n$ of them. Their ranges of $j$, read from left to right, overlap only at the ends: where one stops at $p$, the next starts at $p$. The total length of these ranges is therefore at most $n$ plus one extra for each call, so at most $2n$.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.72cm,font=\small]
+\foreach \y/\a/\b/\c in {0/0/12/soft,-1/0/5/soft,-1/5/12/warm,-2/0/2/soft,-2/2/5/warm,-2/5/8/soft,-2/8/12/warm}{
+ \draw[draw=ink!60,fill=\c] (\a,\y) rectangle (\b,\y-0.5);}
+\node[anchor=east] at (-0.2,-0.25){depth 0};\node[anchor=east] at (-0.2,-1.25){depth 1};\node[anchor=east] at (-0.2,-2.25){depth 2};
+\draw[-{Stealth},ink!60] (0,-2.9)--(12.3,-2.9) node[right]{$j$};
+\foreach \x/\l in {2/p',5/p,8/p''}{\draw[ink!50,densely dotted] (\x,0)--(\x,-2.9);\node[below] at (\x,-2.9){$\l$};}
+\end{tikzpicture}
+\end{center}
+
+The row range halves at each step, so there are at most $\lfloor\log_2 n\rfloor + 1$ depths. One layer costs $O(n\log n)$ evaluations of $c$, and the $k-1$ layers cost $O(kn\log n)$. Only two layers are kept in memory at a time, so memory is $O(n)$.
+
+\cppfile{divide-conquer-dp/blocks.hpp}{Exactly k blocks with minimum total cost}
+
+Positions are gaps, as above, so \code{cost(j, i)} describes the half-open range from $j$ to $i-1$. In layer $t$ the first row is $i=t$. Every candidate $j$ is at least $t-1$, so every value of the previous layer that we read is a real, finite cost.
+
+\section{Why the optimum is monotone}\label{divide-conquer-dp:proof}
+
+The algorithm is only as good as the monotonicity assumption, so we need a condition on $c$ that we can check.
+
+\begin{definition}
+A cost $c$ satisfies the \emph{quadrangle inequality} if for all gaps $a \le b \le c' \le d$
+\begin{equation}\label{divide-conquer-dp:qi}
+c(a,c') + c(b,d) \;\le\; c(a,d) + c(b,c').
+\end{equation}
+\end{definition}
+
+In words: two blocks that overlap partly cost at most as much as the same ends rearranged so that one block lies inside the other.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+\foreach \s/\t in {0/crossing (left side),7.6/nested (right side)}{
+\begin{scope}[xshift=\s cm]
+\foreach \x/\l in {0/a,1.6/b,3.7/c',5.5/d}{\draw[ink!40,densely dotted] (\x,0.2)--(\x,-1.35);\node[above] at (\x,0.2){$\l$};}
+\node at (2.75,-1.75){\t};
+\end{scope}}
+\draw[line width=4pt,ink!65] (0,-0.25)--(3.7,-0.25);\draw[line width=4pt,accent!80] (1.6,-0.95)--(5.5,-0.95);
+\begin{scope}[xshift=7.6cm]\draw[line width=4pt,ink!65] (0,-0.25)--(5.5,-0.25);\draw[line width=4pt,accent!80] (1.6,-0.95)--(3.7,-0.95);\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{theorem}\label{divide-conquer-dp:mono}
+If $c$ satisfies the quadrangle inequality, then $\mathrm{opt}(i) \le \mathrm{opt}(i')$ whenever $i < i'$, for any values of the previous layer.
+\end{theorem}
+\begin{proof}
+Write $g(j)$ for the value $f_{t-1}(j)$ and let $p = \mathrm{opt}(i)$. Take any candidate $j < p$. We show that $j$ also loses to $p$ in row $i'$.
+
+Because $p$ is the \emph{leftmost} best choice for row $i$, the smaller candidate $j$ is strictly worse there:
+\[ g(p) + c(p,i) < g(j) + c(j,i). \]
+Now $j < p < i < i'$, so the quadrangle inequality with $a=j$, $b=p$, $c'=i$, $d=i'$ says
+\[ c(j,i) + c(p,i') \le c(j,i') + c(p,i). \]
+Add the two lines. The terms $c(p,i)$ and $c(j,i)$ appear on both sides and cancel, leaving
+\[ g(p) + c(p,i') < g(j) + c(j,i'). \]
+So no $j < p$ can be the best choice for row $i'$. The candidate $p$ itself is allowed there, since $p < i < i'$. Hence $\mathrm{opt}(i') \ge p$.
+\end{proof}
+
+The proof puts no condition at all on $g$. Each layer may produce any values it likes, and the next layer is still monotone. This is why it is enough to check $c$ once.
+
+\subsection{Checking the inequality}
+
+\textbf{Costs that add up over pairs.} Give every pair of positions $p<q$ a weight $w_{pq} \ge 0$, and let $c(j,i)$ be the total weight of the pairs inside the block. Inversions are the case where $w_{pq}$ is $1$ if $a_p > a_q$ and $0$ otherwise. Compare the two sides of \eqref{divide-conquer-dp:qi} pair by pair:
+
+\begin{itemize}
+\item A pair inside $[b,c')$ is counted twice on both sides.
+\item A pair inside $[a,c')$ or inside $[b,d)$, but not in both, is counted once on both sides.
+\item A pair with $a \le p < b$ and $c' \le q < d$ is counted by $c(a,d)$ only.
+\end{itemize}
+So the right side minus the left side is the sum of $w_{pq}$ over the last kind of pair, which is at least $0$. The inequality holds.
+
+\textbf{A convex function of a sum.} Let $S_0 \le S_1 \le \dots \le S_n$ be prefix sums of non-negative numbers and let $c(j,i) = h(S_i - S_j)$, where $h$ is \emph{convex}: adding a fixed amount $x \ge 0$ to the argument raises $h$ by an amount that does not shrink as the argument grows. Put $x = S_b - S_a$, $y = S_{c'} - S_b$ and $z = S_d - S_{c'}$. The inequality becomes
+\[ h(x+y) - h(y) \le h(x+y+z) - h(y+z), \]
+which is this property for the arguments $y$ and $y+z$. Examples are $h(s) = s^2$ and $h(s) = |s - L|^3$ for a fixed $L$.
+
+\textbf{Building new costs.} If $c_1$ and $c_2$ satisfy the inequality, so does $c_1 + c_2$: add the two inequalities. A term that depends on $j$ alone, or on $i$ alone, appears equally on both sides, so it can be added freely, with any sign.
+
+\textbf{Neighbours are enough.} It suffices to check
+\[ c(j,i) + c(j+1,i+1) \le c(j,i+1) + c(j+1,i) \quad\text{for all } j < i. \]
+To see why, define $\Delta(j,i) = c(j,i+1) + c(j+1,i) - c(j,i) - c(j+1,i+1)$. Add up $\Delta(j,i)$ over $a \le j < b$ and $c' \le i < d$. All inner terms cancel and what is left is $c(a,d) + c(b,c') - c(a,c') - c(b,d)$. If every $\Delta$ is at least $0$, so is this. (The proof of Theorem~\ref{divide-conquer-dp:mono} only uses the inequality with $b < c'$, so the cost of an empty block never matters.)
+
+In a contest, a loop over all $j$ and $i$ on a few random inputs tests the neighbour version in a minute. That is evidence and not a proof, but it catches most wrong guesses.
+
+\begin{pitfall}[Maximum instead of minimum]
+For a maximum, every inequality flips: you need $c(a,c') + c(b,d) \ge c(a,d) + c(b,c')$. Negate the cost and use the same code. With the wrong direction, the optimum tends to move left instead of right, and the program gives wrong answers without any other sign of trouble.
+\end{pitfall}
+
+\section{Costs that are only easy to update}
+
+We have been treating $c(j,i)$ as something we can look up. For a sum of squares, prefix sums do that. For inversions there is no simple formula, and a table of all $n^2$ values is too big.
+
+What we can do is keep the inversion count of one \emph{current window} $a_l, \dots, a_{r-1}$ and change it one element at a time. Suppose a Fenwick tree (\chref{fenwick-tree}) stores how often each value occurs in the window.
+\begin{itemize}
+\item Adding $a_r$ on the right creates one inversion for each window element larger than $a_r$.
+\item Adding $a_{l-1}$ on the left creates one for each window element smaller than $a_{l-1}$.
+\item Removing an element undoes the matching addition.
+\end{itemize}
+Each step costs $O(\log n)$. When the recursion asks for $c(j,i)$, we walk the two ends of the window from wherever they are to $j$ and $i$.
+
+\cppfile{divide-conquer-dp/moving_window.hpp}{A cost computed by moving a window}
+
+The two loops that grow the window come before the two that shrink it. Doing it in this order means the window never has negative length on the way.
+
+\subsection{The window does not travel far}
+
+Walking could be slow if the recursion jumped around. It does not.
+
+\begin{claim}
+Within one layer the two ends of the window make $O(n \log n)$ steps in total.
+\end{claim}
+\begin{proof}
+Consider one call with row range $lo..hi$ of length $R = hi-lo+1$ and choice range $optLo..optHi$ of length $M$. All requests made inside this call and its descendants have $i$ in the first range and $j$ in the second.
+
+While the call scans its own middle row, $i$ stays fixed and $j$ moves right one step at a time, for at most $M$ steps. The other movement we have to pay for is the jump from the scan to the first request in the left child, and later from the last request in the left child to the first in the right child. Both ends of such a jump are requests inside this call, so it costs at most $R + M$. That is at most $3(R+M)$ steps charged to this call.
+
+At one depth the lengths $R$ add up to at most $n$ and the lengths $M$ to at most $2n$, as we counted before. There are $O(\log n)$ depths, giving $O(n \log n)$. The first jump of a layer costs at most $2n$ more.
+\end{proof}
+
+With the Fenwick tree the whole program takes $O(kn\log^2 n)$. If a window step costs $O(1)$, because no tree is needed, it is $O(kn\log n)$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Using the current layer.} Row $mid$ is computed before the rows on its left, so $f_t(i)$ must depend only on $f_{t-1}$. If $dp_i$ depends on $dp_j$ of the same layer, this method does not apply. \chref{monotone-queue-smawk} handles that case.
+\item \textbf{Impossible states.} If the previous layer contains a fake infinity and all candidates in a row are infinite, the ``best'' position means nothing and sends both halves to the wrong place. Restrict the ranges so that every row has a real candidate, as \code{run} does.
+\item \textbf{A range without candidates.} The scan stops at $\min(optHi, mid-1)$. In our code $optLo \le lo - 1 \le mid - 1$ always holds, so at least one $j$ is tried. If your cost has other limits on $j$, check this again.
+\item \textbf{Copying the window.} \code{InversionWindow} holds a large array. Pass it on by reference if you call it through several functions, so that you do not copy it at each call.
+\end{itemize}
+\end{pitfall}
+
+\section{Beyond layers}
+
+Nothing in \code{solve} needs a DP. The setting is a table with a row for each $i$ and a column for each $j$, where the leftmost minimum of each row moves right as we go down. Then all row minima can be found with $O((n+m)\log n)$ look-ups for $n$ rows and $m$ columns. If you can phrase a problem as ``for each $i$, find the best partner $j$'' and prove that better partners move in one direction, you can use the same recursion with no layers at all.
+
+If a single layer is needed for each of many values of $k$ and only the final $k$ matters, the factor $k$ can sometimes be replaced by a logarithm. That is the subject of \chref{aliens-trick}. When $n$ is a few thousand, \chref{knuth-optimisation} has a method with no recursion.
+
+\begin{problems}
+\prob{HDU}{Lawrence}{https://acm.hdu.edu.cn/showproblem.php?pid=2829}{Medium}
+\prob{CSES}{Houses and Schools}{https://cses.fi/problemset/task/2087}{Medium}
+\prob{CSES}{Subarray Squares}{https://cses.fi/problemset/task/2086}{Medium}
+\prob{USACO}{Circular Barn}{https://usaco.org/index.php?page=viewproblem2\&cpid=626}{Medium}
+\prob{Codeforces}{Yet Another Minimization Problem}{https://codeforces.com/problemset/problem/868/F}{2500}
+\prob{Codeforces}{Ciel and Gondolas}{https://codeforces.com/problemset/problem/321/E}{2600}
+\prob{Kattis}{Branch Assignment}{https://open.kattis.com/problems/branch}{Hard}
+\prob{Kattis}{Money for Nothing}{https://open.kattis.com/problems/money}{Hard}
+\prob{oj.uz}{Holiday}{https://oj.uz/problem/view/IOI14_holiday}{Very hard}
+\prob{Codeforces}{Artistic Partition}{https://codeforces.com/problemset/problem/1603/D}{3000}
+\end{problems}
