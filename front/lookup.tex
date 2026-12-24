@@ -1,0 +1,44 @@
+\chapter{What should I look up?}\label{ch:lookup}\markboth{\thechapter\ \ What should I look up?}{}
+This table goes from what a task asks for to the chapters that deal with it. It is for looking things up while practising.
+
+\newcommand{\lk}[2]{#1&#2\\}
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.56\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\toprule\sffamily\bfseries You need to\ldots&\sffamily\bfseries Look at\\\midrule\endhead\bottomrule\endfoot
+\lk{Sum over ranges of an array that never changes}{\chref{prefix-sums}}
+\lk{Minimum over ranges of an array that never changes}{\chref{sparse-table}}
+\lk{Sum over ranges with single-element updates}{\chref{fenwick-tree}}
+\lk{Any associative operation over ranges, with updates}{\chref{segment-tree}, \chref{lazy-propagation}}
+\lk{Cap all values in a range from above or below}{\chref{segment-tree-beats}}
+\lk{Insert into, cut, move or reverse parts of a sequence}{\chref{treap}, \chref{splay-tree}}
+\lk{The $k$-th smallest value in a range}{\chref{persistent-segment-tree}, \chref{merge-sort-tree-wavelet}}
+\lk{Answer range queries offline when moving an end by one is cheap}{\chref{mos-algorithm}}
+\lk{Ask about earlier versions of a structure}{\chref{persistent-segment-tree}, \chref{persistent-treap}}
+\lk{Nearest larger or smaller element}{\chref{monotonic-stack-queue}}
+\lk{Smallest value for which a yes/no test passes}{\chref{binary-search}, \chref{parallel-binary-search}}
+\lk{Join groups and ask whether two things are together}{\chref{dsu}}
+\lk{The same, with deletions}{\chref{offline-dynamic-connectivity}, \chref{online-dynamic-connectivity}}
+\lk{Shortest paths, no negative edges}{\chref{dijkstra}}
+\lk{Shortest paths with negative edges, or between all pairs}{\chref{bellman-ford-floyd}}
+\lk{Edges or vertices whose removal disconnects a graph}{\chref{bridges-articulation}}
+\lk{Queries on paths of a fixed tree}{\chref{lca}, \chref{heavy-light-decomposition}}
+\lk{Queries on paths of a tree whose edges change}{\chref{link-cut-tree}, \chref{top-trees}}
+\lk{Count or optimise over all paths in a tree}{\chref{centroid-decomposition}, \chref{small-to-large}}
+\lk{Many queries, each about a few tree vertices}{\chref{virtual-tree}}
+\lk{Pair things up}{\chref{bipartite-matching}, \chref{hungarian}, \chref{general-matching}}
+\lk{Choose between two options per item with penalties for disagreeing}{\chref{min-cut-modelling}}
+\lk{Satisfy yes/no constraints on pairs of variables}{\chref{two-sat}}
+\lk{A DP whose transition is a minimum of lines}{\chref{convex-hull-trick}, \chref{li-chao-tree}}
+\lk{A DP that splits an array into $k$ parts}{\chref{divide-conquer-dp}, \chref{aliens-trick}}
+\lk{Find a pattern in a text}{\chref{prefix-function}, \chref{z-function}, \chref{string-hashing}}
+\lk{Find many patterns in a text}{\chref{aho-corasick}, \chref{suffix-array}}
+\lk{Work with all substrings of a string}{\chref{suffix-array}, \chref{suffix-automaton}}
+\lk{Work with palindromes}{\chref{manacher}, \chref{palindromic-tree}}
+\lk{Multiply polynomials, or count pairs by their sum}{\chref{fft}, \chref{ntt}}
+\lk{Count pairs by their xor, and, or or}{\chref{walsh-hadamard}}
+\lk{A far-away term of a recurrence}{\chref{matrix-exponentiation}, \chref{linear-recurrences}}
+\lk{Factorise or test numbers near $10^{18}$}{\chref{miller-rabin-pollard}}
+\lk{Count objects up to rotation or symmetry}{\chref{burnside-polya}}
+\lk{Decide who wins a game}{\chref{combinatorial-games}, \chref{sprague-grundy}}
+\lk{The smallest convex shape around points}{\chref{convex-hull}}
+\end{longtable}}

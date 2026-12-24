@@ -1,0 +1,14 @@
+\begin{titlepage}
+\begin{tikzpicture}[remember picture,overlay]
+\fill[ink] (current page.south west) rectangle (current page.north east);
+\begin{scope}[shift={($(current page.south)+(0,4.2)$)},level distance=1.75cm,
+ every node/.style={circle,draw=white!75,line width=0.8pt,minimum size=0.75cm,fill=ink},edge from parent/.style={draw=white!75,line width=0.8pt},
+ level 1/.style={sibling distance=7.6cm},level 2/.style={sibling distance=3.8cm},level 3/.style={sibling distance=1.9cm}]
+\node at (0,5.6) {} child{node[fill=accent,draw=accent]{} child{node{} child{node{}} child{node{}}} child{node[fill=accent,draw=accent]{} child{node[fill=accent,draw=accent]{}} child{node{}}}}
+ child{node{} child{node{} child{node{}} child{node{}}} child{node{} child{node{}} child{node{}}}};
+\end{scope}
+\node[anchor=north west,text=white,align=left,font=\sffamily\bfseries\fontsize{40}{46}\selectfont] at ($(current page.north west)+(2.4,-3.6)$) {Algorithms and\\Data Structures};
+\node[anchor=north west,text=white!85,align=left,font=\sffamily\LARGE] at ($(current page.north west)+(2.4,-7.3)$) {for competitive programming};
+\node[anchor=north west,text=white!70,align=left,font=\sffamily\large] at ($(current page.north west)+(2.4,-8.7)$) {From two pointers to link-cut trees};
+\end{tikzpicture}
+\end{titlepage}
