@@ -121,7 +121,7 @@ In a word, bit $x$ stands for the value $x$. Clearing all bits up to and includi
 
 \cppfile{van-emde-boas/veb.hpp}{A van Emde Boas tree}
 
-\code{auto s = make\_unique<Veb<24>>();} creates one, and then \code{s->insert(5)} and so on.
+\code{auto s = make\_unique<Veb<24>{}>();} creates one, and then \code{s->insert(5)} and so on.
 
 \section{The 64-ary tree}
 
@@ -186,8 +186,8 @@ If elements are only ever erased and you only need \code{next}, a DSU with next 
 \begin{pitfall}
 \begin{itemize}
 \item \textbf{Strict or not.} Here \code{next(x)} never returns $x$ itself. Many libraries return $x$ if it is present. Decide which you have before using it in a loop, or the loop may never end.
-\item \textbf{Shifting by 64.} \code{1ULL << 64} is undefined. The masks in this chapter are built so that the shift is at most 63.
-\item \textbf{\code{1 << x} in place of \code{1ULL << x}.} The first is a 32-bit shift and fails for $x\ge31$.
+\item \textbf{Shifting by 64.} \code{1ULL <{}< 64} is undefined. The masks in this chapter are built so that the shift is at most 63.
+\item \textbf{\code{1 <{}< x} in place of \code{1ULL <{}< x}.} The first is a 32-bit shift and fails for $x\ge31$.
 \item \textbf{Values outside the universe.} There are no checks. An index of $u$ or $-1$ reads foreign memory. For ``first element'', use \code{first()} or \code{min()}, not \code{next(-1)}.
 \item \textbf{Clearing between tests.} Resetting all of $u$ bits for each of many small tests is slow. Create the structure with the size of the current test, or erase only what was inserted.
 \item \textbf{Forgetting \code{mn} in \code{prev}} of the vEB tree, as described above.
