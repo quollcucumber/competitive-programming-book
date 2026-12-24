@@ -1,0 +1,215 @@
+\chapter{Sqrt Trees and O(1) RMQ Structures}\label{ch:sqrt-tree-succinct}
+\chapterinfo{5}{\chref{sparse-table}, \chref{sqrt-decomposition}, \chref{monotonic-stack-queue}, \chref{lca}}{$O(1)$ per query; $O(n \log \log n)$ or $O(n)$ to build}
+
+An array $a[0], \dots, a[n-1]$ never changes, and we get a huge number of questions about ranges $[l, r]$ (both ends included). A segment tree answers each in $O(\log n)$. A sparse table answers range minimum in $O(1)$, but it stores $n \log_2 n$ numbers. For $n = 10^6$ that is twenty million, and the cache misses hurt. It also needs an operation where counting an element twice does no harm.
+
+This chapter removes these limits one at a time. The structures share one plan: cut the array into blocks, treat whole blocks with one method, and find something clever for the inside of a block.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xlll@{}}
+\toprule
+Structure & Works for & Build and memory & Query\\\midrule
+Sparse table & min, max, gcd, \dots & $O(n \log n)$ & 1 operation\\
+Disjoint sparse table & any associative operation & $O(n \log n)$ & 1 operation\\
+Sqrt tree & any associative operation & $O(n \log\log n)$ & at most 2 operations\\
+Bitmask RMQ & min or max & $O(n)$ & a few comparisons\\
+Shape tables (Fischer-Heun) & min or max & $O(n)$ & a few comparisons\\
+Ladders & $k$-th ancestor in a tree & $O(n \log n)$ & 2 array reads\\\bottomrule
+\end{tabularx}
+\end{center}
+
+RMQ stands for \emph{range minimum query}. An operation $\circ$ is \emph{associative} if $(x \circ y) \circ z = x \circ (y \circ z)$, so brackets do not matter. Products of matrices are an example. They have no inverse in general, so prefix products do not help, and the order of the factors matters.
+
+\section{The sqrt tree}
+
+\subsection{One layer}
+
+Take a block of size $N$ and cut it into about $\sqrt N$ pieces of size about $\sqrt N$. Precompute three tables:
+\begin{itemize}
+\item \code{pre[i]}: the elements from the start of $i$'s piece up to $i$, combined in order;
+\item \code{suf[i]}: the elements from $i$ to the end of its piece, combined;
+\item \code{between[i][j]}: all of pieces $i, i+1, \dots, j$, combined.
+\end{itemize}
+The first two have $N$ entries. The third has about $\sqrt N \cdot \sqrt N = N$ entries. Each entry follows from its neighbour with one operation, so everything takes $O(N)$ time.
+
+\begin{center}
+\begin{tikzpicture}[x=0.72cm,y=0.72cm,c/.style={draw=ink!50,minimum size=0.72cm,font=\small,inner sep=0}]
+\foreach \i in {0,...,15}{\node[c,fill=white](n\i)at(\i,0){\i};}
+\foreach \i in {2,3}{\node[c,fill=warm]at(\i,0){\i};}
+\foreach \i in {4,...,11}{\node[c,fill=soft]at(\i,0){\i};}
+\foreach \i in {12,13}{\node[c,fill=mint]at(\i,0){\i};}
+\foreach \x in {-0.5,3.5,7.5,11.5,15.5}{\draw[ink,very thick](\x,-0.6)--(\x,0.6);}
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}](1.55,-0.7)--(3.45,-0.7)node[midway,below=5pt,font=\small]{\code{suf[2]}};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}](3.55,-0.7)--(11.45,-0.7)node[midway,below=5pt,font=\small]{\code{between[1][2]}};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt}](11.55,-0.7)--(13.45,-0.7)node[midway,below=5pt,font=\small]{\code{pre[13]}};
+\end{tikzpicture}
+\end{center}
+
+A query whose ends lie in different pieces is now a suffix, some whole pieces, and a prefix. In the picture, $N = 16$ with pieces of size 4, and $[2, 13]$ is \code{suf[2]}, then pieces 1 and 2, then \code{pre[13]}. If the two pieces are neighbours, the middle part is missing.
+
+\subsection{More layers}
+
+One case is left: both ends in the same piece. That is the same problem again, in a block of size about $\sqrt N$. So treat every piece as a block of its own, cut it into about $N^{1/4}$ pieces, and continue until the blocks have size 1.
+
+Every layer covers the whole array once, so it costs $O(n)$. How many layers are there? If a block has size $2^k$, its pieces have size about $2^{k/2}$. The exponent halves each time, starting from $\log_2 n$, so there are about $\log_2 \log_2 n$ layers. For $n = 10^6$ that is 6 layers with our rounding, compared to 20 levels in a sparse table.
+
+\begin{idea}[Finding the layer without searching]
+Let all sizes be powers of two. Two positions $l$ and $r$ are in the same block of size $2^k$ exactly when $l$ and $r$ agree in all binary digits from digit $k$ upwards. So look at $l \oplus r$, where $\oplus$ is xor, and let $h$ be its highest set digit. The right layer has block size $2^k$ and piece size $2^s$ with $s \le h < k$.
+\end{idea}
+
+For such a layer, $h < k$ means that $l$ and $r$ share a block, and $h \ge s$ means that they lie in different pieces. Since the pieces of one layer are the blocks of the next, the ranges $s \le h < k$ of the layers fit together without gaps, and every $h$ belongs to exactly one layer. A small table \code{layerOf[h]} stores which.
+
+We cut with $s = \lceil k/2 \rceil$. A block then has $2^{k-s}$ pieces and $2^{2(k-s)} \le 2^k$ entries in \code{between}, so this table fits in an array of the same length as the block. The last layer has $k = 1$: two pieces of one element each, and never anything between them.
+
+\begin{example}
+Let $n = 16$. The layers are $(k, s) = (4, 2)$, then $(2, 1)$, then $(1, 0)$.
+\begin{itemize}
+\item Query $[2, 13]$: in binary $0010 \oplus 1101 = 1111$, so $h = 3$ and we use the first layer. This is the picture above.
+\item Query $[8, 11]$: $1000 \oplus 1011 = 0011$, so $h = 1$. The second layer has blocks of size 4 and pieces of size 2. The block is $8..11$, and the answer is \code{suf[8]} followed by \code{pre[11]}, two elements each.
+\item Query $[6, 7]$: $0110 \oplus 0111 = 0001$, so $h = 0$. The third layer gives $a[6] \circ a[7]$.
+\end{itemize}
+\end{example}
+
+\cppfile{sqrt-tree-succinct/sqrt_tree.hpp}{Sqrt tree for any associative operation}
+
+If $n$ is not a power of two, the last block of a layer is cut short. A piece that is not complete can only be the last piece of a query, where \code{pre} is used, so the code skips it in \code{between}.
+
+In our test, building for $n = 10^6$ integers takes under $0.1$ seconds, and so do five million queries of $\min$ with random ends.
+
+A single changed element can affect many entries of \code{between} in the first layer, so this version is for arrays that stay fixed. If updates matter, use a segment tree.
+
+\section{RMQ in linear memory with bitmasks}
+
+For minimum we can do better, because minima have structure that a general operation lacks. We answer with \emph{positions}: the leftmost position in $[l, r]$ holding the smallest value.
+
+Cut the array into blocks of $B = 32$ elements. For whole blocks, store the position of each block's minimum and build a normal sparse table over the $n/B$ blocks. It has about $\frac{n}{32} \log_2 n$ entries, which is less than $n$ for every $n$ below $2^{32}$.
+
+A query then splits into the end of one block, some whole blocks, and the start of another block. The whole blocks need two look-ups. For the two ends, and for queries inside one block, we need the minimum of a part of a block.
+
+\subsection{A stack inside a machine word}
+
+Go through one block from left to right and keep a stack of positions. When $r$ arrives, pop every position whose value is larger than $a[r]$, then push $r$. This is the stack from \chref{monotonic-stack-queue}. After the step for $r$, a position $p \le r$ is on the stack exactly when no later value up to $r$ is smaller, that is $a[p] \le a[q]$ for all $q$ with $p < q \le r$.
+
+\begin{claim}
+For $l \le r$ in the same block, the leftmost minimum of $a[l..r]$ is the first position $\ge l$ on the stack after step $r$.
+\end{claim}
+\begin{proof}
+Let $m$ be the leftmost minimum. No value after it up to $r$ is smaller, so $m$ is on the stack. A position $p$ with $l \le p < m$ has $a[p] > a[m]$, so it was popped by $m$ at the latest. So $m$ is the first position $\ge l$ that is still there.
+\end{proof}
+
+The stack is a set of at most 32 positions, and its order is the order of the positions. So the entire stack fits in one 32-bit number, with bit $p$ set if position $p$ of the block is on it. The top of the stack is the highest set bit. We store this number for every $r$. To answer, shift away the bits below $l$ and take the lowest set bit.
+
+\begin{example}
+Take the block $5, 3, 6, 4, 7$ at positions $0$ to $4$.
+\begin{center}\small
+\begin{tabular}{@{}cclll@{}}
+\toprule
+$r$ & value & popped & stack afterwards & mask (bit 4 to bit 0)\\\midrule
+0 & 5 & none & 0 & 00001\\
+1 & 3 & 0 & 1 & 00010\\
+2 & 6 & none & 1, 2 & 00110\\
+3 & 4 & 2 & 1, 3 & 01010\\
+4 & 7 & none & 1, 3, 4 & 11010\\\bottomrule
+\end{tabular}
+\end{center}
+For the query $[2, 4]$ take the mask of $r = 4$, which is $11010$. Shifting right by $2$ leaves $110$, whose lowest set bit is bit $1$. So the answer is position $2 + 1 = 3$, with value $4$.
+\end{example}
+
+\cppfile{sqrt-tree-succinct/bitmask_rmq.hpp}{RMQ with linear memory}
+
+The masks take $n$ words and the build is linear, since every position is pushed and popped at most once per block. In terms of theory, the mask trick needs a machine word with at least about $\log_2 n$ bits, and every real machine has that. This is the version to use in practice.
+
+\section{Blocks with the same shape}
+
+There is a second way to handle the inside of blocks, due to Fischer and Heun. It needs no bit tricks, and its idea appears in many other places: \emph{if blocks are small enough, there are few different ones, so solve each kind once}.
+
+Blocks of numbers up to $10^9$ are nearly all different. But the \emph{position} of a minimum depends only on comparisons. Look at the stack above. If two blocks produce the same sequence of pushes and pops, their stacks contain the same positions at every step. By the claim, all queries in the two blocks then have the same answers. Say that such blocks have the same \emph{shape}.
+
+\begin{example}
+$5, 3, 6, 4, 7$ and $80, 10, 90, 20, 50$ have the same shape. Writing 1 for a push and 0 for a pop, both give $1 \,|\, 01 \,|\, 1 \,|\, 01 \,|\, 1$. For the range $[2, 4]$ the minimum is at position 3 in both.
+\end{example}
+
+A block with $B$ elements has $B$ pushes and fewer than $B$ pops, so its shape is a string of fewer than $2B$ binary digits. Hence there are fewer than $4^B$ shapes. (The string can also be read as a description of the block's \emph{Cartesian tree}: the minimum is the root, and the parts to its left and right are its subtrees.)
+
+Choose $B \approx \frac14 \log_2 n$. Then $4^B \approx \sqrt n$. A table with the answers for all $B^2$ pairs $(l, r)$ for every shape has about $\sqrt n \cdot B^2$ entries, which is much less than $n$. The sparse table over blocks has $\frac{n}{B} \log_2 n \approx 4n$ entries. Everything is linear.
+
+\cppfile{sqrt-tree-succinct/shape_rmq.hpp}{RMQ with one table per block shape}
+
+The first operation is always a push, so the digit string starts with 1. As a binary number it therefore shows where the string begins, and different strings give different numbers. For $n = 10^6$ the block size is $B = 4$, there are 256 possible codes, and each needs 16 bytes. In our test this structure is slightly slower than the bitmasks, since its blocks are smaller. The idea is what matters here: it also speeds up things like small subproblems of a tree or bit matrices, where no single machine instruction does the job. \chref{bitset-tricks} calls it the method of the Four Russians.
+
+\section{The k-th ancestor in O(1)}
+
+The last structure lives on a tree. The tree is rooted, and the \emph{$k$-th ancestor} of $v$ is the vertex reached by going to the parent $k$ times. Binary lifting (\chref{lca}) stores the $2^j$-th ancestors and needs up to $\log_2 n$ jumps. We want two steps.
+
+\subsection{Long paths}
+
+Let the \emph{height} of a vertex be the number of vertices on the longest path from it down to a leaf, counting both ends. So a leaf has height 1. At each inner vertex, continue to a child of largest height. This cuts the tree into \emph{long paths}, each going from some top vertex straight down to a leaf. A top vertex $t$ of height $h$ has a long path of exactly $h$ vertices. Every vertex is on one long path.
+
+If the $k$-th ancestor of $v$ is on the same long path as $v$, and we store each long path in an array, one look-up gives the answer. If not, we would have to change paths, maybe many times. Two ideas repair that.
+
+\begin{idea}[Ladders]
+Extend each long path upwards. A path with $h$ vertices gets the $h$ vertices above its top as well, or fewer if the root comes first. The extended array is called the \emph{ladder} of the path.
+\end{idea}
+
+The long paths contain $n$ vertices in total, so the ladders contain at most $2n$.
+
+\begin{idea}[One big jump first]
+Let $2^j$ be the largest power of two with $2^j \le k$. Jump up $2^j$ steps with a stored pointer to a vertex $u$. The rest of the way, $k - 2^j$, is less than $2^j$, and the ladder of $u$'s path is guaranteed to be long enough.
+\end{idea}
+
+\begin{claim}
+The $(k - 2^j)$-th ancestor of $u$ is in the ladder of $u$'s long path, if it exists.
+\end{claim}
+\begin{proof}
+We came to $u$ from a vertex $2^j$ levels below it, so the height of $u$ is at least $2^j + 1$. Let $t$ be the top of $u$'s path. Its height is at least that of $u$, so its ladder contains the $2^j + 1$ nearest vertices above $t$, or all of them up to the root. We need to go up $k - 2^j < 2^j$ steps from $u$. Part of that is inside the path, and the rest is fewer than $2^j$ steps above $t$.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[y=0.72cm,x=0.95cm,v/.style={circle,draw=ink,fill=white,inner sep=0pt,minimum size=0.5cm,font=\small},b/.style={v,draw=accent,fill=warm}]
+\foreach \i in {0,...,6}{\node[v,fill=soft](\i)at(0,-\i){\i};}
+\foreach \i/\j in {0/1,1/2,2/3,3/4,4/5,5/6}{\draw[ink,very thick](\i)--(\j);}
+\foreach \i/\y in {7/3,8/4,9/5}{\node[b](\i)at(1.6,-\y){\i};}
+\draw(2)--(7);\draw[accent,very thick](7)--(8)--(9);
+\begin{scope}[shift={(5,-1.2)},c/.style={draw=ink!50,minimum size=0.6cm,font=\small,inner sep=0}]
+\node[anchor=west,font=\small]at(-0.4,0.95){Ladder of the path $0..6$ (nothing above the root)};
+\foreach \v[count=\i from 0]in{0,1,2,3,4,5,6}{\node[c,fill=soft]at(\i*0.632,0){\v};}
+\node[anchor=west,font=\small]at(-0.4,-2){Ladder of the path $7, 8, 9$};
+\foreach \v[count=\i from 0]in{0,1,2}{\node[c]at(\i*0.632,-2.95){\v};}
+\foreach \v[count=\i from 3]in{7,8,9}{\node[c,fill=warm]at(\i*0.632,-2.95){\v};}
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{example}
+In this tree the long paths are $0, 1, \dots, 6$ with 7 vertices and $7, 8, 9$ with 3 vertices.
+
+\emph{Third ancestor of 9.} The largest power is $2^1 = 2$. The stored jump leads from $9$ to $7$, and $3 - 2 = 1$ step remains. The ladder of $7$'s path is $0, 1, 2, 7, 8, 9$. One step before $7$ is $2$, the answer.
+
+\emph{Fifth ancestor of 9.} The largest power is $4$. The jump goes from $9$ over $8, 7, 2$ to $1$. One step remains, and in the ladder of the first path the entry before $1$ is $0$.
+\end{example}
+
+In the code, all ladders are stored one after the other in a single array. For a top vertex $t$, \code{start[t]} is the place of $t$ itself. A vertex $v$ on that path sits \code{depth[v] - depth[t]} places further, and each step up moves one place back.
+
+\cppfile{sqrt-tree-succinct/ladder.hpp}{Level ancestor with ladders}
+
+The jump table needs $O(n \log n)$ memory, and all the rest is linear. The table can be reduced: it is enough to store jumps for the leaves, since the $k$-th ancestor of $v$ is the $(k + d)$-th ancestor of a leaf that is $d$ levels below $v$. Combined with a shape table for small subtrees at the bottom, that leads to linear memory. It is rarely worth writing in a contest. If you may answer the queries offline, there is an even simpler way: do a DFS, keep the current path from the root in an array, and read off the ancestors.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Heavy instead of long.} Heavy-light decomposition follows the child with the largest \emph{subtree}. The ladder proof needs the child of largest \emph{height}.
+\item \textbf{Order of the arguments.} With an operation like matrix product, \code{suf[l]} must be the left factor and \code{pre[r]} the right one. Test with an operation that does not commute.
+\item \textbf{Undefined bit functions.} \code{\_\_builtin\_clz(0)} and \code{\_\_builtin\_ctz(0)} are undefined. The case $l = r$ in the sqrt tree has to be handled first.
+\item \textbf{Ties.} Decide whether you return the leftmost or the rightmost minimum. The comparison in the stack and the one between blocks must agree.
+\item \textbf{Using these too early.} With $10^5$ queries, a segment tree or a sparse table is fast enough and quicker to type. These structures pay off with several million queries or tight memory.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Static Range Minimum Queries}{https://cses.fi/problemset/task/1647}{Easy}
+\prob{CSES}{Range Xor Queries}{https://cses.fi/problemset/task/1650}{Easy}
+\prob{Library Checker}{Static RMQ}{https://judge.yosupo.jp/problem/staticrmq}{Easy}
+\prob{Codeforces}{CGCDSSQ}{https://codeforces.com/problemset/problem/475/D}{2000}
+\prob{Library Checker}{Jump on Tree}{https://judge.yosupo.jp/problem/jump_on_tree}{Medium}
+\prob{Codeforces}{Blood Cousins}{https://codeforces.com/problemset/problem/208/E}{2100}
+\prob{oj.uz}{Secret}{https://oj.uz/problem/view/JOI14_secret}{Medium}
+\end{problems}
