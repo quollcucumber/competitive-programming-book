@@ -1,0 +1,168 @@
+\chapter{Persistent Treaps and Ropes}\label{ch:persistent-treap}
+\chapterinfo{4}{\chref{treap}, \chref{persistent-segment-tree}}{$O(\log n)$ time and new nodes per edit, expected}
+
+A text editor has a text of $n=200\,000$ characters. The user can insert, delete, and copy any part of the text to another place, even if the part is half of the text. We also want the full history: ``show the text as it was after edit 40, and continue from there''.
+
+Saving a complete copy of the text after each of $q=100\,000$ edits would need $nq=2\cdot10^{10}$ characters. A treap (\chref{treap}) does each edit quickly but overwrites its nodes, so the past is lost. And it cannot copy: if the same node hangs in two places, then changing it in one place changes it in the other.
+
+Both problems disappear if we never change a node after creating it. A structure with this rule is called \emph{persistent}: each operation returns a new version, and all the old ones stay valid.
+
+\section{Copying only the path}
+
+You have seen this idea with segment trees in \chref{persistent-segment-tree}. When an operation wants to change a node, it makes a new node with the changed contents, and leaves the old one alone. The parent must then point to the new node, so the parent changes too and is also copied, and so on up to the root. Everything hanging off this path is untouched and is \emph{shared} by the old and the new version.
+
+In a treap the only functions that change nodes are \code{split} and \code{merge}, and each changes only nodes on one or two paths from a root. So it is enough to rewrite these two.
+
+A version is described by one number, the index of its root. We build implicit treaps, where the in-order traversal is the text and positions are found from subtree sizes. For now, accept that the tree is always shallow. How to ensure it is the interesting part, and we come to it soon.
+
+\begin{example}[Worked example: a persistent split]
+The text \code{abcdefg} is stored with $d$ at the root. Split it into the first 3 characters and the rest.
+
+At $d$, the left subtree has 3 characters and we need 3, so $d$ belongs to the second part, and we split its left subtree. At $b$, one character comes before it, so $b$ belongs to the first part, and we need $3-1-1=1$ more from its right subtree. At $c$, none come before it and we need 1, so $c$ belongs to the first part. For each of the three visited nodes we make a new one, written with a prime.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.95cm,tn/.style={circle,draw=ink,fill=white,minimum size=6.4mm,inner sep=0pt,font=\small},new/.style={tn,fill=warm},sh/.style={tn,fill=soft}]
+\node[tn](d) at (0,0){$d$};\node[tn](b) at (-2,-1){$b$};\node[sh](f) at (2,-1){$f$};\node[sh](a) at (-3,-2){$a$};\node[tn](c) at (-1,-2){$c$};\node[sh](e) at (1,-2){$e$};\node[sh](g) at (3,-2){$g$};
+\draw (d)--(b)--(a) (b)--(c) (d)--(f)--(e) (f)--(g);
+\node[new](b2) at (-5,-1){$b'$};\node[new](c2) at (-4.6,-2){$c'$};\node[new](d2) at (4.6,0){$d'$};
+\draw[accent,thick] (b2)--(c2);\draw[accent,thick] (b2) to[bend left=18] (a);\draw[accent,thick] (d2)--(f);
+\node[font=\small,anchor=south] at (0,0.4){old version};\node[font=\small,anchor=south] at (-5,-0.6){first part};\node[font=\small,anchor=south] at (4.6,0.4){second part};
+\end{tikzpicture}
+\end{center}
+
+The first part has root $b'$, with left child $a$ and right child $c'$, and reads \code{abc}. The second part has root $d'$ with no left child and right child $f$, and reads \code{defg}. The blue nodes are shared. The old root $d$ still reads \code{abcdefg}, because none of its links changed.
+\end{example}
+
+\subsection{Copy and paste for free}
+
+To take a substring out of a version, split twice and throw the outer parts away. The result is a treap of its own that shares almost all nodes with the original. Merging it into any version, including the one it came from, is safe, because a shared node is never modified. The same subtree can appear in one text many times.
+
+For example, let $T$ be the version \code{abcdefg}. Take the piece \code{abc} from it, split $T$ after 5 characters into \code{abcde} and \code{fg}, and merge the three parts \code{abcde}, \code{abc} and \code{fg}. The result \code{abcdeabcfg} has 10 characters, yet only the nodes along the cut and merge paths are new. With a piece of a million characters it would still be only a few dozen.
+
+By merging a version with itself $k$ times in a row, we get a text of length $2^k$ times the original in $k$ merges. Check that sizes fit into the type you use.
+
+\section{Why stored priorities stop working}
+
+An ordinary treap stores a random priority in each node, and \code{merge} puts the higher priority on top. If we copy nodes together with their priorities, something breaks.
+
+Take a single node $x$ with priority 7, and repeatedly merge the text with itself. All copies have priority 7. When \code{merge} compares the roots it finds a tie, and it needs a rule for that. Say the left root wins. Then the left root goes on top and its right subtree is merged with the right text, again with ties at each step. The result is a chain. In our test, 16 doublings gave a tree with $2^{16}=65\,536$ nodes and height $65\,536$.
+
+Starting with different priorities helps only partly. Take a text of 1000 characters with random priorities, and double it 7 times. The highest priority in it now occurs 128 times, and all of those nodes must be above every other node. They are tied among themselves, so they form a chain of length 128 at the top of the tree. The next highest priority then forms chains below, and so on. Our measured height went from 23 to 150. The analysis of a treap assumed that priorities are independent, and copies of the same number are as dependent as they can be.
+
+Giving a node a fresh random priority when it is copied does not work either. Its children are shared nodes with old priorities, and the new number may be smaller than theirs, which breaks the heap rule.
+
+\section{Deciding by size}
+
+The solution is to store no priorities at all. Ask what priorities were good for: they decided which of two roots goes on top. In a treap with independent priorities, every one of the $n$ nodes is equally likely to have the highest one and be the root. Suppose we merge $l$ with $|l|$ nodes and $r$ with $|r|$ nodes. In the combined treap each of the $|l|+|r|$ nodes should be the root with the same probability. So the root should come from $l$ with probability
+\[ \frac{|l|}{|l|+|r|}. \]
+We have the sizes anyway. So flip a biased coin with exactly this probability at the moment of merging, and use a new coin at every step.
+
+Let us check that this produces good trees. Call a random tree on $n$ positions \emph{uniform} if it is empty, or if each position is equally likely to be the root, and given the root, the left and right subtrees are uniform and independent of each other. This is precisely the distribution of a treap with independent priorities, so its expected depth is at most $2\ln n$ by \chref{treap}.
+
+\begin{claim}
+If $l$ and $r$ are uniform and independent of each other, then \code{merge(l, r)} with size-based coins is uniform.
+\end{claim}
+\begin{proof}
+We use induction on $|l|+|r|$. If one is empty, the result is the other. Otherwise fix a position of $l$. It becomes the root of the result if the coin picks $l$ and this position was the root of $l$, which has probability
+\[ \frac{|l|}{|l|+|r|}\cdot\frac1{|l|}=\frac1{|l|+|r|}. \]
+The same calculation works for a position of $r$. So the root is as required. Now suppose that the root came from $l$. The left subtree of the result is the left subtree of $l$, which is uniform. The right subtree is the merge of the right subtree of $l$ and $r$. Both are uniform and independent, so by induction the merge is uniform. It does not depend on the left subtree, since the pieces and the coins used are independent of it. The case with the root from $r$ is symmetric.
+\end{proof}
+
+Splitting is fine too. A uniform tree has the distribution of a treap with independent priorities, and the two parts of a split are the treaps on the first $k$ and on the remaining priorities. These two groups are independent of each other.
+
+\subsection{What the proof does not cover}
+
+The claim needs $l$ and $r$ to be independent. If we build separate texts and combine each piece once, that is true. If we merge a tree with a copy of itself, it is not. The coins are fresh, but the shapes of the two inputs are the same. The induction then fails: knowing which node is the root of one also tells us the root of the other. The same gap appears if we start from a perfectly balanced tree, as the code below does, because that shape is not a uniform one. We know of no simple proof that the depth stays logarithmic for every sequence of copies, and we do not claim one. What we can offer is measurement.
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Test & Stored priorities & Size-based coins\\\midrule
+1 character doubled 16 times, height & 65536 & about 28\\
+1000 characters doubled 7 times, height & 150 & about 31\\
+1 character doubled 30 times, height & not run & average about 55, largest about 70\\
+200000 characters, 100000 random copies & not run & largest seen 52\\\bottomrule
+\end{tabular}
+\end{center}
+
+This is the method used in contests, and it behaves well. If you want certainty, there are deterministic persistent trees that keep subtree sizes balanced during joins. They need rotations inside \code{merge} and more code.
+
+\section{The code}
+
+The function \code{make} is the only place where nodes are created, and it computes the size at once. No function assigns to a field of an existing node.
+
+\cppfile{persistent-treap/persistent_treap.hpp}{A persistent text}
+
+The initial text is built as a perfectly balanced tree in linear time, which is allowed because the shape does not have to match any stored priorities. A balanced tree is at least as shallow as a random one.
+
+Note \code{Node v = a[t];} without a reference. Creating a node may move the whole vector to another place in memory, and a reference into it would then point at freed memory.
+
+\section{Memory}
+
+Each step of \code{split} makes one node and each step of \code{merge} makes one node. In our tests with $n=200\,000$, inserting one character cost about 58 new nodes on average, and an edit that copies a piece elsewhere and then cuts the text back to $n$ characters cost about 121. A node takes 16 bytes. So $100\,000$ copy edits need about $12\cdot10^6$ nodes or 194 MB. This has to be compared with the memory limit before you start.
+
+There are several ways to use less.
+
+\begin{itemize}
+\item \textbf{Avoid useless copies.} If a split takes nothing or everything, return the tree itself. For reading, walk down without splitting.
+\item \textbf{Rebuild when only the newest version matters.} If old versions are never needed, and persistence is used only for copying, set a limit on the number of nodes. When it is reached, write out the current text, clear the vector, and build a balanced tree from the text. If the limit is a few million nodes, this happens rarely, and each time costs only $O(n)$. It also resets the depth.
+\item \textbf{Process versions offline.} If all operations are known in advance, the versions form a tree, where the parent of a version is the one it was made from. Sometimes a depth-first walk over this tree with an ordinary structure and undo is enough, as with rollback DSU in \chref{dsu}.
+\item \textbf{Store blocks of characters} in place of single ones. This leads to ropes, below.
+\end{itemize}
+
+\section{Lazy flags without changing nodes}
+
+A range reversal puts a flag on a node, and \code{push} later hands it to the children. But pushing changes the children, and children may be shared. A version that does not know about our reversal would suddenly be reversed as well.
+
+The rule stays the same: do not change, copy. When we open a node with a waiting flag, we create new copies of its two children with the flag applied, and continue with those. The old children remain as they were. In the code \code{reversed(t)} returns a new node for the reversed subtree, and \code{opened(t)} returns the contents of $t$ with the flag already passed on.
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.95cm,tn/.style={circle,draw=ink,fill=white,minimum size=6.6mm,inner sep=0pt,font=\small},new/.style={tn,fill=warm},sh/.style={tn,fill=soft}]
+\node[tn](t) at (0,0){$t$};\node[tn](a) at (-1.2,-1){$u$};\node[tn](b) at (1.2,-1){$v$};\node[sh](p) at (-1.9,-2.2){$P$};\node[sh](q) at (-0.6,-2.2){$Q$};\node[sh](r) at (0.6,-2.2){$R$};\node[sh](s) at (1.9,-2.2){$S$};
+\draw (t)--(a)--(p) (a)--(q) (t)--(b)--(r) (b)--(s);\node[font=\scriptsize,text=accent,anchor=west] at (0.35,0.2){rev};
+\node[new](t2) at (6,0){$t'$};\node[new](a2) at (4.8,-1){$u'$};\node[new](b2) at (7.2,-1){$v'$};\draw[thick,accent] (t2)--(a2) (t2)--(b2);
+\node[font=\scriptsize,text=accent,anchor=east] at (4.45,-0.85){rev};\node[font=\scriptsize,text=accent,anchor=west] at (7.55,-0.85){rev};
+\node[sh](p2) at (4.1,-2.2){$Q$};\node[sh](q2) at (5.4,-2.2){$P$};\node[sh](r2) at (6.6,-2.2){$S$};\node[sh](s2) at (7.9,-2.2){$R$};\draw (a2)--(p2) (a2)--(q2) (b2)--(r2) (b2)--(s2);
+\draw[-{Stealth},thick] (2.4,-1)--node[above,font=\small]{open $t$}(3.7,-1);
+\end{tikzpicture}
+\end{center}
+
+The node $t$ has already swapped its own children, so $u$ and $v$ stand in the right places, but their insides are still unreversed. In the picture the subtrees $P,Q,R,S$ are drawn twice, although in memory they exist once and are shared by both sides.
+
+For a sum we do not have to create anything. \code{sum} walks down as in a segment tree. Below a flagged node the children are still stored in the old direction, so index $i$ of the true order in a subtree with $m$ elements is index $m-1-i$ in the stored one. A range $[from,to)$ becomes $[m-to,\,m-from)$, and that is what \code{sumFlipped} computes.
+
+\cppfile{persistent-treap/persistent_lazy.hpp}{Persistent range reverse and range sum}
+
+A reversal cost about 150 new nodes on average for $n=200\,000$, and these nodes are bigger. An add flag works in the same way: store it in the node, and when opening the node make copies of both children with the value added.
+
+\section{Ropes}
+
+A \emph{rope} is a string stored as a tree of pieces. In the form used by editors, the leaves hold short blocks of characters and inner nodes only hold sizes. Our persistent text is a rope in which each block has length 1.
+
+Blocks save a lot of memory. With $s$ characters per block there are about $n/s$ nodes. A cut inside a block copies at most $s$ characters into two new blocks. If the blocks have between, say, 50 and 100 characters, the tree is several levels lower, and copying a small block of bytes is very fast. The price is more code, since two small neighbouring blocks should be joined, or the tree fills up with tiny pieces.
+
+GCC includes a rope. It is persistent inside: copying a rope is $O(1)$, because the copy shares the tree. For problems about plain text it can save you the whole chapter.
+
+\cppfile{persistent-treap/gnu_rope.hpp}{A text history with the built-in rope}
+
+It is a compiler extension, so it exists only in GCC, and you cannot add sums, hashes or reversal flags. Changing single characters with \code{replace} or reading them one by one with \code{r[i]} is slow compared with an array, because each access walks down a tree. In our test, $100\,000$ insertions of one character into a text of $200\,000$, keeping every version, took a fraction of a second.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Changing a node by accident.} A single \code{a[t].left = ...} outside \code{make} can corrupt old versions. The latest version often still looks right, so test by reading old versions at the end.
+\item \textbf{Pushing flags into shared children.} Copy the children first.
+\item \textbf{Biased coin on the wrong side.} The root comes from $l$ with probability $|l|/(|l|+|r|)$. With the two sizes swapped, merging a single character onto a long text puts the single character on top nearly every time, and the tree becomes a chain.
+\item \textbf{Fair coins.} A coin with probability $\frac12$ is wrong as well, for the same reason: one side can be far larger than the other.
+\item \textbf{Forgetting the length.} Copying can double the text with each operation. Cut the text to the maximum length the problem allows, or check for overflow.
+\end{itemize}
+\end{pitfall}
+
+\needspace{14\baselineskip}
+\begin{problems}
+\prob{CSES}{Range Queries and Copies}{https://cses.fi/problemset/task/1737}{Medium}
+\prob{oj.uz}{Crayfish scrivener}{https://oj.uz/problem/view/IOI12_scrivener}{Medium}
+\prob{AtCoder}{Copy Query}{https://atcoder.jp/contests/abc453/tasks/abc453_g}{Medium}
+\prob{Library Checker}{Persistent Queue}{https://judge.yosupo.jp/problem/persistent_queue}{Medium}
+\prob{Library Checker}{Persistent Range Affine Range Sum}{https://judge.yosupo.jp/problem/persistent_range_affine_range_sum}{Hard}
+\prob{AtCoder}{Not a Graph (statement in Japanese)}{https://atcoder.jp/contests/arc030/tasks/arc030_4}{Hard}
+\end{problems}

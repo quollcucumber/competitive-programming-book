@@ -1,5 +1,6 @@
 #include "persistent-treap/persistent_treap.hpp"
 #include "persistent-treap/persistent_lazy.hpp"
+#include "persistent-treap/gnu_rope.hpp"
 #define CHECK(c) do { if (!(c)) { cerr << "failed line " << __LINE__ << "\n"; exit(1); } } while (0)
 typedef long long ll;
 
@@ -44,6 +45,25 @@ int main() {
             for (size_t k = 0; k < out.size(); k++) CHECK(p.at(root[v], k) == out[k]);
         }
         for (size_t v = 0; v < qr.size(); v++) for (size_t k = 0; k < arr[v].size(); k++) CHECK(q.sum(qr[v], k, k + 1) == arr[v][k]);
+    }
+    for (int it = 0; it < 500; it++) {
+        RopeHistory h; vector<string> text{""};
+        for (int k = 0; k < 40; k++) {
+            string s = text.back(); int n = s.size(), l = rng() % (n + 1);
+            if (rng() % 3) { string add(1 + rng() % 5, 'a' + rng() % 26); h.insert(l, add); s.insert(l, add); }
+            else { int len = rng() % (n - l + 1); h.erase(l, len); s.erase(l, len); }
+            text.push_back(s);
+        }
+        for (size_t v = 0; v < text.size(); v++) {
+            int n = text[v].size(), l = rng() % (n + 1), len = rng() % (n - l + 1);
+            CHECK(h.read(v, 0, n) == text[v] && h.read(v, l, len) == text[v].substr(l, len));
+        }
+    }
+    {
+        auto begin = clock(); RopeHistory h; h.insert(0, string(200000, 'a'));
+        for (int i = 0; i < 100000; i++) h.insert(rng() % 200000, "z");
+        CHECK(h.version.back().size() == 300000 && h.version[1].size() == 200000);
+        cout << "gnu rope " << double(clock() - begin) / CLOCKS_PER_SEC << "s\n";
     }
     for (int e : {8, 12, 16}) {
         FixedPriority f; int t = f.make(0, 12345, 0); for (int i = 0; i < e; i++) t = f.merge(t, t);
