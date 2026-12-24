@@ -1,0 +1,320 @@
+\chapter{Floor Sums, Stern-Brocot and Continued Fractions}\label{ch:floor-sum-stern-brocot}
+\chapterinfo{4}{\chref{gcd-euclid}, \chref{binary-search}}{Floor sum: $O(\log m)$. Search over fractions with numerator and denominator up to $N$: $O(\log N)$ tests}
+
+Three questions about fractions and straight lines:
+\begin{itemize}
+\item How many lattice points (points with integer coordinates) lie under a line, when there are $10^9$ columns?
+\item Which fraction with denominator at most $N$ is the first to pass some test?
+\item Which fraction with denominator at most $N$ is nearest to a given number?
+\end{itemize}
+Trying all columns or all denominators is too slow. All three have solutions with about $\log N$ steps, and in each of them the numbers shrink in the same way as in Euclid's algorithm.
+
+\section{Floor sums}
+
+Given integers $n \ge 0$, $m \ge 1$, $a \ge 0$, $b \ge 0$, compute
+\[ f(n, m, a, b) = \sum_{i=0}^{n-1} \Bigl\lfloor \frac{a i + b}{m} \Bigr\rfloor . \]
+Here $n$ is the number of terms, and $\lfloor z \rfloor$ is $z$ rounded down. The loop takes $n$ steps, and we want this for $n$ and $m$ up to $10^9$.
+
+The term for $i$ counts the integers $y$ with $1 \le y \le (ai + b)/m$. So the sum is the number of lattice points in columns $0, \dots, n-1$ that lie on or below the line $y = (ax + b)/m$ and strictly above the $x$-axis.
+
+\subsection{Step 1: make the line flat and low}
+
+If $a \ge m$, write $a = \lfloor a/m \rfloor\, m + (a \bmod m)$. The first part contributes the integer $\lfloor a/m \rfloor\, i$ to term $i$, so it can be pulled out of the floor. The same works for $b$. Therefore
+\[ f(n, m, a, b) = \frac{n(n-1)}2 \Bigl\lfloor \frac am \Bigr\rfloor + n \Bigl\lfloor \frac bm \Bigr\rfloor + f(n,\, m,\, a \bmod m,\, b \bmod m) . \]
+From here on $a < m$ and $b < m$.
+
+\subsection{Step 2: count by rows}
+
+With $a < m$ the line rises by less than one unit per column, so there are fewer rows than columns. Count the points row by row.
+
+At $x = n$, just after the last column, the line has height $T/m$ with $T = an + b$. So the rows that can contain points are $y = 1, \dots, n'$, where $n' = \lfloor T/m \rfloor$. In row $y$, the point $(i, y)$ is counted when $ai + b \ge my$, that is, $i \ge (my - b)/a$. This bound is positive because $y \ge 1$ and $b < m$. So the row contains the integers $i$ with $(my-b)/a \le i < n$, and their number is
+\[ n - \Bigl\lceil \frac{my - b}a \Bigr\rceil = \Bigl\lfloor n - \frac{my - b}a \Bigr\rfloor = \Bigl\lfloor \frac{T - my}a \Bigr\rfloor , \]
+where $\lceil z \rceil$ rounds up. Number the rows from the top: $y = n' - j$ with $j = 0, \dots, n' - 1$. Since $T = m n' + (T \bmod m)$,
+\[ \Bigl\lfloor \frac{T - m y}a \Bigr\rfloor = \Bigl\lfloor \frac{m j + (T \bmod m)}a \Bigr\rfloor . \]
+This has the same form as the original terms, with $a$ and $m$ exchanged.
+
+\begin{idea}[The floor sum recursion]
+For $a, b < m$, let $T = an + b$. Then
+\[ f(n, m, a, b) = f\bigl(\lfloor T/m \rfloor,\ a,\ m,\ T \bmod m\bigr), \]
+and the right side is $0$ if $\lfloor T/m \rfloor = 0$.
+\end{idea}
+
+\begin{example}[Worked example: $f(6, 7, 5, 3)$]
+\begin{center}
+\begin{tikzpicture}[x=0.75cm,y=0.75cm]
+\draw[->,ink!60] (-0.3,0)--(6.9,0);\draw[->,ink!60] (0,-0.2)--(0,4.9);
+\foreach \x in {0,...,6}{\node[below,font=\scriptsize] at (\x,0){\x};}
+\foreach \y in {1,...,4}{\node[left,font=\scriptsize] at (0,\y){\y};}
+\draw[accent,thick] (0,3/7)--(6.3,{(5*6.3+3)/7});
+\draw[dashed,ink!60] (6,0)--(6,4.714);
+\foreach \x/\h in {1/1,2/1,3/2,4/3,5/4}{\foreach \y in {1,...,\h}{\fill[ink] (\x,\y) circle (2pt);}}
+\foreach \y/\c in {1/5,2/3,3/2,4/1}{\node[font=\scriptsize,leaf] at (7.3,\y){\c};}
+\node[font=\scriptsize,leaf] at (7.3,5){per row};
+\node[anchor=west,text width=5.6cm,font=\small] at (8.4,2.4){The line $y = (5x+3)/7$ and the points under it in columns $0$ to $5$.\\[0.4em]
+By columns:\\ $0+1+1+2+3+4 = 11$.\\[0.3em]
+By rows from the top:\\ $1+2+3+5 = 11$.};
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}
+\item $a = 5$ and $b = 3$ are below $m = 7$. $T = 5 \cdot 6 + 3 = 33 = 4 \cdot 7 + 5$. So $f(6, 7, 5, 3) = f(4, 5, 7, 5)$, whose terms are $\lfloor (7j+5)/5 \rfloor = 1, 2, 3, 5$, the row counts.
+\item $f(4, 5, 7, 5)$: now $7 \ge 5$ and $5 \ge 5$. Pull out $6 \cdot 1 + 4 \cdot 1 = 10$, leaving $f(4, 5, 2, 0)$. $T = 8 = 1 \cdot 5 + 3$, so this is $f(1, 2, 5, 3)$.
+\item $f(1, 2, 5, 3)$: pull out $0 \cdot 2 + 1 \cdot 1 = 1$, leaving $f(1, 2, 1, 1)$. $T = 2 = 1 \cdot 2 + 0$, so this is $f(1, 1, 2, 0)$, which is $0$.
+\end{enumerate}
+The total is $10 + 1 = 11$.
+\end{example}
+
+\cppfile{floor-sum-stern-brocot/floor_sum.hpp}{Floor sum}
+
+Each round replaces the pair $(m, a)$ by $(a \bmod m,\, m)$. That is a step of Euclid's algorithm, so there are $O(\log m)$ rounds (\chref{gcd-euclid}). If $a$ becomes $0$, then $T = b < m$ gives $n' = 0$ and the loop stops before anything is divided by zero.
+
+For negative $a$ or $b$, use the same trick in the other direction. Replace $a$ by its remainder $a' = a - qm$ in $0, \dots, m-1$, where $q = \lfloor a/m \rfloor$ is negative, and add $q\, n(n-1)/2$ to the result. Do the same for $b$.
+
+\section{Weighted floor sums, by walking under the line}
+
+Sometimes the sum has weights, for example $\sum x \cdot y_x$ or $\sum y_x^2$, where $y_x = \lfloor (ax+b)/m \rfloor$. One can redo the algebra for every new weight, but there is a way to do the geometry once and for all.
+
+Follow the line with a path made of two moves, \code{U} (up one unit) and \code{R} (right one unit). Start at height $0$ with $\lfloor b/m \rfloor$ moves \code{U}. Then for $x = 1, \dots, n$, move up until the height is $y_x$ and make one move \code{R}. In the picture above, with $n = 6$, the heights $y_1, \dots, y_6$ are $1, 1, 2, 3, 4, 4$ and the path is
+\[ \texttt{U\,R\,R\,U\,R\,U\,R\,U\,R\,R} . \]
+
+Suppose we keep a small record about any piece of path, and know how to compute the record of two pieces joined together. Then we only need to multiply records in the order given by the path. Joining must be associative, and the empty path must have a record that changes nothing. Such a structure is called a \emph{monoid}. Repeated squaring (\chref{modular-arithmetic}) gives the record of a piece repeated $k$ times in $O(\log k)$ joins.
+
+The path follows Euclid's algorithm as well:
+\begin{enumerate}
+\item If $b \ge m$: the path begins with $\lfloor b/m \rfloor$ copies of \code{U}. Write them down and reduce $b$.
+\item If $a \ge m$: every \code{R} is preceded by $\lfloor a/m \rfloor$ extra copies of \code{U}. So treat $\texttt{U}^{\lfloor a/m \rfloor}\,\texttt{R}$ as a new single move \code{R}, and reduce $a$.
+\item If $a, b < m$: exchange the roles of the two moves. Let $c = y_n$ be the number of \code{U} moves. The $j$-th \code{U} is made for the first $x$ with $ax + b \ge mj$. So the number of \code{R} moves before it is
+\[ \Bigl\lceil \frac{mj - b}a \Bigr\rceil - 1 = \Bigl\lfloor \frac{mj - b - 1}a \Bigr\rfloor = \Bigl\lfloor \frac{m(j-1) + (m-b-1)}a \Bigr\rfloor . \]
+\end{enumerate}
+The middle equality holds because $\lceil z/a \rceil = \lfloor (z - 1)/a \rfloor + 1$ for integers $z$. The last expression is again a line, with slope $m/a$ and $j - 1$ in the place of $x$. So after the first \code{U}, the rest up to the last \code{U} is a path of the same kind, with \code{U} and \code{R} exchanged, $c - 1$ columns, and offset $m - b - 1$. The \code{R} moves before the first \code{U} and after the last one are added separately.
+
+For our example: $c = 4$, no \code{R} comes before the first \code{U}, and $\lfloor (28 - 4)/5 \rfloor = 4$ of them come before the last \code{U}. So the path is \code{U}, then the inner path $\texttt{RRURURU}$, then $6 - 4 = 2$ moves \code{R}.
+
+\cppfile{floor-sum-stern-brocot/floor_monoid.hpp}{Path under a line with any monoid, and a record for three sums}
+
+The record stores, for its piece of path, the number of right moves $x$, the number of up moves $y$, and three sums over the right moves: of the height, of $x$ times the height, and of the height squared. When a piece with $(x_1, y_1)$ is followed by one with $(x_2, y_2)$, every position in the second piece shifts by $x_1$ and every height by $y_1$. So the new sum of heights is $s_1 + s_2 + y_1 x_2$. For the product, expand
+\[ \sum (x_1 + x)(y_1 + y) = \sum xy + x_1 \sum y + y_1 \sum x + x_1 y_1 x_2 , \]
+where the sums run over the right moves of the second piece and $\sum x = 1 + 2 + \dots + x_2$. To handle another weight, change only the record. Note that the sums cover $x = 1, \dots, n$; the column $x = 0$ has to be added by hand if it is needed.
+
+The number of rounds is $O(\log m)$. A power with exponent $k$ costs $O(\log k)$, and the exponents in the middle are quotients of Euclid's algorithm, whose product is at most about $m$. So all powers together cost $O(\log(n + m + a + b))$ joins.
+
+\section{The Stern-Brocot tree}
+
+Now to searching among fractions. Binary search halves an interval, but the midpoint of two fractions has a large denominator. There is a better way to choose a fraction between two others.
+
+\begin{definition}
+The \emph{mediant} of $\frac pq$ and $\frac st$ is $\frac{p+s}{q+t}$.
+\end{definition}
+
+For $\frac pq < \frac st$ the mediant lies strictly between them. Indeed $\frac pq < \frac{p+s}{q+t}$ means $p(q+t) < q(p+s)$, or $pt < qs$, which is the assumption. The other side is similar.
+
+Start with $\frac 01$ and $\frac 10$. The second is not a number, but it plays the role of infinity, and the rules above work for it. Insert the mediant $\frac 11$, then mediants into the two gaps, and so on. The fractions form a binary tree.
+
+\begin{center}
+\begin{tikzpicture}[fr/.style={circle,draw=ink,fill=soft!60,inner sep=1pt,minimum size=0.72cm,font=\small},end/.style={fr,fill=warm!70,draw=accent}]
+\node[end] (z) at (-6.9,0.7){$\frac01$};\node[end] (i) at (6.9,0.7){$\frac10$};
+\node[fr] (1) at (0,0){$\frac11$};
+\node[fr] (2) at (-3.4,-1.1){$\frac12$};\node[fr] (3) at (3.4,-1.1){$\frac21$};
+\node[fr] (4) at (-5.1,-2.3){$\frac13$};\node[fr] (5) at (-1.7,-2.3){$\frac23$};
+\node[fr] (6) at (1.7,-2.3){$\frac32$};\node[fr] (7) at (5.1,-2.3){$\frac31$};
+\foreach \n/\x/\f in {8/-5.95/{\frac14},9/-4.25/{\frac25},10/-2.55/{\frac35},11/-0.85/{\frac34},12/0.85/{\frac43},13/2.55/{\frac53},14/4.25/{\frac52},15/5.95/{\frac41}}{\node[fr] (\n) at (\x,-3.6){$\f$};}
+\foreach \a/\b in {1/2,1/3,2/4,2/5,3/6,3/7,4/8,4/9,5/10,5/11,6/12,6/13,7/14,7/15}{\draw (\a)--(\b);}
+\draw[dashed,ink!50] (z)--(1)--(i);
+\draw[accent,very thick] (1)--(3)--(6)--(12);
+\end{tikzpicture}
+\end{center}
+Read from left to right, the fractions are in increasing order. The thick path goes to $\frac 43$: right, left, left.
+
+\subsection{Why it contains everything}
+
+Call $\frac pq < \frac st$ \emph{neighbours} if $qs - pt = 1$. The starting pair satisfies this: $1 \cdot 1 - 0 \cdot 0 = 1$. If $\frac pq$ and $\frac st$ are neighbours, so are $\frac pq$ and the mediant, because $q(p+s) - p(q+t) = qs - pt = 1$. The same holds for the mediant and $\frac st$. So any two fractions enclosing a gap are always neighbours. A common divisor of $p$ and $q$ would divide $qs - pt = 1$, so every fraction in the tree is in lowest terms.
+
+\begin{lemma}\label{floor-sum-stern-brocot:gap}
+Let $\frac pq < \frac st$ be neighbours, and let $\frac uv$ be any fraction strictly between them. Then $u \ge p + s$ and $v \ge q + t$.
+\end{lemma}
+\begin{proof}
+From $\frac pq < \frac uv$ we get $A = uq - pv \ge 1$, as $A$ is a positive integer. From $\frac uv < \frac st$ we get $B = sv - ut \ge 1$. Now multiply out:
+\[ tA + qB = tuq - tpv + qsv - qut = v(qs - pt) = v, \qquad sA + pB = u(qs - pt) = u . \]
+With $A, B \ge 1$ this gives $v \ge t + q$ and $u \ge s + p$.
+\end{proof}
+
+So the mediant is the \emph{simplest} fraction in its gap: no other has a smaller numerator or a smaller denominator. It also follows that every positive fraction $\frac uv$ is reached. Walk down the tree towards it. As long as it is strictly inside the current gap, $p + s + q + t \le u + v$. The left side grows by at least $1$ per step, so the walk ends after fewer than $u + v$ steps, and it can only end by hitting $\frac uv$.
+
+\section{Searching for a fraction}
+
+Let \code{good} be a test on fractions that is false for small values and true from some point on. We only consider fractions with numerator and denominator at most $N$, and we want the largest one that is not good and the smallest one that is.
+
+Keep neighbours \code{lo} (not good) and \code{hi} (good), starting from $\frac 01$ and $\frac 10$. Test the mediant and replace \code{lo} or \code{hi} by it. Stop when the mediant has a numerator or denominator above $N$. By Lemma~\ref{floor-sum-stern-brocot:gap}, no fraction in the gap satisfies the limits, so \code{lo} and \code{hi} are the answer.
+
+This can take $N$ steps: to reach $\frac 1N$, the walk goes left $N$ times. But $t$ moves in the same direction have a simple result. Moving \code{lo} towards a fixed \code{hi} $t$ times turns $\frac pq$ into $\frac{p + tr}{q + ts}$, where $\code{hi} = \frac rs$. As $t$ grows, the test changes at most once, so we can find the last valid $t$ by doubling the step and then refining (\chref{binary-search}).
+
+\begin{example}[Worked example: around $\sqrt 2$ with $N = 10$]
+The number $\sqrt 2$ is not a fraction, but the test $\frac pq \ge \sqrt 2$ can be done in integers: $p^2 \ge 2q^2$.
+\begin{center}\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+direction & fractions tried & \code{lo} & \code{hi}\\\midrule
+start & & $\frac01$ & $\frac10$\\[0.3em]
+right & $\frac11$ too small, $\frac21$ good & $\frac11$ & $\frac10$\\[0.3em]
+left & $\frac21$ good, $\frac32$ good, $\frac43$ too small & $\frac11$ & $\frac32$\\[0.3em]
+right & $\frac43$ too small, $\frac75$ too small, $\frac{10}7$ good & $\frac75$ & $\frac32$\\[0.3em]
+left & $\frac{10}7$ good, $\frac{17}{12}$ over the limit & $\frac75$ & $\frac{10}7$\\\bottomrule
+\end{tabular}
+\end{center}
+The next mediant is $\frac{17}{12}$ again, so we stop: $\frac 75 < \sqrt 2 < \frac{10}7$, and no fraction with numerator and denominator up to $10$ lies between.
+\end{example}
+
+\cppfile{floor-sum-stern-brocot/stern_brocot.hpp}{Fraction search with $O(\log N)$ calls of the test}
+
+\textbf{Cost.} Call a maximal series of moves in one direction a \emph{run}. After a run to the right, \code{lo} has numerator and denominator at least as large as \code{hi} had, since \code{hi} was added at least once. The next run adds this \code{lo} to \code{hi}. So the sizes grow at least as fast as the Fibonacci numbers from run to run, and there are $O(\log N)$ runs. A run of length $t$ costs about $2\log_2 t$ tests plus a constant. Let the size of a fraction be its numerator plus its denominator. A run of length $t$ adds the larger fraction $t$ times to the smaller one, so the larger size is multiplied by at least $t$. Sizes stay below $2N$, so the product of all run lengths is at most $2N$ and the logarithms add up to $O(\log N)$. In $20\,000$ random searches with $N = 10^9$, our listing never needed more than $169$ tests.
+
+\section{The simplest fraction between two numbers}
+
+Given fractions $\alpha < \beta$, find the fraction strictly between them with the smallest denominator. Among all fractions in the interval, take the one nearest to the root of the Stern-Brocot tree. All others in the interval lie below it in the tree: when the walk first enters the interval, everything in the interval is still inside the current gap. By Lemma~\ref{floor-sum-stern-brocot:gap} it has the smallest numerator \emph{and} the smallest denominator.
+
+Instead of walking, use two facts. Let $k = \lfloor \alpha \rfloor$.
+\begin{itemize}
+\item If $k + 1 < \beta$, the integer $k + 1$ is the answer. Denominator $1$ cannot be beaten, and no smaller integer is above $\alpha$.
+\item Otherwise all candidates are strictly between $k$ and $k + 1$. Write a candidate as $k + \frac 1z$. Then $z$ lies strictly between $\frac 1{\beta - k}$ and $\frac 1{\alpha - k}$. If $z = \frac rs$, then $k + \frac sr$ has denominator $r$, so we want the $z$ with the smallest numerator. That is the same problem for a new interval, because the simplest fraction minimises both.
+\end{itemize}
+If $\alpha = k$ exactly, the new upper bound is infinite and $z$ is the first integer above $\frac 1{\beta-k}$.
+
+\begin{example}[Worked example: between $\frac 57$ and $\frac 34$]
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+interval & $k$ & next interval\\\midrule
+$(\frac57, \frac34)$ & $0$ & $(\frac43, \frac75)$\\[0.3em]
+$(\frac43, \frac75)$ & $1$, and $2 < \frac75$ is false & remove $1$: $(\frac13, \frac25)$, invert: $(\frac52, 3)$\\[0.3em]
+$(\frac52, 3)$ & $2$, and $3 < 3$ is false & remove $2$: $(\frac12, 1)$, invert: $(1, 2)$\\[0.3em]
+$(1, 2)$ & $1$, and $2 < 2$ is false & remove $1$: $(0, 1)$, so $z = 2$\\\bottomrule
+\end{tabular}
+\end{center}
+Go back up: $1 + \frac12 = \frac32$, then $2 + \frac23 = \frac83$, then $1 + \frac38 = \frac{11}8$, then $0 + \frac 8{11} = \frac8{11}$. Here $\frac57$ and $\frac34$ are neighbours ($7 \cdot 3 - 5 \cdot 4 = 1$), and $\frac{8}{11}$ is their mediant, as the lemma says.
+\end{example}
+
+\cppfile{floor-sum-stern-brocot/simplest_between.hpp}{The simplest fraction in an open interval}
+
+\section{Continued fractions}
+
+The step ``remove the integer part, turn upside down'' can be applied to a single number $x$:
+\[ x = a_0 + \cfrac1{a_1 + \cfrac1{a_2 + \cdots}} , \qquad \text{written } [a_0;\, a_1, a_2, \dots] . \]
+This is the \emph{continued fraction} of $x$, and $a_0, a_1, \dots$ are its \emph{coefficients}. For a fraction $\frac pq$ the step sends $\frac pq$ to $\frac q{p \bmod q}$, so the coefficients are the quotients of Euclid's algorithm. They end after $O(\log q)$ steps. For example
+\[ 87 = \mathbf 2 \cdot 32 + 23,\quad 32 = \mathbf 1 \cdot 23 + 9,\quad 23 = \mathbf 2 \cdot 9 + 5,\quad 9 = \mathbf 1 \cdot 5 + 4,\quad 5 = \mathbf 1 \cdot 4 + 1,\quad 4 = \mathbf 4 \cdot 1, \]
+so $\frac{87}{32} = [2;\, 1, 2, 1, 1, 4]$. For an irrational number the coefficients never end.
+
+\subsection{Convergents}
+
+Cutting the continued fraction after $a_k$ gives a fraction $\frac{p_k}{q_k} = [a_0; a_1, \dots, a_k]$, called the $k$-th \emph{convergent}.
+
+\begin{claim}
+Set $p_{-2} = 0$, $q_{-2} = 1$ and $p_{-1} = 1$, $q_{-1} = 0$. Then for $k \ge 0$
+\[ p_k = a_k p_{k-1} + p_{k-2}, \qquad q_k = a_k q_{k-1} + q_{k-2}, \qquad p_k q_{k-1} - p_{k-1} q_k = (-1)^{k-1} . \]
+\end{claim}
+\begin{proof}
+We show by induction on $k$ that $[a_0; \dots, a_{k-1}, z] = \dfrac{z\,p_{k-1} + p_{k-2}}{z\,q_{k-1} + q_{k-2}}$ for every real $z > 0$, with $p$ and $q$ defined by the recurrence. Setting $z = a_k$ then gives the first two formulas. For $k = 0$ the right side is $\frac{z \cdot 1 + 0}{z \cdot 0 + 1} = z$, correct. For the step from $k$ to $k+1$, note that $[a_0; \dots, a_k, z] = [a_0; \dots, a_{k-1}, a_k + \frac 1z]$. By induction this is
+\[ \frac{(a_k + \frac1z) p_{k-1} + p_{k-2}}{(a_k + \frac1z) q_{k-1} + q_{k-2}} = \frac{p_k + \frac1z p_{k-1}}{q_k + \frac1z q_{k-1}} = \frac{z\,p_k + p_{k-1}}{z\,q_k + q_{k-1}} . \]
+For the last formula, insert the recurrence: $p_k q_{k-1} - p_{k-1} q_k = p_{k-2} q_{k-1} - p_{k-1} q_{k-2}$, the negative of the previous value. It starts with $p_{-1} q_{-2} - p_{-2} q_{-1} = 1 = (-1)^{-2}$.
+\end{proof}
+
+This is the Stern-Brocot walk in other notation. The starting values are $\frac 01$ and $\frac 10$. Each coefficient $a_k$ is the length of a run: add the latest convergent $a_k$ times to the one before it. The convergents are the fractions where the walk turns, and they lie alternately below and above $x$. The last formula says that consecutive convergents are neighbours.
+
+For $\frac{87}{32}$ the convergents are $\frac21, \frac31, \frac83, \frac{11}4, \frac{19}7, \frac{87}{32}$.
+\begin{center}
+\begin{tikzpicture}[x=10.5cm,y=0.62cm]
+\draw[accent,thick] (0.71875,0.5)--(0.71875,-5.6);
+\node[above,accent,font=\small] at (0.71875,0.5){$87/32$};
+\foreach \a/\k/\t in {0/0/{2/1},1/1/{3/1},0.66667/2/{8/3},0.75/3/{11/4},0.7142857/4/{19/7}}{
+ \draw[ink!30] (0,-\k)--(1,-\k);\fill[ink] (\a,-\k) circle (2pt);
+ \draw[ink,thick] (\a,-\k)--(0.71875,-\k);
+ \node[font=\small,left] at (-0.03,-\k){$\t$};}
+\node[font=\scriptsize] at (0,-5){2};\node[font=\scriptsize] at (1,-5){3};
+\end{tikzpicture}
+\end{center}
+
+\section{Best approximation}
+
+Which fraction with denominator at most $N$ is nearest to $x = \frac pq$? Walk down the tree towards $x$, now with a limit on the denominator only. If the walk reaches $x$ itself, that is the answer. Otherwise it stops with neighbours $\code{lo} < x < \code{hi}$ whose mediant has a denominator above $N$. No other fraction with denominator at most $N$ lies between them, so the nearest is one of the two.
+
+We can jump there using the coefficients. Take convergents as long as their denominators fit. Suppose $\frac{p_k}{q_k}$ is the last that fits, so the next run, of length $a_{k+1}$, has to be cut short. The largest possible length is
+\[ t = \Bigl\lfloor \frac{N - q_{k-1}}{q_k} \Bigr\rfloor, \qquad \text{ending at} \quad \frac{t\,p_k + p_{k-1}}{t\,q_k + q_{k-1}} . \]
+A fraction of this form is called a \emph{semiconvergent}. It and $\frac{p_k}{q_k}$ are the two ends of the final gap. Compare their distances to $x$ and take the smaller.
+
+\begin{example}[Worked example: near $\frac{87}{32} = 2.71875$]
+The convergent $\frac{19}7$ fits for all three limits below, and $\frac{87}{32}$ does not. The one before is $\frac{11}4$.
+\begin{center}\small
+\begin{tabular}{@{}rrlll@{}}
+\toprule
+$N$ & $t$ & semiconvergent & its distance & answer ($\frac{19}7$ has distance $0.0045$)\\\midrule
+10 & 0 & $\frac{11}{4}$ & $0.0313$ & $\frac{19}7$\\[0.3em]
+12 & 1 & $\frac{19 + 11}{7 + 4} = \frac{30}{11}$ & $0.0085$ & $\frac{19}7$\\[0.3em]
+20 & 2 & $\frac{38 + 11}{14 + 4} = \frac{49}{18}$ & $0.0035$ & $\frac{49}{18}$\\\bottomrule
+\end{tabular}
+\end{center}
+So the answer is not always a convergent, and the semiconvergent is not always better. You have to compare.
+\end{example}
+
+\cppfile{floor-sum-stern-brocot/continued_fraction.hpp}{Continued fractions, convergents and best approximation}
+
+Convergents are very good approximations. If $\frac{p_{k+1}}{q_{k+1}}$ exists, then $x$ lies between it and $\frac{p_k}{q_k}$ (or equals it), and the two are neighbours. So
+\[ \Bigl| x - \frac{p_k}{q_k} \Bigr| \le \Bigl| \frac{p_{k+1}}{q_{k+1}} - \frac{p_k}{q_k} \Bigr| = \frac 1{q_k q_{k+1}} . \]
+
+\section{A look at Pell's equation}
+
+Let $D \ge 2$ be an integer that is not a perfect square. \emph{Pell's equation} asks for integers $x, y \ge 1$ with
+\[ x^2 - D y^2 = 1 . \]
+Dividing by $y^2$ shows that $\frac xy$ must be extremely close to $\sqrt D$. More precisely, $(x - y\sqrt D)(x + y\sqrt D) = 1$ and $x > y \sqrt D$ give
+\[ 0 < \frac xy - \sqrt D = \frac 1{y(x + y\sqrt D)} < \frac 1{2 y^2\sqrt D} < \frac 1{2y^2} . \]
+A theorem of Legendre says that any fraction within $\frac 1{2y^2}$ of a number is one of its convergents. So we can go through the convergents of $\sqrt D$ and take the first that satisfies the equation. Numerators and denominators grow along the way, so the first is the smallest.
+
+The coefficients of $\sqrt D$ can be found without floating point. At each stage the number still to be expanded has the form $\frac{\sqrt D + m}d$ with integers $m$ and $d$, starting from $m = 0$, $d = 1$. Let $a$ be its integer part. Subtract $a$, invert, and multiply top and bottom by $\sqrt D + m'$, where $m' = da - m$:
+\[ \frac 1{\frac{\sqrt D + m}d - a} = \frac d{\sqrt D - m'} = \frac{d\,(\sqrt D + m')}{D - m'^2} = \frac{\sqrt D + m'}{d'}, \qquad d' = \frac{D - m'^2}d . \]
+The division is exact: $d$ divides $D - m^2$ at the start, $m' \equiv -m \pmod d$ keeps $D - m'^2$ divisible by $d$, and $d'$ divides $d d' = D - m'^2$, so the next round works too. The integer part is $a = \lfloor (r + m)/d \rfloor$ with $r = \lfloor \sqrt D \rfloor$, since $\frac{\sqrt D + m}d \ge a$ means $\sqrt D \ge ad - m$, and the right side is an integer.
+
+\begin{example}[Worked example: $x^2 - 7y^2 = 1$]
+\begin{center}\small
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$m$ & $d$ & $a$ & $x$ & $y$ & $x^2 - 7y^2$\\\midrule
+0 & 1 & 2 & 2 & 1 & $-3$\\
+2 & 3 & 1 & 3 & 1 & $2$\\
+1 & 2 & 1 & 5 & 2 & $-3$\\
+1 & 3 & 1 & 8 & 3 & $1$\\\bottomrule
+\end{tabular}
+\end{center}
+The smallest solution is $(8, 3)$: $64 - 63 = 1$.
+\end{example}
+
+\cppfile{floor-sum-stern-brocot/pell.hpp}{Smallest solution of Pell's equation}
+
+From the smallest solution $(x_1, y_1)$ one gets infinitely many: the numbers $x_k, y_k$ in $x_k + y_k \sqrt D = (x_1 + y_1 \sqrt D)^k$ are solutions too, because
+\[ (x + y\sqrt D)(x' + y'\sqrt D) = (xx' + D yy') + (xy' + yx')\sqrt D \]
+and the quantity $x^2 - Dy^2$ of the product is the product of the two quantities. For $D = 2$, $(3 + 2\sqrt2)^2 = 17 + 12\sqrt2$, and $17^2 - 2 \cdot 12^2 = 289 - 288 = 1$.
+
+We have used four facts without proof: Legendre's theorem, that $d$ stays positive, that a solution always exists, and that the powers above give \emph{all} solutions. They are in most textbooks on elementary number theory. Solutions can be huge for small $D$. For $D = 109$ the smallest has $x = 158\,070\,671\,986\,249$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Overflow in the floor sum.} $an + b$ can reach $10^{18}$ for inputs of $10^9$, and the sum itself can be larger than 64 bits if $a$ is much larger than $m$. Check the limits before choosing types.
+\item \textbf{Index ranges.} \code{floorSum} covers $i = 0, \dots, n-1$, while \code{floorPath} covers $x = 1, \dots, n$.
+\item \textbf{Comparing fractions.} Never compare as \code{double}. Two different fractions with denominators near $10^9$ can differ by only $10^{-18}$. Cross-multiply, in \code{\_\_int128} if needed.
+\item \textbf{Walking the tree one step at a time.} It passes all random tests and then takes $10^9$ steps for $\frac 1{10^9}$. Always jump through whole runs.
+\item \textbf{The fraction $\frac 10$.} \code{searchFraction} returns it when nothing is good. The test itself is never called on it.
+\item \textbf{Best approximation is not the last convergent.} Compare with the semiconvergent.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{Codeforces}{Rational Resistance}{https://codeforces.com/problemset/problem/343/A}{1600}
+\prob{AtCoder}{Floor Sum}{https://atcoder.jp/contests/practice2/tasks/practice2_c}{Medium}
+\prob{Library Checker}{Stern-Brocot Tree}{https://judge.yosupo.jp/problem/stern_brocot_tree}{Medium}
+\prob{Kattis}{It's a Mod, Mod, Mod, Mod World}{https://open.kattis.com/problems/itsamodmodmodmodworld}{Medium}
+\prob{Codeforces}{Alice, Bob, Oranges and Apples}{https://codeforces.com/problemset/problem/585/C}{2400}
+\prob{AtCoder}{Nearest Fraction}{https://atcoder.jp/contests/abc333/tasks/abc333_g}{Hard}
+\prob{Library Checker}{Rational Approximation}{https://judge.yosupo.jp/problem/rational_approximation}{Hard}
+\prob{AtCoder}{Training}{https://atcoder.jp/contests/arc123/tasks/arc123_e}{Hard}
+\prob{SPOJ}{Yet Another Equation}{https://www.spoj.com/problems/EQU2/}{Hard}
+\prob{AtCoder}{Popcount Sum}{https://atcoder.jp/contests/abc283/tasks/abc283_h}{Hard}
+\prob{Library Checker}{Min of Mod of Linear}{https://judge.yosupo.jp/problem/min_of_mod_of_linear}{Very hard}
+\prob{Codeforces}{Fedya the Potter}{https://codeforces.com/problemset/problem/1098/E}{3400}
+\end{problems}
