@@ -1,0 +1,188 @@
+\chapter{Flows with Lower Bounds}\label{ch:flow-lower-bounds}
+\chapterinfo{4}{\chref{max-flow}, \chref{min-cost-flow} for the last section}{One or two maximum flows on a graph with $V+2$ vertices and at most $E+V+1$ edges}
+
+\tikzset{lbv/.style={circle,draw=ink,fill=white,minimum size=0.72cm,inner sep=0pt,font=\small},
+ lbe/.style={-{Stealth[length=2mm]},draw=ink!75},lbl/.style={font=\scriptsize,fill=white,inner sep=1.2pt},
+ lbhelp/.style={lbe,draw=leaf,dashed},lbhot/.style={lbe,draw=accent,very thick}}
+
+In an ordinary flow problem every edge has an upper limit, and sending nothing at all is always allowed. Some problems also insist on a minimum: every shift needs at least two people, every street has to be cleaned at least once, every machine must run at least three hours. Then even the question whether a legal flow exists is not trivial.
+
+This chapter reduces such problems to the ordinary maximum flow of \chref{max-flow}. We have a directed graph with $V$ vertices and $E$ edges. Each edge $e$ has a \emph{lower bound} $l_e$ and an \emph{upper bound} $h_e$, with $0 \le l_e \le h_e$, and the flow $f_e$ on it must satisfy $l_e \le f_e \le h_e$. We write the bounds as $[l_e, h_e]$.
+
+\section{Circulations first}
+
+It is easiest to begin without a source and a sink. A \emph{circulation} is a flow in which \emph{every} vertex sends out exactly as much as it receives. The flow runs around in circles. The question is whether there is a circulation that respects all the bounds.
+
+Since $l_e$ units have to run over edge $e$ in any case, send them right away. What is still open is the additional amount $g_e = f_e - l_e$, which may be anything from $0$ to $h_e - l_e$. That is an ordinary capacity.
+
+The forced units, however, need not balance at the vertices. For each vertex $v$, let
+\[ x(v) = (\text{sum of } l_e \text{ over edges into } v) - (\text{sum of } l_e \text{ over edges out of } v). \]
+If $x(v) > 0$, the forced units bring in $x(v)$ more than they take away, so the additional flow $g$ has to carry these $x(v)$ units away from $v$. If $x(v) < 0$, then $g$ has to bring $-x(v)$ units to $v$.
+
+\begin{idea}
+Let a new source $S$ and a new sink $T$ take care of the imbalance. For $x(v) > 0$ add an edge $S \to v$ with capacity $x(v)$. For $x(v) < 0$ add an edge $v \to T$ with capacity $-x(v)$. Give each original edge the capacity $h_e - l_e$. A legal circulation exists exactly when the maximum flow from $S$ to $T$ fills all edges at $S$.
+\end{idea}
+
+Each $l_e$ is added once and subtracted once in the numbers $x(v)$, so they add up to 0. The capacities at $S$ therefore have the same sum as the capacities at $T$, and filling one group fills the other.
+
+\begin{claim}\label{flow-lower-bounds:equiv}
+Legal circulations $f$ correspond one to one to flows $g$ from $S$ to $T$ that fill all new edges, by $f_e = g_e + l_e$ on the original edges.
+\end{claim}
+\begin{proof}
+The bounds agree: $l_e \le f_e \le h_e$ says the same as $0 \le g_e \le h_e - l_e$. For the balance of a vertex $v$, the inflow minus the outflow of $f$ on original edges is the same quantity for $g$, plus $x(v)$. So $f$ is balanced at $v$ exactly when $g$ has inflow minus outflow equal to $-x(v)$ on the original edges. If $x(v) > 0$, this means that $x(v)$ more units leave than arrive, which is the case exactly when $S \to v$ delivers $x(v)$ units. If $x(v) < 0$, the same holds with $v \to T$. If $x(v) = 0$, it is ordinary conservation.
+\end{proof}
+
+\begin{example}
+On the left are the bounds. The forced units are 1 on $1 \to 2$, 2 on $2 \to 3$ and 1 on $1 \to 3$.
+
+\begin{center}
+\begin{tikzpicture}[x=1.4cm,y=1.35cm]
+\node[lbv] (1) at (0,0){1};\node[lbv] (2) at (2.2,0){2};\node[lbv] (3) at (1.1,-1.7){3};
+\draw[lbe] (1)--node[lbl]{$[1,3]$}(2);\draw[lbe] (2)--node[lbl]{$[2,4]$}(3);
+\draw[lbe] (3) to[bend left=22] node[lbl]{$[0,4]$}(1);\draw[lbe] (1) to[bend left=22] node[lbl]{$[1,2]$}(3);
+\begin{scope}[xshift=6.6cm]
+\node[lbv] (1) at (0,0){1};\node[lbv] (2) at (2.2,0){2};\node[lbv] (3) at (1.1,-1.7){3};
+\node[lbv] (T) at (1.1,1.15){$T$};\node[lbv] (S) at (3.4,-1.7){$S$};
+\draw[lbe] (1)--node[lbl]{1/2}(2);\draw[lbe] (2)--node[lbl]{0/2}(3);
+\draw[lbe] (3) to[bend left=22] node[lbl]{3/4}(1);\draw[lbe] (1) to[bend left=22] node[lbl]{0/1}(3);
+\draw[lbhelp] (S)--node[lbl]{3/3}(3);\draw[lbhelp] (1)--node[lbl]{2/2}(T);\draw[lbhelp] (2)--node[lbl]{1/1}(T);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The imbalances are $x(1) = 0 - (1 + 1) = -2$, $x(2) = 1 - 2 = -1$ and $x(3) = 2 + 1 = 3$. This gives the dashed edges on the right, where each edge shows flow/capacity. Three units leave $S$ and go over $3 \to 1$. Two of them end in $T$, and one continues over $1 \to 2$ to $T$. All dashed edges are full.
+
+Adding back the forced units gives $f = 2$ on $1 \to 2$, $2$ on $2 \to 3$, $3$ on $3 \to 1$ and $1$ on $1 \to 3$. Vertex 1 receives 3 and sends $2 + 1$, vertex 2 receives 2 and sends 2, and vertex 3 receives $2 + 1$ and sends 3.
+\end{example}
+
+\subsection{When there is none}
+
+Change the upper bound of $3 \to 1$ in the example to 2. Vertex 3 now receives at least $2 + 1 = 3$ units and can send away at most 2, so there is no circulation. This kind of argument, applied to sets of vertices, is the only reason for failure.
+
+\begin{theorem}[Hoffman]
+A legal circulation exists exactly when for every set $X$ of vertices the sum of the lower bounds of the edges that enter $X$ is at most the sum of the upper bounds of the edges that leave $X$.
+\end{theorem}
+\begin{proof}
+The condition is necessary, because in a circulation the flow into $X$ equals the flow out of $X$.
+
+Now suppose that there is no legal circulation. Then the maximum flow from $S$ to $T$ is smaller than the total capacity at $S$. By the max-flow min-cut theorem there is a cut of that smaller capacity. Let $X$ be the original vertices on the side of $S$. The cut pays $x(v)$ for vertices $v$ outside $X$ with $x(v) > 0$, pays $-x(v)$ for vertices of $X$ with $x(v) < 0$, and pays $h_e - l_e$ for each edge that leaves $X$. The total capacity at $S$ is the sum of all positive $x(v)$. Subtracting the first kind of payment from it leaves the positive $x(v)$ inside $X$. So ``cut smaller than total'' becomes
+\[ \sum_{e \text{ leaves } X} (h_e - l_e) \;<\; \sum_{v \in X} x(v). \]
+The right side is the sum of $l_e$ over edges entering $X$ minus the sum of $l_e$ over edges leaving $X$, since edges inside $X$ cancel. Adding the $l_e$ of the leaving edges to both sides gives $\sum_{\text{leaves}} h_e < \sum_{\text{enters}} l_e$, so $X$ violates the condition.
+\end{proof}
+
+A minimum cut thus shows \emph{why} the bounds cannot be met, which is useful if a problem asks for a reason.
+
+\section{A source and a sink}
+
+Now let there be a source $s$ and a sink $t$, which do not have to balance. Any flow from $s$ to $t$ becomes a circulation if what arrives at $t$ is carried back to $s$. So add an edge $t \to s$ with bounds $[0, \infty]$ and look for a circulation. The value of the flow is the amount on the added edge.
+
+This finds \emph{some} legal flow. For the largest or smallest one, continue from there.
+
+\subsection{Maximum flow}
+
+Take a legal flow $f$ of value $F$ and ask what can still be changed. The flow on an edge may go up by $h_e - f_e$ and down by $f_e - l_e$. That is an ordinary residual graph, except that the undo edges stop at the lower bound and not at 0. It is exactly the residual graph left behind by the computation above, because there an undo edge has capacity $g_e = f_e - l_e$.
+
+So remove the edge $t \to s$ and search for augmenting paths from $s$ to $t$ in the same network. The final value is $F$ plus the amount added.
+
+The helper vertices do not get in the way. All edges out of $S$ are full and all edges into $T$ are full. So no path can leave $S$ or enter $T$, and hence no path from $s$ to $t$ passes through either of them.
+
+\subsection{Minimum flow}
+
+To make the value smaller, push flow \emph{from $t$ to $s$} in the residual graph. A unit sent backwards cancels a unit that went forwards. The smallest value is $F$ minus the maximum flow from $t$ to $s$, again after removing the added edge.
+
+Both statements need the same argument as in the ordinary case. Suppose that the search from $s$ no longer reaches $t$, and let $A$ be the set it reaches and $B$ the rest. Then all edges from $A$ to $B$ are at their upper bounds, and all edges from $B$ to $A$ are at their lower bounds. The flow crossing from $A$ to $B$ minus the flow crossing back is the value, and no legal flow can make this difference larger. This gives a version of max-flow min-cut with lower bounds, provided that a legal flow exists:
+\begin{align*}
+\text{largest value} &= \min_{(A,B)} \Bigl(\sum_{A \to B} h_e - \sum_{B \to A} l_e\Bigr), &
+\text{smallest value} &= \max_{(A,B)} \Bigl(\sum_{A \to B} l_e - \sum_{B \to A} h_e\Bigr).
+\end{align*}
+Here $(A, B)$ runs over all splits of the vertices with $s$ in $A$ and $t$ in $B$. The second formula follows from the first by exchanging the roles of $s$ and $t$.
+
+\begin{example}
+All bounds are in the first picture. The second shows a legal flow of value 2, as the circulation step may return it.
+
+\begin{center}
+\begin{tikzpicture}[x=1.95cm,y=1.15cm]
+\newcommand{\lbpic}[6]{\node[lbv] (s) at (0,0){$s$};\node[lbv] (a) at (1,1){$a$};\node[lbv] (b) at (1,-1){$b$};\node[lbv] (t) at (2,0){$t$};
+\draw[lbe] (s)--node[lbl]{#1}(a);\draw[lbe] (s)--node[lbl]{#2}(b);\draw[lbe] (a)--node[lbl]{#3}(b);\draw[lbe] (a)--node[lbl]{#4}(t);\draw[lbe] (b)--node[lbl]{#5}(t);
+\node[font=\small] at (1,-1.65){#6};}
+\lbpic{$[1,4]$}{$[0,3]$}{$[0,3]$}{$[0,3]$}{$[1,5]$}{bounds}
+\begin{scope}[xshift=5.4cm]\lbpic{1}{1}{0}{1}{1}{legal, value 2}\end{scope}
+\begin{scope}[yshift=-4.2cm]\lbpic{4}{3}{1}{3}{4}{largest, value 7}\end{scope}
+\begin{scope}[xshift=5.4cm,yshift=-4.2cm]\lbpic{1}{0}{1}{0}{1}{smallest, value 1}\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Largest.} The path $s \to a \to t$ takes 2 more units, $s \to b \to t$ takes 2 more, and $s \to a \to b \to t$ takes 1 more. Both edges out of $s$ are then full, and the value is $2 + 5 = 7$.
+
+\textbf{Smallest.} Search from $t$. The edge $b \to t$ carries its lower bound of 1, so it cannot be reduced. The edge $a \to t$ can go from 1 to 0, which leads to $a$. The edge $s \to a$ is at its lower bound as well, but $a \to b$ has room, and $s \to b$ can go from 1 to 0. The path $t \to a \to b \to s$ removes one unit from the value. Now the single unit on $s \to a \to b \to t$ satisfies both lower bounds.
+
+The formula agrees: with $A = \{s\}$ the smallest value is at least $1 + 0 = 1$.
+\end{example}
+
+\cppfile{flow-lower-bounds/bounded_flow.hpp}{Circulation, legal flow, largest and smallest flow}
+
+The $k$-th call of \code{addEdge} (counting from 0) creates the network edges $2k$ and $2k+1$, so \code{flowOn(k)} finds the additional flow there and adds the forced part. The helper edges come later and do not disturb the numbering.
+
+All edges $S \to v$ from different forced units are merged into one per vertex. Adding two helper edges for every original edge would be correct as well, but it makes the network three times as large.
+
+\section{Models that need lower bounds}
+
+\subsection{Rounding a table}
+
+A table of real numbers is given with its row sums and column sums and its grand total. We want to round every entry, every sum and the total to a neighbouring whole number, up or down, so that the sums are still right. Rounding each number to the nearest integer usually breaks the sums.
+
+Make a vertex for each row and each column. Money flows from $s$ through the rows, through the columns, to $t$. The edge from row $i$ to column $j$ carries the rounded entry and gets the bounds $[\lfloor a_{ij} \rfloor, \lceil a_{ij} \rceil]$, where $\lfloor z \rfloor$ and $\lceil z \rceil$ are $z$ rounded down and up. The edge from $s$ to row $i$ carries the row sum with its two neighbours as bounds. Columns and the edge $t \to s$ for the grand total are treated in the same way.
+
+\begin{center}\small
+\begin{tabular}{@{}cc|c@{}}
+1.4 & 2.3 & 3.7\\
+0.8 & 1.6 & 2.4\\\hline
+2.2 & 3.9 & 6.1
+\end{tabular}
+\qquad$\longrightarrow$\qquad
+\begin{tabular}{@{}cc|c@{}}
+1 & 3 & 4\\
+1 & 1 & 2\\\hline
+2 & 4 & 6
+\end{tabular}
+\end{center}
+
+A solution always exists. The original table itself is a legal circulation, only not in whole numbers. So the condition in Hoffman's theorem holds. Then the maximum flow from $S$ to $T$ fills all helper edges, and since all capacities are whole numbers, there is such a flow in whole numbers.
+
+\subsection{Everything at least once}
+
+In a graph without cycles, how few walks do we need so that every edge is used at least once? Walks may start and end anywhere and may share edges. Give each edge the bounds $[1, \infty]$, add edges from $s$ to every vertex and from every vertex to $t$ with bounds $[0, \infty]$, and compute the smallest flow. If the task is to visit each \emph{vertex}, split it in two and put the bounds $[1, \infty]$ on the inner edge.
+
+\subsection{Numbers within a range}
+
+Choose some of the edges of a bipartite graph so that each vertex $v$ has at least $p_v$ and at most $q_v$ chosen edges. The edges between the groups get $[0,1]$, and the edges at $s$ and $t$ get $[p_v, q_v]$. The smallest and largest flows give the smallest and largest numbers of chosen edges.
+
+\section{With costs}
+
+Suppose each unit on edge $e$ also costs $w_e$, and we want the cheapest legal circulation. The forced units cost $\sum_e l_e w_e$, whatever we do. The additional flow is a flow from $S$ to $T$ that fills all helper edges, with cost $w_e$ on the original edges and 0 on the helpers. So run the minimum cost maximum flow of \chref{min-cost-flow} from $S$ to $T$. If it fills the helper edges, the answer is the sum of the two costs. If the network has negative cycles, treat them as described there.
+
+For a cheapest flow from $s$ to $t$ of any value, add $t \to s$ with bounds $[0, \infty]$ and cost 0. For the value $F$, use the bounds $[F, F]$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Leaving the edge $t \to s$ in place.} If it stays during the second maximum flow, its undo edge gives a direct route from $s$ to $t$. The code returns its flow as the value and sets both of its directions to 0.
+\item \textbf{Starting again from zero.} The second search must continue from the legal flow. A fresh maximum flow ignores the lower bounds.
+\item \textbf{Sums at $S$ that overflow.} Lower bounds of many edges add up at one vertex. Use \code{long long}.
+\item \textbf{Flows with negative value.} If edges enter $s$ or leave $t$, legal flows may exist only with a negative value, meaning that more returns to $s$ than leaves it. The edge $t \to s$ does not find these. If they are allowed in your problem, add the edge $s \to t$ with bounds $[0,\infty]$ to the circulation too, and subtract its flow from the value.
+\item \textbf{Reading the additional flow as the flow.} When you print the solution, add $l_e$ back.
+\end{itemize}
+\end{pitfall}
+
+\needspace{17\baselineskip}
+\begin{problems}
+\prob{Kattis}{Budget}{https://open.kattis.com/problems/budget}{Medium}
+\prob{Codeforces}{Madoka and The First Session}{https://codeforces.com/problemset/problem/1717/F}{2500}
+\prob{Library Checker}{Minimum Cost b-flow}{https://judge.yosupo.jp/problem/min_cost_b_flow}{Hard}
+\prob{Codeforces}{MCF}{https://codeforces.com/problemset/problem/1766/F}{2800}
+\prob{Codeforces}{Red-Blue Graph}{https://codeforces.com/problemset/problem/1288/F}{2900}
+\prob{Codeforces}{Incorrect Flow}{https://codeforces.com/problemset/problem/708/D}{2900}
+\prob{Codeforces}{Maximum Flow}{https://codeforces.com/problemset/problem/843/E}{3000}
+\prob{Codeforces}{Captain America}{https://codeforces.com/problemset/problem/704/D}{3100}
+\prob{Codeforces}{Parametric Circulation}{https://codeforces.com/problemset/problem/925/F}{3100}
+\prob{Codeforces}{Showing Off}{https://codeforces.com/problemset/problem/1416/F}{3300}
+\end{problems}

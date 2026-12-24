@@ -5,7 +5,7 @@ using namespace std;
 #include "max-flow/dinic.hpp"
 
 // Edges carry between lo and hi units. Build one object per question and call
-// exactly one of circulation, maxFlow, minFlow on it.
+// exactly one of its functions circulation, feasible, maxFlow, minFlow.
 struct BoundedFlow {
     int n, S, T;                              // S and T are the helper vertices
     Dinic net;
