@@ -1,0 +1,304 @@
+\chapter{Slope Trick}\label{ch:slope-trick}
+\chapterinfo{5}{\chref{heaps}, \chref{dp-introduction}, \chref{small-to-large}}{$O(\log n)$ per operation on a function with $n$ breakpoints; $O(n\log^2 n)$ on a tree}
+
+In some DPs the state contains a number that can be anywhere up to $10^9$. A table is impossible. But if we look at one row of the table as a function of that number, it is often made of a few straight pieces and shaped like a bowl. Slope trick stores such a function by the places where its slope changes, and performs a whole DP transition by moving a few of these places. Two heaps are usually enough.
+
+\section{Repairing a sequence}
+
+We are given integers $a_0,\dots,a_{n-1}$. We want integers $b_0 \le b_1 \le \dots \le b_{n-1}$ that are as close to them as possible: minimise $\sum_i |b_i - a_i|$.
+
+Let $f_i(x)$ be the smallest cost for the first $i+1$ elements when $b_i = x$. For $i > 0$ the previous value $y = b_{i-1}$ may be anything up to $x$, so
+\begin{equation}\label{slope-trick:rec}
+f_0(x) = |x - a_0|, \qquad f_i(x) = |x - a_i| + \min_{y \le x} f_{i-1}(y).
+\end{equation}
+The answer is the smallest value of $f_{n-1}$. With $V$ possible values, a table takes $O(nV)$. For $V = 10^9$ we have to treat $f_i$ as one object. Two operations turn $f_{i-1}$ into $f_i$:
+\begin{itemize}
+\item replace $f(x)$ by its \emph{prefix minimum} $\min_{y\le x} f(y)$;
+\item add $|x-a|$ for some number $a$.
+\end{itemize}
+We need a way of storing $f$ in which both are cheap.
+
+\section{Storing a function by its breakpoints}
+
+All functions here are \emph{piecewise linear} and \emph{convex}. The first means that the graph consists of straight pieces. The second means that the slope never decreases from left to right. All our slopes are integers. A \emph{breakpoint} is an $x$ where the slope goes up. If it goes up by $2$ at one place, we list that place twice.
+
+Suppose the slope is negative on the far left and positive on the far right. Then there is a lowest piece in between, possibly just one point. Split the breakpoints there. Let $L$ hold those on the left and $R$ those on the right.
+
+\begin{idea}
+Store the lowest value $m$ and the two lists of breakpoints. They determine the function:
+\begin{equation}\label{slope-trick:form}
+f(x) = m + \sum_{l\in L} \max(0,\, l-x) + \sum_{r\in R} \max(0,\, x-r), \qquad \text{every } l \le \text{ every } r.
+\end{equation}
+\end{idea}
+
+Each term is a \emph{ramp}: flat on one side and with slope $1$ on the other. Walking left from the lowest piece, each $l$ we pass makes the graph one step steeper. The same happens with each $r$ on the way right. Between the largest $l$, called $l^*$, and the smallest $r$, called $r^*$, every ramp is zero and $f(x) = m$. That whole interval $[l^*, r^*]$ is where $f$ is lowest. If $L$ is empty we set $l^* = -\infty$, and if $R$ is empty $r^* = +\infty$.
+
+\begin{center}
+\begin{tikzpicture}[x=0.85cm,y=0.3cm,font=\small]
+\draw[-{Stealth},ink!60] (-0.6,0)--(11,0) node[right]{$x$};
+\draw[ink,very thick] (-0.3,12.6)--(1,8.7)--(3,4.7)--(4,3.7);
+\draw[accent,line width=2.2pt] (4,3.7)--(7,3.7);
+\draw[ink,very thick] (7,3.7)--(9,5.7)--(10.6,8.9);
+\foreach \x/\y/\l in {1/8.7/l,3/4.7/l,4/3.7/{l^*},7/3.7/{r^*},9/5.7/r}{\draw[ink!45,densely dotted] (\x,\y)--(\x,0);\fill[ink] (\x,\y) circle (1.8pt);\node[below] at (\x,0){$\l$};}
+\node[anchor=west,font=\footnotesize] at (0.6,11){slope $-3$};\node[anchor=west,font=\footnotesize] at (2.2,7){$-2$};\node[anchor=west,font=\footnotesize] at (3.6,5){$-1$};
+\node[accent] at (5.5,2.3){lowest value $m$};\node[font=\footnotesize] at (7.6,5.6){$1$};\node[font=\footnotesize] at (9.4,8){$2$};
+\end{tikzpicture}
+\end{center}
+
+We only ever need the \emph{largest} element of $L$ and the \emph{smallest} of $R$. So $L$ is a max-heap and $R$ is a min-heap.
+
+\section{Adding a ramp}\label{slope-trick:adding}
+
+Since $|x-a| = \max(0,x-a) + \max(0,a-x)$, it is enough to know how to add one ramp. Take the rising ramp $\max(0, x-a)$.
+
+If $a \ge l^*$, put $a$ into $R$. Formula \eqref{slope-trick:form} still holds, and so does the condition that every $l$ is at most every $r$. The lowest value does not change.
+
+If $a < l^*$, putting $a$ into $R$ would break that condition. The following identity repairs it.
+
+\begin{claim}\label{slope-trick:swap}
+If $a \le l$, then for all $x$
+\[ \max(0,\, l-x) + \max(0,\, x-a) = (l-a) + \max(0,\, a-x) + \max(0,\, x-l). \]
+\end{claim}
+\begin{proof}
+For $x < a$ both sides are $l-x$. For $a \le x \le l$ both are $l-a$. For $x > l$ both are $x-a$.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[x=0.68cm,y=0.5cm,font=\small]
+\draw[-{Stealth},ink!60] (-0.5,0)--(6.3,0) node[right]{$x$};
+\draw[accent,thick] (-0.4,4.4)--(4,0)--(6,0);\draw[leaf,thick] (-0.4,0.08)--(1.5,0.08)--(6,4.5);
+\node[below] at (1.5,0){$a$};\node[below] at (4,0){$l$};\node at (2.8,-1.7){the two ramps overlap};
+\begin{scope}[xshift=6.1cm]
+\draw[-{Stealth},ink!60] (-0.5,0)--(6.3,0) node[right]{$x$};
+\draw[ink,very thick] (-0.4,4.4)--(1.5,2.5)--(4,2.5)--(6,4.5);\draw[{Stealth}-{Stealth},accent] (2.1,0.05)--(2.1,2.4) node[midway,right,font=\scriptsize,inner sep=2pt]{$l-a$};
+\draw[ink!45,densely dotted] (1.5,2.5)--(1.5,0) (4,2.5)--(4,0);
+\node[below] at (1.5,0){$a$};\node[below] at (4,0){$l$};\node at (2.8,-1.7){their sum: ramps swapped, base raised};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Use it with $l = l^*$. The falling ramp at $l^*$ and the new rising ramp at $a$ become a constant $l^*-a$, a falling ramp at $a$ and a rising ramp at $l^*$. So $m$ grows by $l^*-a$, $a$ goes into $L$, and $l^*$ moves from $L$ to $R$. Everything left in $L$ is at most $l^*$, and everything in $R$ was already at least $l^*$, so the condition holds.
+
+Both cases are covered by one procedure: \emph{add $\max(0,\,l^*-a)$ to $m$, push $a$ into $L$, then move the largest element of $L$ to $R$.} When $a \ge l^*$, the element that moves is $a$ itself. A falling ramp $\max(0,a-x)$ is handled in the mirrored way: add $\max(0,\,a-r^*)$ to $m$, push $a$ into $R$, and move the smallest element of $R$ to $L$.
+
+\begin{example}
+Start from $f = 0$ with empty heaps and add $|x-3|$, $|x-6|$ and $|x-1|$.
+\begin{center}\small
+\begin{tabular}{@{}lccl@{}}
+\toprule
+after adding & $m$ & $L$ & $R$\\\midrule
+$|x-3|$ & 0 & 3 & 3\\
+$|x-6|$ & 3 & 3, 3 & 6, 6\\
+$|x-1|$, rising half & 5 & 3, 1 & 3, 6, 6\\
+$|x-1|$, falling half & 5 & 3, 1, 1 & 3, 6, 6\\\bottomrule
+\end{tabular}
+\end{center}
+For $|x-6|$, the rising ramp goes straight into $R$, giving $R = \{3,6\}$. The falling ramp at $6$ meets $r^* = 3$. It costs $6-3 = 3$, and $3$ moves to $L$.
+
+\begin{center}
+\begin{tikzpicture}[x=0.42cm,y=0.21cm,font=\footnotesize]
+\foreach \k/\pts/\lo/\hi/\h/\t in {0/{(0,3)--(3,0)--(7,4)}/3/3/0/{$|x-3|$},1/{(0,9)--(3,3)--(6,3)--(7,5)}/3/6/3/{$+\,|x-6|$},2/{(0,10)--(1,7)--(3,5)--(6,8)--(7,11)}/3/3/5/{$+\,|x-1|$}}{
+\begin{scope}[xshift=\k*4.2cm]
+\draw[-{Stealth},ink!60] (-0.4,0)--(7.8,0);\foreach \x in {1,3,6}{\draw[ink!50] (\x,0.25)--(\x,-0.25) node[below]{\x};}
+\draw[ink,very thick] \pts;\draw[accent,line width=2.4pt,line cap=round] (\lo,\h)--(\hi,\h);\node at (3.5,-3.4){\t};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+At the end $l^* = r^* = 3$, so $f$ is lowest at $3$, with value $5$. Directly: $|3-3|+|3-6|+|3-1| = 5$. The point $3$ is the median of $1,3,6$. What we have built is in fact the usual two-heap running median.
+\end{example}
+
+\section{Minimum over a prefix}
+
+Let $g(x) = \min_{y\le x} f(y)$. To the left of $l^*$ the function $f$ is still going down, so the best $y$ is $x$ itself and $g = f$. From $l^*$ on, we can always choose $y = l^*$, and $g(x) = m$. So $g$ is $f$ with the climbing part cut off. The change to the data is: \emph{empty $R$}.
+
+\begin{center}
+\begin{tikzpicture}[x=0.55cm,y=0.25cm,font=\small]
+\draw[-{Stealth},ink!60] (-0.5,0)--(11,0) node[right]{$x$};
+\draw[ink!40,very thick] (6,2.5)--(8,4.5)--(9.7,7.9);\node[ink!60,anchor=west] at (9.1,5.6){$f$};
+\draw[accent,line width=2pt] (0,10.5)--(2,4.5)--(4,2.5)--(10.6,2.5);\node[accent,anchor=west] at (1.2,8){$g$};
+\draw[ink!45,densely dotted] (4,2.5)--(4,0) (6,2.5)--(6,0);\node[below] at (4,0){$l^*$};\node[below] at (6,0){$r^*$};
+\end{tikzpicture}
+\end{center}
+
+By symmetry, $\min_{y\ge x} f(y)$ empties $L$.
+
+Now \eqref{slope-trick:rec} takes two short steps per element: empty $R$, then add $|x-a_i|$. As $R$ is always empty when we add, we never need to build it. With $R$ empty, the falling half puts $a$ into $L$ and costs nothing. The rising half puts another $a$ into $L$, adds $l^* - a$ and removes the largest element. That leaves one heap:
+
+\begin{quote}
+push $a_i$ twice; add $(\text{largest} - a_i)$ to the cost; remove the largest.
+\end{quote}
+
+\cppfile{slope-trick/monotone_fit.hpp}{Closest non-decreasing sequence}
+
+\section{Getting the sequence back}
+
+Let $p_i$ be the value of $l^*$ after step $i$. It is a lowest point of $f_i$, that is, a best choice of $b_i$ if the array ended there. For the last element we take $b_{n-1} = p_{n-1}$. Going backwards, once $b_{i+1}$ is known we need the best $b_i \le b_{i+1}$ for $f_i$. If $p_i \le b_{i+1}$, take $p_i$. Otherwise $f_i$ is still going down on the whole allowed range, since it is convex and the range is left of a lowest point. Then the best choice is the right end, $b_{i+1}$. In both cases $b_i = \min(p_i, b_{i+1})$.
+
+\begin{example}
+Take $a = [3,1,5,2,2]$.
+\begin{center}\small
+\begin{tabular}{@{}cclccll@{}}
+\toprule
+$i$ & $a_i$ & $L$ after pushing twice & added cost & total & $L$ after removing & $p_i$\\\midrule
+0 & 3 & 3, 3 & 0 & 0 & 3 & 3\\
+1 & 1 & 3, 1, 1 & 2 & 2 & 1, 1 & 1\\
+2 & 5 & 5, 5, 1, 1 & 0 & 2 & 5, 1, 1 & 5\\
+3 & 2 & 5, 2, 2, 1, 1 & 3 & 5 & 2, 2, 1, 1 & 2\\
+4 & 2 & 2, 2, 2, 2, 1, 1 & 0 & 5 & 2, 2, 2, 1, 1 & 2\\\bottomrule
+\end{tabular}
+\end{center}
+Going back: $b_4 = 2$, $b_3 = 2$, $b_2 = \min(5,2) = 2$, $b_1 = \min(1,2) = 1$, $b_0 = \min(3,1) = 1$. The sequence $1,1,2,2,2$ costs $2+0+3+0+0 = 5$, as promised.
+\end{example}
+
+The total time is $O(n\log n)$. All breakpoints are input values, which also shows that some best solution uses only numbers from the input.
+
+\section{Limited steps: shifting the two sides}
+
+Replace $b_i \le b_{i+1}$ by the more general rule $lo \le b_{i+1} - b_i \le hi$, for given numbers $lo \le hi$. The step from $f$ to the next element is now a minimum over a window:
+\[ g(x) = \min_{x-hi\,\le\,y\,\le\,x-lo} f(y). \]
+
+\begin{claim}
+$g$ has the same lowest value $m$, every $l \in L$ becomes $l + lo$, and every $r \in R$ becomes $r + hi$.
+\end{claim}
+\begin{proof}
+If the window $[x-hi,\, x-lo]$ meets $[l^*, r^*]$, then $g(x) = m$. This happens exactly when $l^* + lo \le x \le r^* + hi$. For smaller $x$ the whole window is to the left of $l^*$, where $f$ goes down, so the best $y$ is the right end and $g(x) = f(x-lo)$. There the $R$ ramps are zero, and each ramp $\max(0,\, l-(x-lo))$ is a falling ramp at $l + lo$. The right side is the mirror image, with $y = x - hi$. As $lo \le hi$, every new $l$ is still at most every new $r$.
+\end{proof}
+
+\begin{center}
+\begin{tikzpicture}[x=0.72cm,y=0.33cm,font=\small]
+\draw[-{Stealth},ink!60] (-0.5,0)--(12.3,0) node[right]{$x$};
+\draw[ink!45,very thick] (0,7.5)--(1.5,4.5)--(3,3)--(4,3)--(5.5,4.5)--(7,7.5);
+\draw[accent,very thick] (1,7.5)--(2.5,4.5)--(4,3)--(8,3)--(9.5,4.5)--(11,7.5);
+\draw[-{Stealth},leaf,thick] (0,7.9)--(0.95,7.9);\draw[-{Stealth},leaf,thick] (6.65,6.5)--(10.35,6.5);
+\node[leaf,above] at (0.5,7.9){$lo$};\node[leaf,above] at (8.5,6.5){$hi$};
+\node[ink!70,anchor=east] at (-0.05,7.4){$f$};\node[accent,anchor=west] at (11.1,7.4){$g$};
+\foreach \x/\l/\p in {3/{l^*}/below left,4/{l^*+lo}/below right,8/{r^*+hi}/below}{\draw[ink!45,densely dotted] (\x,3)--(\x,0);\node[\p,inner sep=2.5pt] at (\x,0){$\l$};}
+\end{tikzpicture}
+\end{center}
+
+The graph is cut at its lowest piece and the halves are pulled apart. Changing every element of a heap would be slow. Instead keep one number per heap, \code{addL} and \code{addR}, that is added to everything in it. A shift changes only that number, and a new element is stored minus the current number.
+
+\cppfile{slope-trick/slope_trick.hpp}{The general structure}
+
+Each \code{addRising} and \code{addFalling} takes $O(\log n)$, where $n$ is the number of stored breakpoints. A window takes $O(1)$.
+
+\cppfile{slope-trick/step_fit.hpp}{Closest sequence with limited steps}
+
+Going back works as before. Given $b_{i+1}$, the allowed range is $b_{i+1} - hi \le b_i \le b_{i+1} - lo$. By convexity, the best point of the range is the one closest to the lowest point $p_i$, which is what \code{clamp} returns. With $lo = 1$ and a very large $hi$ we get strictly increasing sequences. With $lo = -d$ and $hi = d$, neighbours differ by at most $d$.
+
+\begin{example}
+Let $a = [4,2,9,5]$, $lo = 1$ and $hi = 3$.
+\begin{center}\small
+\begin{tabular}{@{}lcllc@{}}
+\toprule
+step & $m$ & $L$ & $R$ & $p_i$\\\midrule
+add $|x-4|$ & 0 & 4 & 4 & 4\\
+shift by $1$ and $3$ & 0 & 5 & 7 &\\
+add $|x-2|$ & 3 & 2, 2 & 5, 7 & 2\\
+shift & 3 & 3, 3 & 8, 10 &\\
+add $|x-9|$ & 4 & 8, 3, 3 & 9, 9, 10 & 8\\
+shift & 4 & 9, 4, 4 & 12, 12, 13 &\\
+add $|x-5|$ & 8 & 5, 5, 4, 4 & 9, 12, 12, 13 & 5\\\bottomrule
+\end{tabular}
+\end{center}
+Backwards: $b_3 = 5$. Then $b_2$ must be in $[2,4]$, and $p_2 = 8$ gives $4$. Next, $b_1$ is in $[1,3]$ and $p_1 = 2$ gives $2$. Finally $b_0$ is in $[-1,1]$ and $p_0 = 4$ gives $1$. The sequence $1,2,4,5$ costs $3+0+5+0 = 8$.
+\end{example}
+
+\section{Paying for the step instead}
+
+Sometimes any step is allowed, but a step $d$ costs $c\,|d - s|$, with an integer price $c \ge 0$ and a preferred step $s$. The transition is
+\[ g(x) = \min_y \bigl( f(y) + c\,|x - y - s| \bigr). \]
+
+\begin{claim}
+Keep only the $c$ largest elements of $L$ and the $c$ smallest of $R$ (all of them if there are fewer). Then shift everything by $s$. The result describes $g$, with the same $m$.
+\end{claim}
+\begin{proof}
+Let $h$ be the function with the reduced lists, before the shift. We must show $g(x) = h(x-s)$. We removed ramps, so $h \le f$, and all slopes of $h$ are between $-c$ and $c$. A function with such slopes changes by at most $c$ per unit of distance, so for each $y$
+\[ f(y) + c\,|x-s-y| \ge h(y) + c\,|x-s-y| \ge h(x-s). \]
+This shows $g(x) \ge h(x-s)$. For the other direction we need a $y$ that reaches it. If no removed ramp is positive at $x-s$, then $f(x-s) = h(x-s)$, and $y = x-s$ works. Otherwise suppose $x-s$ is to the left; the right side is the same. Some ramp was removed from $L$, so $c$ ramps were kept there. Let $y$ be the smallest kept element, or $l^*$ if $c = 0$. Then $f(y) = h(y)$, and $h$ has slope exactly $-c$ to the left of $y$. So $h(x-s) = h(y) + c\,|x-s-y| = f(y) + c\,|x-s-y|$.
+\end{proof}
+
+Trimming needs access to the \emph{far} ends of the lists, so replace the heaps by multisets. Each breakpoint is removed only once, so the total stays $O(n\log n)$.
+
+Both this claim and the window are cases of one general rule. The operation $g(x) = \min_y (f(y) + h(x-y))$ for convex $f$ and $h$ is called \emph{infimal convolution}. It takes the straight pieces of both graphs and lays them end to end, sorted by slope. It is the continuous version of merging the sorted differences of two convex arrays. We do not prove the general rule here.
+
+\section{Trees}
+
+Let the values sit on a rooted tree with $n$ vertices. Vertex $v$ has a given number $a_v$ and gets a new number $b_v$. A child may never have more than its parent: $b_v \le b_p$ when $p$ is the parent of $v$. Again minimise $\sum_v |b_v - a_v|$.
+
+Let $f_v(x)$ be the smallest cost inside the subtree of $v$ when $b_v = x$. The children are independent, so
+\[ f_v(x) = |x - a_v| + \sum_{u \text{ child of } v}\; \min_{y\le x} f_u(y) . \]
+One new operation appears: adding two functions. By \eqref{slope-trick:form} the sum of two functions is the sum of the two $m$, plus all ramps of both. After a prefix minimum both $R$ are empty, so we simply unite the two heaps $L$.
+
+To do so quickly, always pour the smaller heap into the larger one. As shown in \chref{small-to-large}, each element is moved at most $\log_2 n$ times: whenever it moves, its new heap is at least twice as large as its old one. So there are $O(n\log n)$ pushes, and the total time is $O(n\log^2 n)$. A mergeable heap from \chref{heaps} gives $O(n\log n)$.
+
+\cppfile{slope-trick/tree_fit.hpp}{Closest values on a tree}
+
+The input has each parent before its children, so a loop from $n-1$ down to $0$ visits children first and no recursion is needed. In general, take the vertices in BFS order.
+
+\begin{example}
+In the picture, each vertex shows $a_v$ and next to it the heap after its own step.
+\begin{center}
+\begin{tikzpicture}[font=\small,nd/.style={circle,draw=ink,fill=white,minimum size=0.75cm,inner sep=0},hp/.style={font=\footnotesize,text=accent}]
+\node[nd,fill=soft] (0) at (0,0){4};\node[nd] (1) at (-2.6,-1.3){6};\node[nd] (2) at (2.6,-1.3){3};
+\node[nd] (3) at (-3.9,-2.7){8};\node[nd] (4) at (-1.3,-2.7){2};\node[nd] (5) at (2.6,-2.7){7};
+\draw[ink] (0)--(1) (0)--(2) (1)--(3) (1)--(4) (2)--(5);
+\node[hp,right] at (0.45,0.15){$\{6,4,4,3,3,2\}$, cost $+2$};\node[hp,left] at (-3.05,-1.2){$\{6,6,2\}$, cost $+2$};\node[hp,right] at (3.05,-1.2){$\{3,3\}$, cost $+4$};
+\node[hp,below] at (-3.9,-3.1){$\{8\}$};\node[hp,below] at (-1.3,-3.1){$\{2\}$};\node[hp,below] at (2.6,-3.1){$\{7\}$};
+\end{tikzpicture}
+\end{center}
+At the vertex with $3$, the child gives $\{7\}$. Push $3$ twice, pay $7-3 = 4$ and remove $7$. At the vertex with $6$, the children give $\{8,2\}$. Push $6$ twice, pay $8-6=2$ and remove $8$. The root receives $\{6,6,2\}$ and $\{3,3\}$. Push $4$ twice, pay $6-4 = 2$ and remove one $6$. The total is $8$.
+
+Going down from the root, $b_v = \min(p_v, b_{\text{parent}})$ gives $6$ at the root, $6$ and $3$ below it, and then $6$, $2$ and $3$. The costs are $2+0+0+2+0+4 = 8$.
+\end{example}
+
+If both heaps are in use, the union may have an $l$ larger than some $r$. Then add the ramps of the smaller function one by one with \code{addRising} and \code{addFalling}, which repair the order as they go. That is the function \code{add} in the general structure. Swapping the contents of two structures must also swap \code{addL} and \code{addR}, and it does here, because the whole \code{struct} is swapped.
+
+\section{Recognising the technique}
+
+Write the DP with the large number as an argument $x$, and look at what one transition does to the whole function. If each step is in this table, slope trick applies.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{6.9cm}@{}}
+\toprule
+Change to $f$ & Change to the data\\\midrule
+add a constant $c$ & $m$ grows by $c$\\
+add $\max(0,x-a)$ or $\max(0,a-x)$ & push into one heap, move the top to the other\\
+add $w\,|x-a|$ & the same with $w$ copies, or one entry with a weight\\
+$\min_{y\le x} f(y)$, $\min_{y\ge x} f(y)$ & empty $R$, empty $L$\\
+minimum over $x-hi \le y \le x-lo$ & shift $L$ by $lo$ and $R$ by $hi$\\
+step priced at $c\,|d-s|$ & keep $c$ elements on each side, shift by $s$\\
+add another such function & pour the smaller one into the larger\\\bottomrule
+\end{tabularx}
+\end{center}
+
+All of these keep the function convex, since they lead back to the form \eqref{slope-trick:form}. Some operations do not: the smaller of two unrelated functions, $\min(f(x), g(x))$, usually has two valleys. If one appears in your recurrence, the method does not apply directly.
+
+\textbf{Large weights.} When $w$ is large, store pairs (position, weight) and move a total weight of $w$ across, splitting the last pair if needed. Each ramp adds at most two pairs, so the heaps stay small. The time is another matter: one heavy ramp can move many pairs, and heavy ramps that alternate between far left and far right can move the same pairs again and again. If the input allows that, keep all breakpoints in one balanced tree (\chref{treap}) with sums of weights, where a whole group moves by a split and a join in $O(\log n)$.
+
+\textbf{Forbidden values.} To demand $x \ge 0$, put enough copies of $0$ into $L$ at the start. If the optimum could never gain by paying their slope, they act as a wall. More than the total weight of all ramps that will be added is always enough.
+
+\textbf{Reading a value.} $f(x)$ for a given $x$ takes one pass over both heaps with \eqref{slope-trick:form}. That is fine once at the end, but not in every step.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Forgetting the offsets.} What is stored is the true position minus \code{addL} or \code{addR}. An element that moves between the heaps must have one offset added and the other subtracted.
+\item \textbf{Updating $m$ too late.} The amount uses $l^*$ or $r^*$ from \emph{before} the push.
+\item \textbf{Emptying a heap step by step.} That is fine for the total time, as each element is removed once. Assigning a new empty heap, as we do, is simpler.
+\item \textbf{Huge shifts as infinity.} With $hi = 10^{18}$, a few shifts overflow. For ``no upper limit'' use the prefix minimum and then shift $L$ by $lo$.
+\item \textbf{Assuming convexity.} Tabulate $f_i$ by brute force for a small case and look at the differences of neighbouring values. They must never decrease.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Codeforces}{Watching Fireworks is Fun}{https://codeforces.com/problemset/problem/372/C}{2100}
+\prob{Codeforces}{Buy Low Sell High}{https://codeforces.com/problemset/problem/865/D}{2400}
+\prob{AtCoder}{NarrowRectangles}{https://atcoder.jp/contests/arc070/tasks/arc070_c}{Hard}
+\prob{USACO}{Landscaping}{https://usaco.org/index.php?page=viewproblem2\&cpid=650}{Hard}
+\prob{AtCoder}{Snuketoon}{https://atcoder.jp/contests/abc217/tasks/abc217_h}{Hard}
+\prob{oj.uz}{Fireworks}{https://oj.uz/problem/view/APIO16_fireworks}{Very hard}
+\prob{AtCoder}{Increment Decrement}{https://atcoder.jp/contests/agc049/tasks/agc049_e}{Very hard}
+\prob{Codeforces}{Sequence Transformation}{https://codeforces.com/problemset/problem/280/E}{3000}
+\prob{Codeforces}{A New Beginning}{https://codeforces.com/problemset/problem/1534/G}{3300}
+\end{problems}
