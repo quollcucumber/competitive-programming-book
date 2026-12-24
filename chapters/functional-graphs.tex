@@ -1,0 +1,280 @@
+\chapter{Functional Graphs and Cycle Finding}\label{ch:functional-graphs}
+\chapterinfo{2}{\chref{graph-traversal}}{$O(n)$ to find all cycles, $O(\log K)$ per jump of $K$ steps after $O(n \log K)$ preparation}
+
+Every room of a building has one door, and the door leads to one other room, or back into the same room. You start in some room and always walk through the door. Where are you after $10^{18}$ steps? How long does it take to get from room $a$ to room $b$, if you ever get there?
+
+Walking step by step is hopeless for $10^{18}$ steps. But there are only finitely many rooms, so sooner or later you enter a room for the second time, and from then on everything repeats. This chapter makes use of that repetition.
+
+\section{The shape of the graph}
+
+Let the vertices be $0, \dots, n-1$, and let every vertex $v$ have exactly one outgoing edge, to the vertex $f(v)$. Such a directed graph is called a \emph{functional graph}, because it is just a picture of a function $f$ from the vertices to themselves. We write $f^k(v)$ for the vertex reached from $v$ after $k$ steps, so $f^0(v) = v$ and $f^{k+1}(v) = f(f^k(v))$.
+
+Here is an example with $n = 10$ that we will use throughout the chapter.
+
+\begin{center}\small
+\begin{tabular}{@{}l*{10}{c}@{}}
+\toprule
+$v$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9\\\midrule
+$f(v)$ & 1 & 2 & 3 & 4 & 2 & 1 & 5 & 8 & 7 & 7\\\bottomrule
+\end{tabular}
+
+\medskip
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=6mm,inner sep=0pt,font=\small},c/.style={v,fill=warm},e/.style={thick,ink!75,-{Stealth[length=2.1mm]}},ce/.style={thick,accent,-{Stealth[length=2.1mm]}}]
+\node[v] (6) at (0,-0.7) {6};\node[v] (5) at (1.4,-0.7) {5};\node[v] (0) at (1.4,0.7) {0};\node[v] (1) at (2.8,0) {1};
+\node[c] (2) at (4.2,0) {2};\node[c] (3) at (5.5,0.8) {3};\node[c] (4) at (5.5,-0.8) {4};
+\node[v] (9) at (7.3,0) {9};\node[c] (7) at (8.7,0) {7};\node[c] (8) at (10.2,0) {8};
+\draw[e] (6)--(5);\draw[e] (5)--(1);\draw[e] (0)--(1);\draw[e] (1)--(2);\draw[e] (9)--(7);
+\draw[ce] (2)--(3);\draw[ce] (3)--(4);\draw[ce] (4)--(2);\draw[ce] (7) to[bend left=25] (8);\draw[ce] (8) to[bend left=25] (7);
+\end{tikzpicture}
+\end{center}
+
+In both parts of the picture, there is one cycle (shaded), and everything else flows into it.
+
+\begin{claim}
+Ignore the directions of the edges and split a functional graph into connected components. Every component contains exactly one directed cycle, and from each of its vertices we reach that cycle.
+\end{claim}
+\begin{proof}
+Start at $v$ and take $n$ steps. The walk lists $n + 1$ vertices, so some vertex appears twice. The part of the walk between the two visits is a cycle. We cannot leave a cycle, because each of its vertices has only one outgoing edge and that edge is on the cycle. So from $v$ we end in exactly one cycle. Call it the cycle of $v$.
+
+The vertices $v$ and $f(v)$ have the same cycle, since the walk from $v$ continues as the walk from $f(v)$. So the two ends of every edge have the same cycle, and then the same holds for all vertices of a component.
+\end{proof}
+
+The vertices off the cycles form trees that hang on the cycle vertices, with the edges pointing towards the cycle. A cycle can have length 1, when $f(v) = v$.
+
+\subsection{Tail and cycle}
+
+Follow the walk from one start $x_0$, with $x_i = f^i(x_0)$. It runs along a \emph{tail} and then goes round the cycle. Drawn on paper, this looks like the Greek letter $\rho$ (rho).
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=7mm,inner sep=0pt,font=\scriptsize},c/.style={v,fill=warm},e/.style={thick,ink!75,-{Stealth[length=2.1mm]}}]
+\node[v] (a) at (-0.6,-3) {$x_0$};\node[v] (b) at (-0.6,-1.5) {$x_1$};
+\foreach \i/\ang in {2/180,3/120,4/60,5/0,6/-60,7/-120}{\node[c] (c\i) at ($(1,0)+(\ang:1.6)$) {$x_{\i}$};}
+\draw[e] (a)--(b);\draw[e] (b)--(c2);
+\foreach \i/\j in {2/3,3/4,4/5,5/6,6/7,7/2}{\draw[e] (c\i)--(c\j);}
+\draw[decorate,decoration={brace,amplitude=5pt},ink] (-1.2,-3.3)--(-1.2,-0.7) node[midway,left=7pt,font=\small]{tail: $\mu = 2$};
+\node[font=\small,align=center] at (1,0) {cycle:\\$\lambda = 6$};
+\node[font=\small,anchor=west] at (3,-0.9) {$x_8 = x_2,\ \ x_9 = x_3,\ \dots$};
+\end{tikzpicture}
+\end{center}
+
+Let $\mu$ (mu) be the length of the tail, meaning the number of steps before the first cycle vertex, and let $\lambda$ (lambda) be the length of the cycle. The first $\mu + \lambda$ vertices of the walk are all different. After that, positions on the cycle repeat every $\lambda$ steps. We state this precisely, because the next section depends on it:
+
+\begin{quote}
+For $i < j$, we have $x_i = x_j$ exactly when $i \ge \mu$ and $j - i$ is a multiple of $\lambda$. \hfill $(*)$
+\end{quote}
+
+\section{Floyd's tortoise and hare}
+
+To find $\mu$ and $\lambda$ we could store every vertex we see together with its step number, and stop at the first repeat. This takes $O(\mu + \lambda)$ time and just as much memory. For $n = 10^6$ rooms that is the right thing to do.
+
+Sometimes the vertices are not listed anywhere. The function may be a formula such as $f(x) = (x^2 + 1) \bmod M$ with a huge $M$, and the walk may take $10^8$ steps before it repeats. Then memory is the problem. Floyd's method keeps only two vertices.
+
+\begin{idea}
+Let a slow walker take one step at a time and a fast walker two. Once both are on the cycle, the fast one gains one vertex per step on the slow one. It cannot jump over the slow walker without landing on it, so they must meet. The place where they meet tells us enough to find the start of the cycle.
+\end{idea}
+
+\textbf{Phase 1.} Compute $x_i$ and $x_{2i}$ for $i = 1, 2, 3, \dots$ until they are equal. Call that index $t$. By $(*)$, with $j = 2i$, the equality $x_i = x_{2i}$ holds exactly when $i \ge \mu$ and $i$ is a multiple of $\lambda$. So $t$ is the first positive multiple of $\lambda$ that is at least $\mu$. Among any $\lambda$ consecutive numbers one is a multiple of $\lambda$, so $t \le \mu + \lambda$.
+
+\textbf{Phase 2.} Put the slow walker back to $x_0$ and leave the other at $x_t$. Now both move one step at a time. After $j$ steps they are at $x_j$ and $x_{t+j}$. Their distance $t$ is a multiple of $\lambda$, so by $(*)$ they are equal exactly when $j \ge \mu$. The first time they meet is $j = \mu$. This gives the tail, and the walkers stand on the first vertex of the cycle.
+
+\textbf{Phase 3.} Go once round the cycle and count the steps. This gives $\lambda$.
+
+\begin{example}
+Let $f(x) = (x^2 + 1) \bmod 55$ and $x_0 = 2$. The walk is
+\[ 2,\ 5,\ \underbrace{26,\ 17,\ 15,\ 6,\ 37,\ 50}_{\text{cycle}},\ 26,\ 17,\ 15,\ 6,\ 37,\ 50,\ \dots \]
+so we expect $\mu = 2$ and $\lambda = 6$, as in the picture of the $\rho$.
+
+\begin{center}\small
+\begin{tabular}{@{}l*{6}{c}@{}}
+\toprule
+Phase 1: $i$ & 1 & 2 & 3 & 4 & 5 & 6\\\midrule
+slow, $x_i$ & 5 & 26 & 17 & 15 & 6 & \textbf{37}\\
+fast, $x_{2i}$ & 26 & 15 & 37 & 26 & 15 & \textbf{37}\\\bottomrule
+\end{tabular}
+\qquad
+\begin{tabular}{@{}l*{3}{c}@{}}
+\toprule
+Phase 2: $j$ & 0 & 1 & 2\\\midrule
+$x_j$ & 2 & 5 & \textbf{26}\\
+$x_{6+j}$ & 37 & 50 & \textbf{26}\\\bottomrule
+\end{tabular}
+\end{center}
+They meet at $t = 6$, the first multiple of 6 that is at least 2. In phase 2 they meet after 2 steps, so $\mu = 2$. Going round from 26 takes 6 steps, so $\lambda = 6$.
+\end{example}
+
+\cppfile{functional-graphs/rho.hpp}{Tail and cycle length with constant memory}
+
+Phase 1 evaluates $f$ three times per step, phase 2 twice, and phase 3 once. With $t \le \mu + \lambda$, the total is at most $3(\mu + \lambda) + 2\mu + \lambda$ evaluations, which is $O(\mu + \lambda)$.
+
+How long are these walks? If $f$ is a random function on $n$ values, $\mu + \lambda$ is about $1.25\sqrt{n}$ on average. We do not prove this here. It is the same effect as in the birthday paradox, and it is what makes the factoring method of \chref{miller-rabin-pollard} fast.
+
+\section{Jumping far: binary lifting}
+
+Back to rooms that are given as a list, and to the question where $v$ leads after $K$ steps. If there are many questions $(v, K)$ with $K$ up to $10^{18}$, we need something better than walking.
+
+Two jumps of length $2^{j-1}$ make one jump of length $2^j$. Let $\mathrm{up}[j][v] = f^{2^j}(v)$ be the vertex reached from $v$ after $2^j$ steps. Then
+\[ \mathrm{up}[0][v] = f(v), \qquad \mathrm{up}[j][v] = \mathrm{up}[j-1]\bigl[\,\mathrm{up}[j-1][v]\,\bigr]. \]
+Each row of the table follows from the previous one in $O(n)$ time. To take $K$ steps, write $K$ as a sum of different powers of two (its binary form) and take one jump for each.
+
+\begin{example}
+Where does vertex 6 lead after 13 steps? We have $13 = 1 + 4 + 8$.
+\begin{center}\small
+\begin{tabular}{@{}l*{10}{c}@{}}
+\toprule
+$v$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9\\\midrule
+$\mathrm{up}[0]$, 1 step & 1 & 2 & 3 & 4 & 2 & 1 & \textbf{5} & 8 & 7 & 7\\
+$\mathrm{up}[1]$, 2 steps & 2 & 3 & 4 & 2 & 3 & 2 & 1 & 7 & 8 & 8\\
+$\mathrm{up}[2]$, 4 steps & 4 & 2 & 3 & 4 & 2 & \textbf{4} & 3 & 7 & 8 & 8\\
+$\mathrm{up}[3]$, 8 steps & 2 & 3 & 4 & 2 & \textbf{3} & 2 & 4 & 7 & 8 & 8\\\bottomrule
+\end{tabular}
+\end{center}
+From 6, one step leads to 5. From 5, four steps lead to 4. From 4, eight steps lead to 3. So the answer is 3. Walking confirms it: 6, 5, 1, 2 takes 3 steps, and the other 10 steps go round a cycle of length 3, which is the same as 1 step, from 2 to 3.
+\end{example}
+
+\cppfile{functional-graphs/jump.hpp}{Binary lifting on a functional graph}
+
+For jumps of up to $K$ steps the table has about $\log_2 K$ rows. With $n = 200\,000$ and $K = 10^{18}$ these are 60 rows of 200\,000 integers, or 48 MB.
+
+The same table can carry more than positions. If every vertex has a number and we want the sum of the numbers along the walk, store $\mathrm{sum}[j][v]$, the sum over the first $2^j$ vertices of the walk from $v$, starting with $v$ itself. A long piece consists of two short ones:
+\[ \mathrm{sum}[j][v] = \mathrm{sum}[j-1][v] + \mathrm{sum}[j-1]\bigl[\,\mathrm{up}[j-1][v]\,\bigr]. \]
+Minimum and maximum work in the same way. The method on trees is the subject of \chref{lca}.
+
+\section{Taking the graph apart}
+
+Binary lifting never looks at the shape of the graph. Many questions need it: which vertices are on cycles, how far a vertex is from its cycle, whether $a$ leads to $b$. All of this can be computed for all vertices in $O(n)$.
+
+\subsection{Peeling}
+
+The \emph{indegree} of a vertex is the number of edges that enter it. A vertex with indegree 0 cannot be on a cycle, so remove it together with its outgoing edge. This may leave another vertex with indegree 0. Remove that one too, and go on until no such vertex is left. This is the algorithm for topological sorting from \chref{topological-sort}, which gets stuck when there are cycles. Here we want it to get stuck.
+
+\begin{claim}
+The vertices that are never removed are exactly the vertices on cycles.
+\end{claim}
+\begin{proof}
+Consider a cycle, and suppose one of its vertices is removed. Take the first one. At that moment the vertex before it on the cycle is still there, so its indegree is not 0, a contradiction.
+
+Now suppose a vertex $v$ that is not on a cycle is never removed. At the end its indegree is at least 1, so some remaining vertex $u$ has $f(u) = v$. This $u$ is not on a cycle either, because we cannot leave a cycle. Repeat the argument with $u$, and so on backwards. As there are finitely many vertices, one of them must come up twice, so it is on a cycle, a contradiction.
+\end{proof}
+
+On our example the vertices are removed in the order 0, 6, 9, 5, 1. What remains is 2, 3, 4 and 7, 8.
+
+\subsection{Depth, entry and position}
+
+For each vertex we compute:
+\begin{itemize}
+\item $\mathrm{depth}[v]$, the number of steps from $v$ to the first cycle vertex. This is the tail length $\mu$ of the walk from $v$.
+\item $\mathrm{entry}[v]$, that first cycle vertex.
+\end{itemize}
+For a cycle vertex the depth is 0 and the entry is the vertex itself. For all others,
+\[ \mathrm{depth}[v] = \mathrm{depth}[f(v)] + 1, \qquad \mathrm{entry}[v] = \mathrm{entry}[f(v)]. \]
+So $f(v)$ must be handled before $v$. The peeling removes $v$ before $f(v)$, and we just go through the removal order backwards.
+
+We also walk round each cycle once. We store its length, and for each of its vertices the number of the cycle and the position $\mathrm{pos}$ on it, counted from an arbitrary vertex with position 0.
+
+\begin{center}\small
+\begin{tabular}{@{}l*{10}{c}@{}}
+\toprule
+$v$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9\\\midrule
+depth & 2 & 1 & 0 & 0 & 0 & 2 & 3 & 0 & 0 & 1\\
+entry & 2 & 2 & 2 & 3 & 4 & 2 & 2 & 7 & 8 & 7\\
+pos & & & 0 & 1 & 2 & & & 0 & 1 & \\\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{The distance from $a$ to $b$}
+
+The smallest number of steps that lead from $a$ to $b$ can now be read off, with two cases.
+
+\textbf{$b$ is on a cycle.} If the cycle of $a$ is a different one, $a$ never reaches $b$. Otherwise the walk takes $\mathrm{depth}[a]$ steps to $e = \mathrm{entry}[a]$, and then goes round from $e$ to $b$. With $\lambda$ the length of the cycle, the second part takes $(\mathrm{pos}[b] - \mathrm{pos}[e]) \bmod \lambda$ steps. The remainder must be taken in the range $0, \dots, \lambda - 1$, so the code adds $\lambda$ first. The walk cannot hit $b$ any earlier, because before $e$ it is not on the cycle.
+
+\textbf{$b$ is not on a cycle.} Every step off the cycle lowers the depth by exactly 1. So if $a$ leads to $b$ at all, it takes $d = \mathrm{depth}[a] - \mathrm{depth}[b]$ steps. If $d < 0$, the answer is no. Otherwise jump $d$ steps from $a$ and check whether we are at $b$.
+
+\begin{example}
+From 6 to 4: the entry of 6 is 2, after 3 steps. From position 0 to position 2 takes 2 more, so the distance is 5. From 4 to 3: $(1 - 2) \bmod 3 = 2$ steps, through 2.
+
+From 6 to 0: vertex 0 is off the cycle, and $d = 3 - 2 = 1$. One step from 6 leads to 5 and not to 0. So 6 never reaches 0.
+\end{example}
+
+\cppfile{functional-graphs/functional_graph.hpp}{Cycles, depths and distances in a functional graph}
+
+Everything except the jump table takes $O(n)$ time. The table is needed only for the second case of \code{distance}. It has $O(\log n)$ rows, since no depth exceeds $n$.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Only looking at one component.} A functional graph can have many cycles. Start from every vertex.
+\item \textbf{Negative remainders.} In C++, \code{(1 - 2) \% 3} is $-1$. Add the cycle length before taking the remainder.
+\item \textbf{Reducing $K$ too early.} The number of steps may be reduced modulo $\lambda$ only after the tail has been walked. For $K \ge \mu$, the vertex after $K$ steps is $x_{\mu + ((K - \mu) \bmod \lambda)}$.
+\item \textbf{Starting Floyd with equal walkers.} Both are at $x_0$ at the beginning, so the first comparison must come after the first step.
+\item \textbf{A table that is too short.} \code{jump} may only be called with at most \code{maxSteps} steps.
+\end{itemize}
+\end{pitfall}
+
+\section{A first look at cactus graphs}
+
+Forget the directions in a functional graph with only one component. If its cycle has length at least 3, we get a connected undirected graph with $n$ vertices, $n$ edges and exactly one cycle. Such graphs are often solved by treating the cycle separately and the trees on it with ordinary tree methods. What if there are several cycles, but they do not overlap much?
+
+\begin{definition}
+A \emph{cactus} is a connected undirected graph in which every edge lies on at most one simple cycle. (A \emph{simple cycle} visits no vertex twice, apart from returning to its start.)
+\end{definition}
+
+We assume here that there are no self-loops and no parallel edges.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=5.6mm,inner sep=0pt,font=\small},e/.style={thick,ink!75},a/.style={line width=1.5pt,accent},b/.style={line width=1.5pt,leaf}]
+\node[v] (0) at (0,0.9) {0};\node[v] (1) at (0,-0.9) {1};\node[v] (2) at (1.4,0) {2};\node[v] (3) at (2.5,1) {3};\node[v] (4) at (3.6,0) {4};\node[v] (5) at (2.5,-1) {5};\node[v] (6) at (4.9,0) {6};
+\draw[a] (0)--(1)--(2)--(0);\draw[b] (2)--(3)--(4)--(5)--(2);\draw[e] (4)--(6);
+\node[font=\small] at (2.4,-1.8) {a cactus};
+\begin{scope}[xshift=7cm]
+\node[v] (p) at (0,0.9) {0};\node[v] (q) at (0,-0.9) {1};\node[v] (r) at (2,-0.9) {2};\node[v] (s) at (2,0.9) {3};
+\draw[e] (p)--(q)--(r)--(s)--(p);\draw[a] (p)--(r);\node[font=\small] at (1,-1.8) {not a cactus};\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Two cycles of a cactus may share a vertex, like vertex 2 on the left, but no edge. On the right, the edge 0--2 lies on two triangles.
+
+\begin{claim}
+A cactus with $n$ vertices has at most $\frac{3}{2}(n-1)$ edges.
+\end{claim}
+\begin{proof}
+Let it have $m$ edges and $c$ simple cycles. Delete one edge from each cycle. As no edge is on two cycles, each deletion destroys only its own cycle, and it does not disconnect the graph. We end with a connected graph without cycles, a tree, which has $n - 1$ edges. So $m = n - 1 + c$. Each cycle has at least 3 edges and they share none, so $3c \le m = n - 1 + c$. This gives $c \le (n-1)/2$ and the bound on $m$.
+\end{proof}
+
+\subsection{Finding the cycles}
+
+Run a depth-first search. As shown in \chref{bridges-articulation}, every edge outside the DFS tree is a \emph{back edge} that joins a vertex $v$ to one of its ancestors $u$. It closes a cycle with the tree path between them. Climb from $v$ to $u$ and mark the tree edges on the way. If one is already marked, it lies on two cycles, and the graph is not a cactus.
+
+This only looks at cycles with one back edge. We have to make sure that there are no others.
+
+\begin{claim}
+If no tree edge is marked twice, the graph is a cactus, and the cycles found are all its simple cycles.
+\end{claim}
+\begin{proof}
+The cycles found share no edges: no tree edge by assumption, and each back edge belongs to only one of them. Let $Z$ be any simple cycle, and let $Z'$ be the union of the found cycles for all back edges in $Z$. Consider the edges that are in exactly one of $Z$ and $Z'$. Back edges are in both or in neither, so only tree edges are left. At each vertex, $Z$ has an even number of edges, and so has $Z'$, so an even number of these left-over edges meet there. But a non-empty set of tree edges always has a vertex with exactly one of them, for example the deepest vertex that they touch. So nothing is left over, and $Z = Z'$. The simple cycle $Z$ is then a union of whole found cycles. A simple cycle does not contain a smaller one, so $Z$ is one of the found cycles.
+\end{proof}
+
+\cppfile{functional-graphs/cactus.hpp}{Recognising a cactus and listing its cycles}
+
+Every tree edge is marked at most once before we stop, so the climbing costs $O(n)$ in total, and the whole search takes $O(n + m)$.
+
+\subsection{Using the structure}
+
+A cactus is made of separate cycles and bridges glued together at vertices in the form of a tree. In terms of \chref{bridges-articulation}, each block with at least two vertices is a cycle or a single edge. Because the pieces are independent, many answers are products or sums over the cycles.
+
+Here is a small example. A \emph{spanning tree} of a connected graph is a choice of edges that connects all vertices without forming a cycle. Counting them needs a determinant in general (\chref{matrix-tree}). In a cactus, we must delete at least one edge of each cycle. Deleting exactly one from each gives a tree, as in the proof above. Deleting more would leave fewer than $n - 1$ edges, which is not enough to stay connected. The choices are independent, so the number of spanning trees is the product of the cycle lengths. The cactus in the picture has cycles of length 3 and 4, so it has 12 spanning trees.
+
+For dynamic programming on a cactus, run the usual tree DP along the DFS tree. When a cycle with topmost vertex $u$ is complete, treat its other vertices, each with the values of what hangs below it, as a row, and pass the combined result to $u$. The row starts and ends next to $u$, so it can be solved like a problem on a path once the choice at $u$ is fixed. \chref{tree-dp} explains the tree part.
+
+\begin{problems}
+\prob{AtCoder}{Find it!}{https://atcoder.jp/contests/abc311/tasks/abc311_c}{Easy}
+\prob{Codeforces}{Badge}{https://codeforces.com/problemset/problem/1020/B}{1000}
+\prob{Codeforces}{Books Exchange (hard version)}{https://codeforces.com/problemset/problem/1249/B2}{1300}
+\prob{USACO}{The Bovine Shuffle}{https://usaco.org/index.php?page=viewproblem2\&cpid=764}{Easy}
+\prob{AtCoder}{Teleporter}{https://atcoder.jp/contests/abc167/tasks/abc167_d}{Easy}
+\prob{Codeforces}{Mouse Hunt}{https://codeforces.com/problemset/problem/1027/D}{1700}
+\prob{CSES}{Planets Cycles}{https://cses.fi/problemset/task/1751}{Medium}
+\prob{Codeforces}{Directed Roads}{https://codeforces.com/problemset/problem/711/D}{1900}
+\prob{Codeforces}{Cactus}{https://codeforces.com/problemset/problem/231/E}{2100}
+\prob{Codeforces}{Robots on a Grid}{https://codeforces.com/problemset/problem/1335/F}{2200}
+\prob{oj.uz}{Tropical Garden}{https://oj.uz/problem/view/IOI11_garden}{Hard}
+\prob{oj.uz}{Islands}{https://oj.uz/problem/view/IOI08_islands}{Hard}
+\end{problems}
