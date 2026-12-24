@@ -25,7 +25,7 @@ Take the simplest example. The judge has a secret integer between $1$ and $n$. Y
 
 Output is normally collected in a buffer and written out later in larger pieces. In an interactive problem that is fatal. The judge waits for your question, which is still in your buffer, and you wait for the reply. Neither side moves, and the verdict is ``idleness limit exceeded'' or a time-out.
 
-So \emph{flush} after every question, which means forcing the buffer out. In C++, \code{endl} prints a newline and flushes, and so does \code{cout << "\textbackslash n" << flush}. With \code{printf} call \code{fflush(stdout)}. By default, reading from \code{cin} also flushes \code{cout}. The usual speed-up \code{cin.tie(nullptr)} turns that off, so do not rely on it.
+So \emph{flush} after every question, which means forcing the buffer out. In C++, \code{endl} prints a newline and flushes, and so does \code{cout <{}< "\textbackslash n" <{}< flush}. With \code{printf} call \code{fflush(stdout)}. By default, reading from \code{cin} also flushes \code{cout}. The usual speed-up \code{cin.tie(nullptr)} turns that off, so do not rely on it.
 
 \subsection{Reading the statement}
 
