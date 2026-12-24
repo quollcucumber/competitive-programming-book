@@ -1,0 +1,255 @@
+\chapter{Mo's Algorithm}\label{ch:mos-algorithm}
+\chapterinfo{3}{\chref{two-pointers}, \chref{sqrt-decomposition}}{$O(n\sqrt q)$ window steps for $q$ queries; $O(n^{5/3})$ with updates when $q \approx n$}
+
+We have an array $a$ of $n$ elements at positions $0, \dots, n-1$ that does not change, and $q$ queries. Each query is a range $[l, r)$, meaning positions $l, \dots, r-1$, and asks how many \emph{different} values occur in it. All queries are known before the first answer has to be given.
+
+A segment tree does not help directly. To combine two halves we would have to know which values they share, and the two counts do not say that. A prefix array fails for the same reason. What is easy is changing a range by one element at a time. Mo's algorithm uses nothing else. It answers the queries in an order that makes the total amount of change small.
+
+\section{One moving window}
+
+Keep a window $[L, R)$ and, for each value $v$, the number $\text{cnt}[v]$ of times it occurs in the window. Also keep the number of values with $\text{cnt} > 0$.
+\begin{itemize}
+\item \textbf{Adding an element} $v$: if $\text{cnt}[v]$ was 0, there is one more different value. Then increase $\text{cnt}[v]$.
+\item \textbf{Removing an element} $v$: decrease $\text{cnt}[v]$. If it is now 0, there is one different value less.
+\end{itemize}
+Both take $O(1)$. To get from the answer of one query to the next, move the two ends step by step. Going from $[L,R)$ to $[l,r)$ takes $|L - l| + |R - r|$ steps.
+
+In the given order this can be terrible. If the queries alternate between $[0, 1)$ and $[n-1, n)$, each one costs about $2n$ steps, so $q$ queries cost about $2nq$. For $n = q = 200\,000$ that is $8 \cdot 10^{10}$.
+
+But we may choose the order. Draw each query as a point with horizontal coordinate $l$ and vertical coordinate $r$. The cost of going from one query to the next is the horizontal distance plus the vertical distance. So the task is: \emph{find a short route through all $q$ points}.
+
+Sorting by $l$ makes the total horizontal movement at most $n$, but then $r$ can jump up and down by up to $n$ each time. Sorting by $r$ has the opposite problem. A compromise is to be precise in one direction and sloppy in the other.
+
+\begin{idea}
+Cut the values of $l$ into blocks of size $B$. Go through the blocks from left to right. Inside a block, ignore the exact $l$ and sort by $r$. Then $l$ moves by less than $B$ for each query, and $r$ moves in one direction for as long as we stay in the block.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[x=0.5cm,y=0.36cm]
+\newcommand{\plot}[4]{
+\begin{scope}[xshift=#1]
+\draw[-{Stealth},ink] (0,0)--(12.8,0) node[right,font=\small]{$l$};\draw[-{Stealth},ink] (0,0)--(0,13.2) node[left,font=\small]{$r$};
+\draw[ink!25] (0,0)--(12,12);
+\foreach \k in {3,6,9,12} \draw[dashed,ink!40] (\k,0)--(\k,12.6);
+\draw[#4,thick,rounded corners=0.5pt] plot coordinates {#2};
+\foreach \p in {(1,3),(2,6),(0.5,9),(2.4,11.5),(3.5,12),(5,10),(4,7.5),(5.4,6.3),(6.6,8),(8.2,9.5),(7,11),(8.5,12),(10.5,11.6)} \fill[ink] \p circle[radius=1.7pt];
+\node[font=\small] at (6,-1.4){#3};
+\end{scope}}
+\plot{0cm}{(1,3)(2,6)(0.5,9)(2.4,11.5)(5.4,6.3)(4,7.5)(5,10)(3.5,12)(6.6,8)(8.2,9.5)(7,11)(8.5,12)(10.5,11.6)}{always upwards}{accent}
+\plot{7.9cm}{(1,3)(2,6)(0.5,9)(2.4,11.5)(3.5,12)(5,10)(4,7.5)(5.4,6.3)(6.6,8)(8.2,9.5)(7,11)(8.5,12)(10.5,11.6)}{alternating}{leaf}
+\end{tikzpicture}
+\end{center}
+Each dot is a query and lies above the diagonal, since $l \le r$. In the left picture $r$ rises in each block and then has to fall back before the next one. The right picture avoids this: in blocks with an even number $r$ rises, and in blocks with an odd number it falls. This is called the \emph{odd-even order}, and it only changes one line of code.
+
+\begin{example}
+Take $a = [1,2,1,3,2,2,1,3,1]$, so $n = 9$, and $B = 3$. The blocks of $l$ are $0$--$2$, $3$--$5$ and $6$--$8$. The window starts as the empty range $[0,0)$. The table lists six queries in the order in which they were given and in the odd-even order.
+\begin{center}\small
+\begin{tabular}{@{}lccc@{\hspace{2.2em}}lcccc@{}}
+\toprule
+\multicolumn{4}{c}{given order}&\multicolumn{5}{c}{odd-even order}\\
+query & $l$ moves & $r$ moves & answer & query & block & $l$ moves & $r$ moves & answer\\\midrule
+$[0,4)$ & 0 & 4 & 3 & $[0,4)$ & 0 & 0 & 4 & 3\\
+$[6,9)$ & 6 & 5 & 2 & $[2,5)$ & 0 & 2 & 1 & 3\\
+$[1,8)$ & 5 & 1 & 3 & $[1,8)$ & 0 & 1 & 3 & 3\\
+$[4,7)$ & 3 & 1 & 2 & $[3,9)$ & 1 & 2 & 1 & 3\\
+$[2,5)$ & 2 & 2 & 3 & $[4,7)$ & 1 & 1 & 2 & 2\\
+$[3,9)$ & 1 & 4 & 3 & $[6,9)$ & 2 & 2 & 2 & 2\\\midrule
+total & 17 & 17 & & total & & 8 & 13 & \\\bottomrule
+\end{tabular}
+\end{center}
+That is 34 steps against 21. The answers are the same, and each is stored under the number of its query.
+\end{example}
+
+\section{How far do the ends move?}
+
+\begin{theorem}\label{mos-algorithm:cost}
+With blocks of size $B$ and the odd-even order, the left end moves at most $qB + n$ steps in total, and the right end at most $n^2/B + 2n$ steps.
+\end{theorem}
+\begin{proof}
+\emph{Left end.} Suppose the next query is $j \ge 0$ blocks further to the right than the current one. All positions of these $j + 1$ blocks together span fewer than $(j+1)B$ steps, so the move is shorter than $jB + B$. Add this over all queries. The parts $B$ give at most $qB$. The parts $jB$ add up to $B$ times the number of the last block, and that is at most $n$, because this product is the position at which the last block starts. The first move, from position 0, fits the same bound.
+
+\emph{Right end.} Imagine a right end that makes a full sweep in each block: from 0 up to $n$ in block 0, from $n$ down to 0 in block 1, up again in block 2, and so on, also in blocks without queries. It passes the right ends of all our queries in exactly the order in which we need them. A route that moves straight from one needed point to the next is never longer than a route that visits the same points with detours. There are at most $n/B + 2$ blocks, since $l$ can be $n$ for an empty query. The full sweeps therefore cost at most $(n/B + 2)\,n$.
+\end{proof}
+
+Without the odd-even trick, each block may cost another $n$ steps for the way back, so the bound for the right end is twice as large.
+
+\textbf{The block size.} Ignoring the terms $n$ and $2n$, we have to minimise $qB + n^2/B$. The product of the two parts is $qn^2$, whatever $B$ is, so the sum is smallest when they are equal (see \chref{sqrt-decomposition}):
+\[ qB = \frac{n^2}{B} \quad\Longrightarrow\quad B = \frac{n}{\sqrt q}, \qquad\text{total } 2n\sqrt q. \]
+For $n = q = 200\,000$ this gives $B \approx 447$ and at most about $1.8 \cdot 10^8$ steps. Each is only a few machine operations. If $q > n^2$ the formula falls below 1, and we use $B = 1$. For random queries, $l$ moves less than $B$ on average, and then a somewhat larger $B$ is faster. The choice is not delicate: with twice the best $B$ the bound rises by a factor of only $\frac12(2 + \frac12) = 1.25$.
+
+\textbf{Is a much better order possible?} Not in the worst case. Place the queries on a square grid of points with distance $d$ between neighbours. The triangle $l \le r$ has area $n^2/2$, so about $n^2/(2d^2)$ points fit. With $q$ points, $d$ is about $n/\sqrt{2q}$. Any order needs at least $d$ steps from one query to the next, together about $qd = n\sqrt{q/2}$. So every order needs a number of steps of the form ``constant times $n\sqrt q$'' on such an input.
+
+\section{The code}
+
+The function below knows nothing about the question. It moves the window and calls three functions: \code{add(i)} when position $i$ enters, \code{remove(i)} when it leaves, and \code{answer(id)} when the window is the range of query \code{id}.
+
+\cppfile{mos-algorithm/mo.hpp}{Mo's algorithm for any window}
+
+The order of the four loops matters. Both growing loops come first. After them the window contains the old and the new range, so $L \le R$ holds. The shrinking loops then stop at $l \le r$. If a shrinking loop came first, $L$ could pass $R$, and we would remove elements that were never added. Some counters survive this with negative values, but many other structures do not.
+
+\cppfile{mos-algorithm/distinct.hpp}{Number of different values in each range}
+
+If the values are large, replace them by their ranks first (\chref{coordinate-compression}). A hash map in the inner step would make $10^8$ steps far too slow.
+
+To use the method for another question, look for a summary of the window with fast \code{add} and \code{remove}. There are about $n\sqrt q$ changes but only $q$ answers, and this difference is useful. If a step costs $O(\log n)$, the total is $O(n\sqrt q\,\log n)$, often too slow. A structure that changes in $O(1)$ and answers in $O(\sqrt n)$ keeps the total at $O(n\sqrt q + q\sqrt n)$. For example, keep the counters in blocks with a sum for each block. A change touches two numbers. To find the $k$-th smallest value in the window, walk over the blocks and then inside one block.
+
+\section{When the array changes}
+
+Now there are also operations that set $a[p]$ to a new value, mixed with the queries. Let there be $u$ of them. We still know everything in advance.
+
+Give each query a third number: its \emph{time} $t$, the number of changes that come before it. The window becomes a triple $(L, R, T)$, where $T$ says that the first $T$ changes have been applied to the array. Moving $T$ forward applies one more change, and moving it back undoes one.
+
+One step in time is cheap. If the changed position is outside the window, only the array is written. If it is inside, remove the old value and add the new one. To make the step reversible, \emph{swap} the array element with the value stored in the change. After applying, the change holds the old value. Undoing it is the same swap again.
+
+\begin{example}
+Let $a = [5, 3, 5]$, and let the change be ``$a[1] = 5$''. The window is $[0, 3)$ with 2 different values.
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+& array & change stores & different values\\\midrule
+before & $[5, 3, 5]$ & $(1, 5)$ & 2\\
+step forward: remove 3, add 5, swap & $[5, 5, 5]$ & $(1, 3)$ & 1\\
+step back: remove 5, add 3, swap & $[5, 3, 5]$ & $(1, 5)$ & 2\\\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\textbf{Order.} We now need a short route in three dimensions. Put both $l$ and $r$ into blocks of size $B$ and sort by the block of $l$, then the block of $r$, then the time.
+
+\textbf{Cost.} We count up to constant factors.
+\begin{itemize}
+\item $L$ and $R$ move $O(B)$ for each query as long as their blocks stay the same, together $O(qB)$. Changing blocks costs $O(n)$ for $L$ in total, and $O(n)$ for $R$ for each block of $l$, so $O(n^2/B)$.
+\item For a fixed pair of blocks, $T$ only grows, so it takes at most $u$ steps, plus at most $u$ to go back before the next pair. There are $O(n^2/B^2)$ pairs, together $O(un^2/B^2)$.
+\end{itemize}
+Set the largest terms equal: $qB = un^2/B^2$, so $B = \sqrt[3]{un^2/q}$. If $u$, $q$ and $n$ are about equal, $B = n^{2/3}$, and the total is $O(n \cdot n^{2/3}) = O(n^{5/3})$. The remaining term $n^2/B = n^{4/3}$ is smaller. For $n = 10^5$ we get $n^{5/3} \approx 2.2 \cdot 10^8$.
+
+\cppfile{mos-algorithm/mo_updates.hpp}{Different values, with assignments between the queries}
+
+The time moves first here, while the window is still the old one. That is fine, since \code{toggle} checks the current window. The code uses $B = n^{2/3}$. If the number of changes is very different from the number of queries, use the formula with $u$ and $q$.
+
+\section{When removing is hard: rollback}
+
+New question: in each range, what is the largest distance $j - i$ between two equal elements $a_i = a_j$? If no value repeats, the answer is 0.
+
+Adding an element on the right is easy. For each value remember its first position in the window, compare with the new one, and keep the largest distance. Removing is not easy. If the pair with the largest distance loses an end, we need the second largest distance, and we did not keep it.
+
+We can avoid removals. Within a block of left ends, sort the queries by $r$ and always upwards. Then the right end only adds. The left end jumps back and forth, but only within one block. So we do not move it. For each query we start at the right border of the block, add the few missing elements on the left, answer, and then \emph{restore the state from before}. Restoring old values is simpler than removing: we only have to know what was overwritten.
+
+\begin{center}
+\begin{tikzpicture}[x=0.62cm]
+\draw[fill=black!5,draw=ink!40] (0,0) rectangle (17,0.6);
+\foreach \k in {0,4,8,12,16} \draw[ink!50] (\k,0)--(\k,0.6);
+\draw[fill=warm,draw=accent] (5.3,0) rectangle (8,0.6);
+\draw[fill=mint,draw=leaf] (8,0) rectangle (13.6,0.6);
+\draw[very thick,ink] (8,-0.35)--(8,0.95);\node[font=\small] at (8,1.2){\code{edge}};
+\node[font=\small] at (6.65,0.3){temporary};\node[font=\small] at (10.8,0.3){permanent};
+\draw[-{Stealth},accent,thick] (7.9,-0.3)--(5.3,-0.3);\draw[-{Stealth},leaf,thick] (8.1,-0.3)--(13.6,-0.3);
+\node[font=\small] at (5.3,-0.65){$l$};\node[font=\small] at (13.6,-0.65){$r$};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt},ink] (4,-0.9)--(8,-0.9) node[midway,below=5pt,font=\small]{block of $l$};
+\end{tikzpicture}
+\end{center}
+
+Let \code{edge} be the first position after the block. For each block:
+\begin{enumerate}
+\item Start with an empty window at \code{edge}.
+\item For the next query, add positions on the right until $r$. This part is permanent. Let \code{best} be its answer.
+\item Copy \code{best}. Add the positions $\code{edge} - 1, \dots, l$ from right to left. The copy becomes the answer for the query.
+\item Undo step 3. The state is again that of the permanent part, with the old \code{best}.
+\end{enumerate}
+
+For our question, let \code{first[v]} and \code{last[v]} be the first and last position of value $v$ in the window, or $-1$. The permanent part updates both. In the temporary part we go left, so the new position $i$ is smaller than all others. Its farthest equal partner is the last one, and only \code{last[v]} is needed. It changes only if $v$ was not in the window at all, and then it gets a position before \code{edge}. That makes undoing easy: every temporary value whose \code{last} is before \code{edge} is set back to $-1$.
+
+If a query ends inside the block, so that $r \le \code{edge}$, the permanent part is empty for it, since the queries come with growing $r$. The temporary part then goes from $r - 1$ down to $l$.
+
+\begin{example}
+Let $a = [1,2,1,3,2,1,3]$ and $B = 3$. The first block has left ends 0, 1, 2 and $\code{edge} = 3$. Its queries in order of $r$ are $[1,5)$, $[0,6)$ and $[2,7)$.
+\begin{center}\small
+\begin{tabular}{@{}lllc@{}}
+\toprule
+query & permanent part & temporary part & answer\\\midrule
+$[1,5)$ & add 3 and 2 (positions 3, 4), \code{best} $= 0$ & pos.\ 2: value 1 is new & \\
+ & & pos.\ 1: value 2, last at 4, distance 3 & 3\\
+$[0,6)$ & add 1 (position 5), \code{best} $= 0$ & pos.\ 2: value 1, last at 5, distance 3 & \\
+ & & pos.\ 1: value 2, distance 3 & \\
+ & & pos.\ 0: value 1, distance 5 & 5\\
+$[2,7)$ & add 3 (position 6), first at 3, \code{best} $= 3$ & pos.\ 2: value 1, distance 3 & 3\\\bottomrule
+\end{tabular}
+\end{center}
+After the first query \code{last[1]} is set back from 2 to $-1$. The answer 5 of the second query does not disturb the third one, because it was only written into the copy.
+\end{example}
+
+\textbf{Cost.} For each block the right end moves at most $n$ steps, and clearing the arrays takes another $O(n)$. That is $O(n^2/B)$ in total. Each query adds and undoes at most $B$ elements, together $O(qB)$. So the balance is as before: $B = n/\sqrt q$ and $O(n\sqrt q)$. The odd-even order cannot be used, because the right end has to grow in each block.
+
+\cppfile{mos-algorithm/rollback_mo.hpp}{Largest distance between equal elements}
+
+In general, the undo step can use a stack of overwritten values, as in a union-find structure with rollback (\chref{dsu}). If instead removing is easy and adding is hard, turn everything around: start with the largest window and only remove.
+
+\section{Paths in a tree}
+
+The last extension is about a tree with $n$ vertices, where each vertex has a value. A query gives two vertices $u$ and $v$ and asks for the number of different values on the path between them, including both ends. If paths could be written as ranges of an array, we could use \code{runMo} as it is.
+
+Walk through the tree from the root 0 with a depth-first search. Write down each vertex twice: when the search enters it and when it leaves it for good. This gives a list \code{order} of length $2n$. Let $\text{tin}(x)$ and $\text{tout}(x)$ be the two positions of vertex $x$. Everything below $x$ is written between them, so vertex $x$ is an ancestor of $y$ exactly when $\text{tin}(x) \le \text{tin}(y) \le \text{tout}(x)$. We count a vertex as an ancestor of itself.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink!60,fill=white,minimum size=0.65cm,inner sep=0pt,font=\small},p/.style={v,fill=mint,draw=leaf,thick},w/.style={v,fill=warm,draw=accent,thick},c/.style={draw=ink!50,minimum size=0.62cm,inner sep=0pt,font=\small}]
+\node[w] (0) at (0,2){0};\node[p] (1) at (-1,1){1};\node[p] (2) at (1,1){2};\node[p] (3) at (-1.6,0){3};\node[v] (4) at (-0.4,0){4};\node[p] (5) at (1,0){5};
+\draw[ink!60] (0)--(1)(0)--(2)(1)--(3)(1)--(4)(2)--(5);
+\foreach \v/\f [count=\i from 0] in {0/white,1/white,3/white,3/mint,4/black!10,4/black!10,1/mint,2/mint,5/mint,5/white,2/white,0/white}
+ {\node[c,fill=\f] at (3+\i*0.68,1){\v};\node[font=\scriptsize,text=ink!70] at (3+\i*0.68,0.45){\i};}
+\draw[decorate,decoration={brace,amplitude=5pt},leaf,thick] (4.7,1.42)--(8.8,1.42) node[midway,above=5pt,font=\small]{range for the path from 3 to 5};
+\end{tikzpicture}
+\end{center}
+
+Look at positions 3 to 8. Vertex 4 occurs twice. Vertices 3, 1, 2 and 5 occur once. The path from 3 to 5 is $3, 1, 0, 2, 5$. So the vertices that occur exactly once are the path, except for its top vertex 0. That vertex is the \emph{lowest common ancestor} (LCA) of the ends, the deepest vertex that is an ancestor of both (\chref{lca}). This always works:
+
+\begin{claim}
+Let $\text{tin}(u) \le \text{tin}(v)$ and let $w$ be the LCA of $u$ and $v$.
+\begin{itemize}
+\item If $w = u$, the vertices that occur exactly once at positions $\text{tin}(u), \dots, \text{tin}(v)$ are exactly those on the path.
+\item If $w \ne u$, the vertices that occur exactly once at positions $\text{tout}(u), \dots, \text{tin}(v)$ are exactly those on the path, without $w$.
+\end{itemize}
+\end{claim}
+\begin{proof}
+\emph{Second case.} Neither end is an ancestor of the other. As $u$ is entered first, it is also left before $v$ is entered: $\text{tout}(u) < \text{tin}(v)$. Take any vertex $x$.
+\begin{itemize}
+\item $x$ is an ancestor of $u$ but not of $v$. Its interval from $\text{tin}(x)$ to $\text{tout}(x)$ contains that of $u$, and it is over before $v$ is entered. So $\text{tin}(x) < \text{tout}(u) \le \text{tout}(x) < \text{tin}(v)$, and $x$ occurs once.
+\item $x$ is an ancestor of $v$ but not of $u$. Then $x$ is entered after $u$ is left, and it is still open when $v$ is entered: $\text{tout}(u) < \text{tin}(x) \le \text{tin}(v) < \text{tout}(x)$. It occurs once.
+\item $x$ is an ancestor of both. Then $\text{tin}(x) < \text{tout}(u)$ and $\text{tout}(x) > \text{tin}(v)$. It does not occur.
+\item $x$ is an ancestor of neither. If only $\text{tout}(x)$ were in the range, then $\text{tin}(x) < \text{tout}(u) < \text{tout}(x)$, so $u$ would be left while $x$ is open, and $x$ would be an ancestor of $u$. If only $\text{tin}(x)$ were in it, $x$ would still be open when $v$ is entered, and would be an ancestor of $v$. Both are excluded. So $x$ occurs twice or not at all.
+\end{itemize}
+The path from $u$ to $v$ consists of the first two groups and $w$.
+
+\emph{First case.} Now $u$ is an ancestor of $v$. A vertex on the path is entered at $\text{tin}(u)$ or later, and is open when $v$ is entered, so it occurs once. Conversely, let $x$ occur once. If this is its $\text{tin}$, then $x$ is still open at $\text{tin}(v)$ and was entered no earlier than $u$. So it is an ancestor of $v$ and is not above $u$, which means that it is on the path. If it is its $\text{tout}$, then $x$ was entered before $u$ and is left before or at $\text{tin}(v)$. But then $x$ was open when $u$ was entered, so it is an ancestor of $u$ and cannot be left before $u$ is. As $\text{tout}(u) > \text{tin}(v)$, this is impossible.
+\end{proof}
+
+A window over \code{order} must therefore ignore vertices that occur twice. Keep a flag \code{on[x]} for each vertex. When a position with vertex $x$ enters \emph{or} leaves the window, flip the flag. If it is now true, add the value of $x$, otherwise remove it. The flag is true exactly when $x$ occurs once in the window. In the second case, the LCA is added just before the answer is read and removed right after.
+
+\cppfile{mos-algorithm/mo_tree.hpp}{Different values on tree paths}
+
+The array has length $2n$, so the bound of $2n\sqrt q$ steps becomes $4n\sqrt q$. Finding the LCA by binary lifting takes $O(\log n)$ for each query. The table \code{up} with 18 levels is enough for depths below $2^{18} = 262\,144$. The search is recursive. On a path-shaped tree of $10^5$ or more vertices it needs a large stack, so check the limit of the judge or write the search with a loop.
+
+Queries about \emph{subtrees} need none of this. A subtree is a single range in the order of entering, as \chref{euler-tour-flattening} explains.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Online queries.} If the next query depends on the last answer, the queries cannot be reordered.
+\item \textbf{A comparison that contradicts itself.} The direction of $r$ must depend only on the block number. For equal elements the comparison must return false, so use \code{<} and \code{>}, never \code{<=}.
+\item \textbf{Dividing by the wrong number.} With few queries, $B = \sqrt n$ is too small. Use $n/\sqrt q$, at least 1.
+\item \textbf{Slow inner steps.} A \code{map} or \code{multiset} in \code{add} adds a factor of about $\log n$ and many jumps in memory. Try the rollback version, or a structure with updates in $O(1)$.
+\item \textbf{Changes with old values.} Do not store the old value of a position when reading the input unless you apply all changes while reading. Swapping makes it unnecessary.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{AtCoder}{Range Pairing Query}{https://atcoder.jp/contests/abc242/tasks/abc242_g}{Medium}
+\prob{Codeforces}{Little Elephant and Array}{https://codeforces.com/problemset/problem/220/B}{1800}
+\prob{AtCoder}{Triple Index}{https://atcoder.jp/contests/abc293/tasks/abc293_g}{Medium}
+\prob{Codeforces}{Powerful array}{https://codeforces.com/problemset/problem/86/D}{2200}
+\prob{Codeforces}{XOR and Favorite Number}{https://codeforces.com/problemset/problem/617/E}{2200}
+\prob{Codeforces}{Dating}{https://codeforces.com/problemset/problem/852/I}{2300}
+\prob{Codeforces}{Tree and Queries}{https://codeforces.com/problemset/problem/375/D}{2400}
+\prob{Library Checker}{Static Range Inversions Query}{https://judge.yosupo.jp/problem/static_range_inversions_query}{Hard}
+\prob{Codeforces}{Machine Learning}{https://codeforces.com/problemset/problem/940/F}{2600}
+\prob{Codeforces}{Odd Mineral Resource}{https://codeforces.com/problemset/problem/1479/D}{2900}
+\prob{Codeforces}{Two Subtrees}{https://codeforces.com/problemset/problem/1767/F}{3100}
+\end{problems}
