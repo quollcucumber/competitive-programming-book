@@ -1,0 +1,244 @@
+\chapter{Global Minimum Cut and Gomory-Hu Trees}\label{ch:global-min-cut}
+\chapterinfo{4}{\chref{max-flow}, \chref{dsu}, \chref{mst}}{$O(n^3)$ for one global minimum cut, $n-1$ maximum flows for all pairs}
+
+A network of $n$ computers is joined by $m$ cables, and cable $e$ costs $w(e)\ge 0$ to cut. How cheaply can someone break the network into two parts that cannot talk to each other? Nobody tells us which computers must end up apart. Any split will do.
+
+As a graph problem: the computers are vertices, the cables are undirected edges with weights. For a set $X$ of vertices that is neither empty nor everything, the \emph{cut} of $X$ is the set of edges with exactly one end in $X$, and its weight, written $d(X)$, is the sum of their weights. We want the smallest $d(X)$, called the \emph{global minimum cut}. Edges are undirected throughout this chapter, so $X$ and its complement have the same cut. That symmetry is used in every proof below.
+
+\chref{max-flow} solves a related problem. If two vertices $s$ and $t$ are given and must be separated, a maximum flow gives the cheapest cut between them, an \emph{$s$-$t$ cut}. For the global version we could fix $s$ and try all $n-1$ choices of $t$, because vertex $s$ has to be separated from somebody. That is $n-1$ maximum flows. This chapter shows two ways to find a global minimum cut with no flow at all, and then a way to get the minimum cut of \emph{every} pair out of the same $n-1$ flows.
+
+\section{Stoer-Wagner: let the algorithm choose the pair}
+
+Suppose somebody hands us two vertices $s$ and $t$ of their own choice, together with a minimum $s$-$t$ cut. There are two possibilities for the global minimum cut. Either it separates $s$ and $t$, and then the cut we were given is a global minimum. Or it keeps $s$ and $t$ on the same side, and then we lose nothing by gluing them together into one vertex.
+
+\begin{idea}
+Find \emph{some} pair $s,t$ whose minimum cut is easy to get. Write its weight down, merge $s$ and $t$, and repeat until one vertex is left. The best cut written down is the global minimum.
+\end{idea}
+
+Merging $s$ and $t$ means replacing them by a single vertex. Its edge to any other vertex $u$ has weight $w(s,u)+w(t,u)$, and the edge between $s$ and $t$ disappears. Every cut of the merged graph is a cut of the old graph, with the same weight, in which $s$ and $t$ are together.
+
+\subsection{One phase}
+
+The easy pair comes from ordering the vertices greedily. Keep a set $A$, which starts with one arbitrary vertex. For a vertex $v$ outside $A$, let its \emph{pull} be the total weight of the edges from $v$ to $A$. Again and again, move the vertex with the largest pull into $A$. Call the last vertex to enter $t$ and the one just before it $s$.
+
+\begin{theorem}\label{global-min-cut:phase}
+The cut that separates $t$ alone from all other vertices is a minimum $s$-$t$ cut.
+\end{theorem}
+
+The weight of that cut is the pull of $t$ at the moment it enters, so we get it for free. This ordering is the one that Prim's algorithm would use, except that Prim looks at the single best edge into $A$ and we look at the sum.
+
+\begin{example}
+Four vertices, with the weights shown on the left. Each phase starts from $0$.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.65cm,inner sep=1pt,font=\small},g/.style={v,fill=mint},l/.style={font=\small,fill=white,inner sep=1.5pt},x=1.25cm,y=1.2cm]
+\begin{scope}
+\node[v] (0) at (0,1.6){0};\node[v] (1) at (1.7,1.6){1};\node[v] (3) at (0,0){3};\node[v] (2) at (1.7,0){2};
+\draw (0)--node[l]{4}(1) (0)--node[l]{2}(3) (0)--node[l,pos=0.35]{1}(2) (1)--node[l]{2}(2) (2)--node[l]{4}(3);
+\node[font=\small] at (0.85,-0.75){order $0,1,2,3$};\node[font=\small,text=accent] at (0.85,-1.15){cut of $\{3\}$: 6};
+\end{scope}
+\begin{scope}[shift={(3.6,0)}]
+\node[v] (0) at (0,1.6){0};\node[v] (1) at (1.7,1.6){1};\node[g] (2) at (0.85,0.1){2,3};
+\draw (0)--node[l]{4}(1) (0)--node[l]{3}(2) (1)--node[l]{2}(2);
+\node[font=\small] at (0.85,-0.75){order $0,1,\{2,3\}$};\node[font=\small,text=accent] at (0.85,-1.15){cut of $\{2,3\}$: 5};
+\end{scope}
+\begin{scope}[shift={(7.2,0)}]
+\node[v] (0) at (0,0.9){0};\node[g] (1) at (1.7,0.9){1,2,3};\draw (0)--node[l]{7}(1);
+\node[font=\small] at (0.85,-0.75){order $0,\{1,2,3\}$};\node[font=\small,text=accent] at (0.85,-1.15){cut of $\{1,2,3\}$: 7};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Phase 1.} With $A=\{0\}$ the pulls of $1,2,3$ are $4,1,2$, so $1$ enters. Now $2$ has pull $1+2=3$ and $3$ still has $2$, so $2$ enters. Last comes $3$, with pull $2+4=6$. The phase cut is $6$, and we merge $s=2$ with $t=3$.
+
+\textbf{Phase 2.} The edge from $0$ to the merged vertex weighs $1+2=3$. Vertex $1$ enters with pull $4$, and the merged vertex comes last with pull $3+2=5$. We merge again.
+
+\textbf{Phase 3.} Two vertices are left, and the cut between them weighs $4+3=7$.
+
+The answer is $5$: separate $\{2,3\}$ from $\{0,1\}$. The edges cut have weights $1$, $2$ and $2$.
+\end{example}
+
+\subsection{Why the last vertex gives a minimum cut}
+
+\begin{proof}[Proof of Theorem~\ref{global-min-cut:phase}]
+Take any cut $C$ that separates $s$ from $t$. We have to show that its weight is at least the pull of $t$ when $t$ enters.
+
+For a vertex $v$, let $A_v$ be the set of vertices that entered before $v$. Write $w(A_v,v)$ for the pull of $v$ when it enters. Let $C_v$ be the total weight of those edges of $C$ that have both ends in $A_v\cup\{v\}$. Call $v$ \emph{active} if $v$ and the vertex that entered just before it lie on different sides of $C$. The vertex $t$ is active, because $s$ entered just before it. We show by induction, in the order of entering, that
+\[ w(A_v,v)\le C_v \qquad\text{for every active vertex } v. \]
+For the \emph{first} active vertex $v$, all of $A_v$ lies on one side of $C$ and $v$ on the other. So every edge from $v$ to $A_v$ belongs to $C$, and the two sides are equal.
+
+Now let $v$ be active with the inequality true, and let $u$ be the next active vertex. Split the pull of $u$ into the part from $A_v$ and the part from the vertices that entered from $v$ on:
+\[ w(A_u,u) = w(A_v,u) + w(A_u\setminus A_v,\,u). \]
+When $v$ entered, it had the largest pull and $u$ was still waiting, so $w(A_v,u)\le w(A_v,v)\le C_v$. The vertices in $A_u\setminus A_v$ are $v$ and everything after it up to $u$. None of those after $v$ is active, so they all lie on $v$'s side, and $u$ is on the other side. Hence all edges from $u$ to them belong to $C$. They are not counted in $C_v$, since $u$ entered later. So
+\[ w(A_u,u)\le C_v + w(A_u\setminus A_v,\,u)\le C_u . \]
+For $u=t$ this says that the pull of $t$ is at most $C_t$, which is the whole weight of $C$.
+\end{proof}
+
+The proof uses that weights are not negative: the last step, for instance, assumes that extra edges can only make $C_u$ bigger. With negative weights the algorithm gives wrong answers, and the problem itself is NP-hard.
+
+There are $n-1$ phases. With an adjacency matrix a phase takes $O(n^2)$, so the total is $O(n^3)$, with a very light inner loop. For $n=500$ it runs in about a tenth of a second. With a heap in place of the linear scan, one phase costs $O(m\log n)$, which is better for sparse graphs.
+
+\cppfile{global-min-cut/stoer_wagner.hpp}{Stoer-Wagner global minimum cut}
+
+\section{Karger: contract at random}
+
+Here is a second method, almost too simple to believe. Pick a random edge, with probability proportional to its weight, and merge its two ends. Repeat until two vertices are left. Each of them stands for a group of original vertices, and the output is the cut between the groups.
+
+\begin{claim}
+One run outputs a given global minimum cut $C$ with probability at least $\dfrac{2}{n(n-1)}$.
+\end{claim}
+\begin{proof}
+Let $c$ be the weight of $C$. If $c=0$ the graph is not connected, and the code below returns $0$ directly, so let $c>0$. The run outputs $C$ if no edge of $C$ is ever picked.
+
+Look at a moment when $k$ vertices are left and no edge of $C$ has been picked so far. Separating a single vertex from the rest is a cut, so every vertex has edges of total weight at least $c$. Adding this up over all $k$ vertices counts each edge twice, so the total weight of all edges is at least $kc/2$. The chance of picking an edge of $C$ is therefore at most $c/(kc/2)=2/k$, and we survive with probability at least $1-2/k=(k-2)/k$. For $k=n,n-1,\dots,3$ these multiply to
+\[ \frac{n-2}{n}\cdot\frac{n-3}{n-1}\cdot\frac{n-4}{n-2}\cdots\frac{2}{4}\cdot\frac{1}{3}=\frac{2}{n(n-1)}, \]
+because almost everything cancels.
+\end{proof}
+
+A success chance of about $2/n^2$ is small, but we can run the algorithm many times and keep the best result. Write $N=n(n-1)/2$. After $10N$ independent runs, the chance that all of them failed is at most $(1-1/N)^{10N}\le e^{-10}<0.00005$. For $n=50$ that is $12\,250$ runs.
+
+The claim has a surprising consequence. Different minimum cuts are different outcomes of one run, and each has probability at least $1/N$. So a graph has \emph{at most $n(n-1)/2$ global minimum cuts}. A cycle of $n$ edges with weight $1$ has exactly that many, since cutting any two of its edges is a minimum cut.
+
+\subsection{Doing it with one sort}
+
+Merging vertices in an adjacency structure is awkward. There is a shortcut. If all weights are equal, picking a random edge again and again is the same as going through the edges in a random order and skipping those whose ends are already merged. That is Kruskal's algorithm on a shuffled list, stopped when two groups remain.
+
+For general weights, give edge $e$ the key $-\ln(U_e)/w(e)$, where $U_e$ is a fresh random number between $0$ and $1$, and sort by key. Such a key is larger than $x$ with probability $e^{-w(e)x}$. The chance that edge $e$ has the smallest key of all is
+\[ \int_0^\infty w(e)\,e^{-w(e)x}\prod_{f\ne e}e^{-w(f)x}\,dx=\frac{w(e)}{\sum_f w(f)}, \]
+which is what we want. Given that the first key is $x$, the amounts by which the other keys exceed $x$ are distributed as if freshly drawn, so the same holds for the second edge among the rest, and so on.
+
+\cppfile{global-min-cut/karger.hpp}{One run of random contraction}
+
+One run costs $O(m\log m)$. In a contest, Stoer-Wagner is the safer choice. Karger's method is worth knowing for its proof and for the bound on the number of minimum cuts. A cleverer version by Karger and Stein reuses the early contractions, which are the least risky ones, and needs only about $n^2$ steps up to logarithmic factors.
+
+\section{Minimum cuts for all pairs}
+
+For two vertices $a$ and $b$, let $\lambda(a,b)$ be the weight of a minimum $a$-$b$ cut. There are $n(n-1)/2$ pairs. Do we need that many maximum flows? The next fact says that the values cannot be very independent.
+
+\begin{claim}
+$\lambda(a,c)\ge\min(\lambda(a,b),\lambda(b,c))$ for any three vertices $a,b,c$.
+\end{claim}
+\begin{proof}
+A minimum $a$-$c$ cut has $b$ on one of its sides. If $b$ is on $c$'s side, the cut also separates $a$ from $b$, so its weight is at least $\lambda(a,b)$. Otherwise it separates $b$ from $c$.
+\end{proof}
+
+Applying this along a path shows that $\lambda(a,c)$ is at least the smallest $\lambda$ between neighbours on any path from $a$ to $c$. This suggests looking for a good tree.
+
+\begin{definition}
+A \emph{cut tree}, or Gomory-Hu tree, of the graph is a tree on the same $n$ vertices with a weight on each tree edge, such that for every tree edge $uv$: removing $uv$ splits the tree into two parts, and those two parts form a minimum $u$-$v$ cut whose weight is the weight of $uv$.
+\end{definition}
+
+The tree edges do not have to be edges of the graph.
+
+\begin{theorem}
+In a cut tree, $\lambda(a,b)$ is the smallest weight on the tree path from $a$ to $b$, for any two vertices $a\ne b$. Removing that edge gives a minimum $a$-$b$ cut.
+\end{theorem}
+\begin{proof}
+Each edge on the path, when removed, gives a cut that separates $a$ from $b$. So $\lambda(a,b)$ is at most each of the weights. By the claim it is at least the smallest of them.
+\end{proof}
+
+\needspace{16\baselineskip}
+\begin{example}[A graph and its cut tree]
+On the left is a graph with five vertices. On the right is a cut tree for it.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=soft,minimum size=0.65cm,inner sep=1pt,font=\small},l/.style={font=\small,fill=white,inner sep=1.5pt},x=1.2cm,y=1.1cm]
+\node[v] (0) at (0,1.8){0};\node[v] (1) at (2,1.8){1};\node[v] (3) at (0,0){3};\node[v] (2) at (2,0){2};\node[v] (4) at (3.4,2.6){4};
+\draw (0)--node[l]{4}(1) (0)--node[l]{2}(3) (0)--node[l]{1}(2) (1)--node[l]{2}(2) (2)--node[l]{4}(3) (1)--node[l]{2}(4);
+\draw[rounded corners=8pt] (3)--(0,-0.75)--node[l]{1}(3.4,-0.75)--(4);
+\begin{scope}[shift={(6,0.4)}]
+\node[v] (3) at (0,0){3};\node[v] (2) at (1.2,0.6){2};\node[v] (0) at (2.4,1.2){0};\node[v] (1) at (3.6,0.6){1};\node[v] (4) at (4.8,0){4};
+\draw[thick,accent] (3)--node[l]{7}(2) (2)--node[l]{6}(0) (0)--node[l]{7}(1) (1)--node[l]{3}(4);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+What is $\lambda(1,3)$? The path $1,0,2,3$ has weights $7,6,7$, so the answer is $6$. The edge of weight $6$ separates $\{2,3\}$ from $\{0,1,4\}$. In the graph, the edges between these sets are $0$--$3$, $0$--$2$, $1$--$2$ and $3$--$4$, with total weight $2+1+2+1=6$.
+
+Anything that involves $4$ costs at most $3$, the total weight at vertex $4$. The global minimum cut is the lightest tree edge, which is also $3$.
+\end{example}
+
+\subsection{Cuts that do not cross}
+
+It is not obvious that a cut tree exists, because its $n-1$ cuts have to fit together. Two cuts could overlap in a messy way. The key fact is that they never need to.
+
+\begin{lemma}[Uncrossing]\label{global-min-cut:uncross}
+Let $S$ be the side of $s$ in a minimum $s$-$t$ cut, and let $u,v$ be two vertices in $S$. Then some minimum $u$-$v$ cut has all vertices outside $S$ on the same side.
+\end{lemma}
+\begin{proof}
+Let $X$ be one side of any minimum $u$-$v$ cut, chosen so that $s\in X$. (If $s$ is not in it, take the other side.) There are two cases, depending on where $t$ is.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+\foreach \dx/\ty/\lab in {0/0.45/{Case 1: $t\notin X$},6/1.35/{Case 2: $t\in X$}}{
+\begin{scope}[shift={(\dx,0)}]
+\ifnum\dx=0 \fill[mint] (0.05,0.95) rectangle (2.2,1.8);\else\fill[mint] (0.05,0.05) rectangle (2.2,0.95);\fi
+\draw[ink,thick,rounded corners=6pt] (0,0) rectangle (2.2,1.8);\draw[accent,thick,rounded corners=6pt] (-0.35,0.95) rectangle (4,2.15);
+\node[text=ink] at (0.3,-0.25){$S$};\node[text=accent] at (3.75,2.4){$X$};
+\node at (0.55,1.35){$s$};\node at (1.6,1.35){$u$};\node at (1.6,0.5){$v$};\node at (3,\ty){$t$};
+\node at (1.9,-0.7){\lab};
+\end{scope}}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Case 1: $t\notin X$.} For any two sets, $d(S)+d(X)\ge d(S\cap X)+d(S\cup X)$. To check this, look at one edge and the four regions its ends can be in: the edge is never counted more often on the right than on the left. Now $S\cup X$ contains $s$ but not $t$, so $d(S\cup X)\ge d(S)$. It follows that $d(S\cap X)\le d(X)$. Both $u$ and $v$ are in $S$, so $S\cap X$ separates them exactly as $X$ does. It is a minimum $u$-$v$ cut, and everything outside $S$ is on its other side.
+
+\textbf{Case 2: $t\in X$.} In the same way, $d(S)+d(X)\ge d(S\setminus X)+d(X\setminus S)$. This time $X\setminus S$ contains $t$ but not $s$, so $d(X\setminus S)\ge d(S)$ and $d(S\setminus X)\le d(X)$. The set $S\setminus X$ separates $u$ from $v$ and lies inside $S$.
+\end{proof}
+
+The green regions in the picture are the new cuts. Thanks to this lemma we can split the problem: once a minimum $s$-$t$ cut is known, all cuts between vertices in $S$ can be found while treating the outside of $S$ as a single lump. Doing this recursively gives a cut tree. Gomory and Hu's original algorithm does exactly that, and has to build a new contracted graph for every flow.
+
+\subsection{Gusfield's version}
+
+Gusfield noticed that the contractions can be skipped. All $n-1$ flows run on the original graph, and only the tree needs care.
+
+At every moment, each vertex $v\neq 0$ has a \code{parent[v]}. At the start all parents are $0$. Vertices that have not been processed yet just hang from the vertex whose group they belong to. For $s=1,2,\dots,n-1$:
+\begin{enumerate}
+\item Let $t$ be the parent of $s$. Run a maximum flow from $s$ to $t$, with value $f$. Let $S$ be the set of vertices on $s$'s side of the minimum cut, that is, those that $s$ can still reach in the residual graph.
+\item Every other child of $t$ that lies in $S$ now hangs from $s$.
+\item If the parent of $t$ also lies in $S$, then $s$ belongs between them: $s$ takes over $t$'s parent and $t$'s old weight, and $t$ becomes a child of $s$ with weight $f$. Otherwise the edge from $s$ to $t$ simply gets weight $f$.
+\end{enumerate}
+
+\begin{example}[Building the tree above]
+\begin{center}\small
+\begin{tabular}{@{}cccccl@{}}
+\toprule
+$s$ & $t$ & flow & side $S$ of $s$ & children that move & tree edges with final weight so far\\\midrule
+1 & 0 & 7 & $\{1,4\}$ & 4 now hangs from 1 & $1$--$0$ (7)\\
+2 & 0 & 6 & $\{2,3\}$ & 3 now hangs from 2 & $1$--$0$ (7), $2$--$0$ (6)\\
+3 & 2 & 7 & $\{3\}$ & none & and $3$--$2$ (7)\\
+4 & 1 & 3 & $\{4\}$ & none & and $4$--$1$ (3)\\\bottomrule
+\end{tabular}
+\end{center}
+Step 3 never had to swap anything here, because $t$ was the root or its parent stayed outside $S$.
+\end{example}
+
+The flow may return a cut that crosses earlier ones. The lemma says it can be replaced by one that does not cross, with the same weight and the same split of the vertices that matter. Showing that steps 2 and 3 always pick up exactly the right split takes a careful case check, which I have left out; it is in Gusfield's 1990 paper ``Very simple methods for all pairs network flow analysis''. The test program for this chapter compares every tree edge and every pair with brute force on thousands of small graphs.
+
+\cppfile{global-min-cut/undirected_flow.hpp}{Maximum flow on an undirected graph}
+
+An undirected edge of weight $w$ is stored as two arcs, one in each direction, both with capacity $w$. Each of them also serves as the reverse arc of the other. Pushing $f$ units from $u$ to $v$ leaves $w-f$ in that direction and $w+f$ in the other, which is right: the reverse flow can first cancel the $f$ units and then use the full $w$.
+
+\cppfile{global-min-cut/gomory_hu.hpp}{Gomory-Hu tree by Gusfield's method}
+
+The cost is $n-1$ maximum flows plus $O(n^2)$ for the tree. To answer a single query, walk along the tree path. For many queries, use binary lifting (\chref{lca}). If you need something about all pairs together, remove the tree edges from light to heavy, or add them from heavy to light with a DSU. This works because the tree path minimum decides everything, just as in \chref{kruskal-reconstruction-tree}.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Directed graphs.} Nothing in this chapter survives there. In a directed graph $\lambda(a,b)$ and $\lambda(b,a)$ can differ, and there is no cut tree in general.
+\item \textbf{Dirty residual graphs.} Reset all capacities before each of the $n-1$ flows.
+\item \textbf{Parallel edges.} In the matrix for Stoer-Wagner, \emph{add} the weights of parallel edges, and ignore loops.
+\item \textbf{Zero diagonal.} When merging, never let $w(s,s)$ become part of a pull. The code avoids it by only adding to vertices outside $A$.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Kattis}{Minimum Cut}{https://open.kattis.com/problems/mincut}{Easy}
+\prob{UVa}{Bomb, Divide and Conquer}{https://onlinejudge.org/index.php?option=com_onlinejudge\&Itemid=8\&page=show_problem\&problem=1930}{Medium}
+\prob{Luogu}{Stoer-Wagner}{https://www.luogu.com.cn/problem/P5632}{Medium}
+\prob{UVa}{All Pairs Maximum Flow}{https://onlinejudge.org/index.php?option=com_onlinejudge\&Itemid=8\&page=show_problem\&problem=2641}{Medium}
+\prob{Luogu}{Gomory-Hu Tree}{https://www.luogu.com.cn/problem/P4897}{Medium}
+\prob{SPOJ}{MinCut Query}{https://www.spoj.com/problems/MCQUERY/}{Hard}
+\prob{Codeforces}{Pumping Stations}{https://codeforces.com/problemset/problem/343/E}{2900}
+\prob{Library Checker}{Global Minimum Cut of Dynamic Star Augmented Graph}{https://judge.yosupo.jp/problem/global_minimum_cut_of_dynamic_star_augmented_graph}{Very hard}
+\end{problems}
