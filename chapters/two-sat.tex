@@ -1,0 +1,200 @@
+\chapter{2-SAT}\label{ch:two-sat}
+\chapterinfo{3}{\chref{scc}}{$O(V + C)$ for $V$ variables and $C$ clauses}
+
+Some problems ask for many yes/no decisions at once, where certain pairs of decisions clash. Should this lamp shine left or right? Does this talk take place in the morning or in the afternoon? Each clash involves only two decisions, but fixing one can force another, which forces a third, and so on.
+
+Trying all combinations of $V$ decisions costs $2^V$. If the clashes really are between pairs, we can do it in linear time, by turning ``this forces that'' into edges of a directed graph.
+
+\section{The problem}
+
+A \emph{boolean variable} takes the value true or false. Let the variables be $x_0, \dots, x_{V-1}$. A \emph{literal} is a variable $x_i$ or its opposite $\lnot x_i$, read ``not $x_i$'', which is true exactly when $x_i$ is false. The opposite of the opposite is the literal itself: $\lnot\lnot p = p$.
+
+A \emph{clause} $(p \lor q)$, read ``$p$ or $q$'', is satisfied when at least one of the literals $p$ and $q$ is true. Both being true is fine as well.
+
+\begin{definition}
+The 2-SAT problem: given $V$ variables and $C$ clauses with two literals each, choose values for the variables so that every clause is satisfied, or report that this is impossible.
+\end{definition}
+
+The name is short for \emph{satisfiability} with 2 literals per clause. With 3 literals per clause the problem becomes NP-complete, meaning that no polynomial algorithm is known and most researchers believe there is none. So a large part of solving a 2-SAT problem is noticing that all rules can be written with two literals.
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Rule in words & Clauses\\\midrule
+$p$ must be true & $(p \lor p)$\\
+if $p$ then $q$ & $(\lnot p \lor q)$\\
+not both $p$ and $q$ & $(\lnot p \lor \lnot q)$\\
+exactly one of $p$, $q$ & $(p \lor q)$ and $(\lnot p \lor \lnot q)$\\
+$p$ and $q$ are equal & $(\lnot p \lor q)$ and $(p \lor \lnot q)$\\\bottomrule
+\end{tabular}
+\end{center}
+
+If a rule is not in the table, list the combinations of $p$ and $q$ it forbids. Forbidding ``$p$ is true and $q$ is false'' is the clause $(\lnot p \lor q)$: flip both literals of the forbidden combination. As there are only four combinations, any rule about two variables takes at most four clauses.
+
+\section{The implication graph}
+
+Read a clause $(p \lor q)$ as a pair of orders. If $p$ is false, then $q$ has to be true. If $q$ is false, then $p$ has to be true. We write $\lnot p \Rightarrow q$ and $\lnot q \Rightarrow p$.
+
+Build a directed graph with $2V$ vertices, one per literal, and for each clause $(p \lor q)$ the two edges
+\[ \lnot p \to q \qquad\text{and}\qquad \lnot q \to p. \]
+This is the \emph{implication graph}. Following edges means following consequences: if a literal is true, every literal reachable from it must be true as well.
+
+\begin{example}
+Take three variables $a$, $b$, $c$ and the clauses
+\[ (a \lor b),\quad (\lnot a \lor b),\quad (\lnot b \lor c),\quad (\lnot c \lor \lnot a). \]
+They give the edges $\lnot a \to b$, $\lnot b \to a$; then $a \to b$, $\lnot b \to \lnot a$; then $b \to c$, $\lnot c \to \lnot b$; and $c \to \lnot a$, $a \to \lnot c$.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=8mm,inner sep=0pt,font=\small},e/.style={thick,ink!75,-{Stealth[length=2.1mm]}},xx/.style={thick,accent,-{Stealth[length=2.1mm]}},grp/.style={draw=ink!30,rounded corners=10pt,inner sep=6pt}]
+\node[v] (a) at (0,0) {$a$};\node[v] (nc) at (1.9,1.1) {$\lnot c$};\node[v] (nb) at (1.9,-1.1) {$\lnot b$};
+\node[v] (na) at (7.2,0) {$\lnot a$};\node[v] (c) at (5.3,1.1) {$c$};\node[v] (b) at (5.3,-1.1) {$b$};
+\begin{scope}[on background layer]\node[grp,fill=soft!60,fit=(a)(nb)(nc)]{};\node[grp,fill=mint,fit=(na)(b)(c)]{};\end{scope}
+\draw[e] (a)--(nc);\draw[e] (nc)--(nb);\draw[e] (nb)--(a);\draw[e] (na)--(b);\draw[e] (b)--(c);\draw[e] (c)--(na);
+\draw[xx] (a) to[out=-80,in=-120,looseness=1.05] (b);\draw[xx] (nb) .. controls (3.2,-0.2) and (5.2,0.1) .. (na);
+\end{tikzpicture}
+\end{center}
+
+There are two strongly connected components (SCCs). Suppose $a$ were true. Then $\lnot c$ would be true, then $\lnot b$, but also $b$ by the edge $a \to b$. That is a contradiction, so $a$ is false. Then $b$ is true and $c$ is true. The clauses check out: $(a \lor b)$ by $b$, $(\lnot a \lor b)$ by both, $(\lnot b \lor c)$ by $c$, $(\lnot c \lor \lnot a)$ by $\lnot a$.
+\end{example}
+
+The picture has a symmetry that we need later.
+
+\begin{lemma}[Mirror]
+If there is a path from $p$ to $q$ in the implication graph, there is a path from $\lnot q$ to $\lnot p$.
+\end{lemma}
+\begin{proof}
+Edges come in pairs: the clause that gives $\lnot r \to s$ also gives $\lnot s \to r$. In other words, for every edge $u \to w$ there is an edge $\lnot w \to \lnot u$. Apply this to each edge of the path and read the result backwards.
+\end{proof}
+
+\section{When is there a solution?}
+
+Suppose some variable $x$ has a path from $x$ to $\lnot x$ and another from $\lnot x$ to $x$. Then $x$ can be neither true nor false. In terms of the graph, $x$ and $\lnot x$ are in the same SCC. This is one way for a formula to fail. The important fact is that it is the only way.
+
+\begin{theorem}
+The clauses can all be satisfied if and only if no variable is in the same SCC as its opposite.
+
+If so, number the SCCs in topological order, so that every edge goes to an equal or larger number, and write $\mathrm{comp}[p]$ for the number of the SCC of $p$. Setting each variable $x$ to true exactly when $\mathrm{comp}[x] > \mathrm{comp}[\lnot x]$ satisfies every clause.
+\end{theorem}
+\begin{proof}
+We saw that the condition is necessary, because truth spreads along edges. Now assume it holds. The values $\mathrm{comp}[x]$ and $\mathrm{comp}[\lnot x]$ are then different, so the rule makes exactly one of $x$, $\lnot x$ true. For every literal $p$ the rule reads the same: $p$ is true exactly when $\mathrm{comp}[p] > \mathrm{comp}[\lnot p]$.
+
+Suppose some clause $(p \lor q)$ is violated, so $\lnot p$ and $\lnot q$ are both true. Then
+\[ \mathrm{comp}[\lnot p] > \mathrm{comp}[p] \quad\text{and}\quad \mathrm{comp}[\lnot q] > \mathrm{comp}[q]. \]
+The clause gave us the edges $\lnot p \to q$ and $\lnot q \to p$, so
+\[ \mathrm{comp}[q] \ge \mathrm{comp}[\lnot p] \quad\text{and}\quad \mathrm{comp}[p] \ge \mathrm{comp}[\lnot q]. \]
+Chain these together:
+\[ \mathrm{comp}[q] \ge \mathrm{comp}[\lnot p] > \mathrm{comp}[p] \ge \mathrm{comp}[\lnot q] > \mathrm{comp}[q]. \]
+A number cannot be larger than itself, so no clause is violated.
+\end{proof}
+
+Why choose the \emph{later} one? If there is a path from $\lnot x$ to $x$, then $x$ has to be true, and $x$ is indeed the later of the two. If there is no path either way, both values are possible for $x$ on its own, and the rule picks one of them in a way that is consistent across all variables.
+
+In the example, $\{a, \lnot b, \lnot c\}$ has number 0 and $\{\lnot a, b, c\}$ has number 1. So $a$ is false while $b$ and $c$ are true, as we found by hand.
+
+\begin{example}[Worked example: a formula with no solution]
+Add the clause $(a \lor \lnot c)$ to the example. It brings the edges $\lnot a \to \lnot c$ and $c \to a$, which lead from the right component back to the left. The two components merge into one, which contains $a$ and $\lnot a$. So there is no solution. The graph also gives the reason: $a \to b \to c \to \lnot a$ rules out true, and $\lnot a \to \lnot c \to \lnot b \to a$ rules out false.
+\end{example}
+
+\section{Code}
+
+Number the literals so that opposites are neighbours: $2i$ stands for ``$x_i$ is true'' and $2i+1$ for ``$x_i$ is false''. Flipping the last bit, \code{p \^{} 1}, turns a literal into its opposite.
+
+\cppfile{two-sat/two_sat.hpp}{2-SAT}
+
+The included file is Tarjan's algorithm from \chref{scc}, which numbers the components in topological order. With a version that numbers them the other way round, the comparison must be flipped. The graph has $2V$ vertices and $2C$ edges, so the running time is $O(V + C)$.
+
+\begin{example}[Worked example: using the class]
+Three switches, where switches 0 and 1 must differ, and if switch 1 is on then switch 2 is off:
+\begin{lstlisting}
+TwoSat ts(3);
+ts.either(2 * 0, 2 * 1);          // at least one of 0, 1 is on
+ts.either(2 * 0 + 1, 2 * 1 + 1);  // at least one of 0, 1 is off
+ts.either(2 * 1 + 1, 2 * 2 + 1);  // 1 is off or 2 is off
+if (ts.solve()) { /* ts.value[i] is 1 if switch i is on */ }
+\end{lstlisting}
+\end{example}
+
+\section{At most one of many}
+
+A rule that comes up often: among $k$ literals $p_1, \dots, p_k$, at most one may be true. This is a rule about pairs, since it forbids every pair from being true together:
+\[ (\lnot p_i \lor \lnot p_j) \quad\text{for all } i < j. \]
+There are $k(k-1)/2$ such clauses. For $k = 1000$ that is about half a million, which is fine. For $k = 100\,000$ it is five billion.
+
+The waste is that each literal announces itself to all the others separately. Let the message travel along the row instead. Add new variables $s_1, \dots, s_k$, where $s_i$ should mean ``at least one of $p_1, \dots, p_i$ is true''. Three kinds of implications are enough:
+\begin{align*}
+p_i &\Rightarrow s_i && \text{a true literal switches its } s \text{ on,}\\
+s_{i-1} &\Rightarrow s_i && \text{once on, it stays on,}\\
+s_{i-1} &\Rightarrow \lnot p_i && \text{if one came earlier, } p_i \text{ must be false.}
+\end{align*}
+The last two apply for $i \ge 2$. This makes $3k - 2$ clauses in total.
+
+\begin{center}
+\begin{tikzpicture}[v/.style={circle,draw=ink,fill=white,minimum size=8mm,inner sep=0pt,font=\small},on/.style={v,fill=mint},off/.style={v,fill=warm},e/.style={thick,ink!75,-{Stealth[length=2.1mm]}},xx/.style={thick,accent,-{Stealth[length=2.1mm]}}]
+\node[v] (s1) at (0,0) {$s_1$};\node[on] (s2) at (2.4,0) {$s_2$};\node[on] (s3) at (4.8,0) {$s_3$};\node[on] (s4) at (7.2,0) {$s_4$};
+\node[v] (p1) at (0,1.7) {$p_1$};\node[on] (p2) at (2.4,1.7) {$p_2$};
+\node[off] (n3) at (4.8,-1.6) {$\lnot p_3$};\node[off] (n4) at (7.2,-1.6) {$\lnot p_4$};
+\draw[e] (p1)--(s1);\draw[e] (p2)--(s2);\draw[e] (s1)--(s2);\draw[e] (s2)--(s3);\draw[e] (s3)--(s4);\draw[xx] (s2)--(n3);\draw[xx] (s3)--(n4);
+\end{tikzpicture}
+
+\small Setting $p_2$ to true makes the green literals true, and with them $\lnot p_3$ and $\lnot p_4$. (The edge from $s_1$ to $\lnot p_2$, the edges from $p_3$ and $p_4$, and all mirrored edges are left out.)
+\end{center}
+
+\begin{claim}
+Given values for $p_1, \dots, p_k$, the new variables can be chosen to satisfy all these clauses if and only if at most one of the $p_i$ is true.
+\end{claim}
+\begin{proof}
+Suppose $p_i$ and $p_j$ are both true with $i < j$. Then $s_i$ is forced to be true, and with it $s_{i+1}, \dots, s_{j-1}$. The rule $s_{j-1} \Rightarrow \lnot p_j$ is violated, so no choice works.
+
+If at most one is true, give each $s_i$ its intended meaning. The first two kinds of implications hold by that meaning. For the third, if $s_{i-1}$ is true, the one true literal is among the first $i-1$, so $p_i$ is false.
+\end{proof}
+
+The mirror lemma handles the other direction for free. If $p_4$ is true, the mirrored edges run from $p_4$ to $\lnot s_3$, then to $\lnot s_2$ and $\lnot s_1$, and from these to $\lnot p_3$, $\lnot p_2$ and $\lnot p_1$.
+
+\cppfile{two-sat/at_most_one.hpp}{At most one of many literals}
+
+Note what is missing. ``\emph{At least} one of $p_1, \dots, p_k$'' is a clause with $k$ literals, and for $k \ge 3$ there is no general way to write it as 2-SAT. The same holds for ``exactly one of three''. If a problem seems to need it, look for another choice of variables.
+
+\section{Choosing the solution}
+
+The SCC method returns some solution, and we have no say in which one. Suppose we want the lexicographically smallest: false counts as smaller than true, $x_0$ matters most, then $x_1$, and so on.
+
+There is an older and slower method that can do this. Go through the variables in order. If $x_i$ has no value yet, try false, and set everything that follows from it by walking through the implication graph. If this never demands a literal whose opposite is already true, keep all these values. Otherwise undo them and try true. If that fails as well, there is no solution.
+
+It is not obvious that we may keep the values without ever coming back to them.
+
+\begin{claim}
+If an attempt goes through without a contradiction, the values it sets can be kept: if there was a solution compatible with the values set before the attempt, there is one compatible with the values set after it.
+\end{claim}
+\begin{proof}
+Let $S$ be the set of literals that are true after the attempt. It contains everything reachable from its members and no literal together with its opposite. Take a solution compatible with the earlier values and overwrite it with $S$. Look at a clause $(p \lor q)$. If $\lnot p$ is in $S$, then so is $q$, because of the edge $\lnot p \to q$, and the clause is satisfied. The same works if $\lnot q$ is in $S$. If neither is, then no literal of this clause was set to false by $S$. A literal of the clause that was true in the old solution is still true, so the clause is satisfied.
+\end{proof}
+
+So a contradiction can only be the fault of the current attempt. Trying false first at each variable then gives the smallest solution: $x_i$ becomes true only if it was already forced by the earlier choices or if false leads to a contradiction.
+
+\cppfile{two-sat/smallest_solution.hpp}{The lexicographically smallest solution}
+
+One attempt may walk through the whole graph, and there are up to $2V$ of them, so the worst case is $O(V(V + C))$. This is fine for a few thousand variables. For large inputs, use this only if the order matters.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Adding one edge instead of two.} ``If $p$ then $q$'' also means ``if not $q$ then not $p$''. The proof uses both edges. If you always go through \code{either}, this cannot happen.
+\item \textbf{Mixing up literals and variables.} \code{either(i, j)} with plain variable numbers compiles and is wrong. Write \code{2 * i} or \code{2 * i + 1} every time.
+\item \textbf{Counting or optimising.} 2-SAT finds one solution. Counting all solutions, or making as many variables true as possible, is hard in general even with two literals per clause.
+\item \textbf{Array sizes.} There are two vertices per variable, and \code{atMostOne} adds one variable per literal.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{2 Sat}{https://judge.yosupo.jp/problem/two_sat}{Easy}
+\prob{CSES}{Giant Pizza}{https://cses.fi/problemset/task/1684}{Medium}
+\prob{AtCoder}{Two SAT}{https://atcoder.jp/contests/practice2/tasks/practice2_h}{Medium}
+\prob{Kattis}{Illumination}{https://open.kattis.com/problems/illumination}{Medium}
+\prob{Codeforces}{The Road to Berland is Paved With Good Intentions}{https://codeforces.com/problemset/problem/228/E}{1900}
+\prob{Codeforces}{The Door Problem}{https://codeforces.com/problemset/problem/776/D}{2000}
+\prob{Codeforces}{\(\pm1\)}{https://codeforces.com/problemset/problem/1971/H}{2100}
+\prob{Codeforces}{Ring Road 2}{https://codeforces.com/problemset/problem/27/D}{2200}
+\prob{AtCoder}{Coprime Solitaire}{https://atcoder.jp/contests/abc210/tasks/abc210_f}{Hard}
+\prob{Codeforces}{Babysitting}{https://codeforces.com/problemset/problem/1903/F}{2500}
+\prob{Codeforces}{Radio Stations}{https://codeforces.com/problemset/problem/1215/F}{2700}
+\prob{Codeforces}{Too Many Constraints}{https://codeforces.com/problemset/problem/1697/F}{2800}
+\end{problems}
