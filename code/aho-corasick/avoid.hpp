@@ -6,7 +6,7 @@ using namespace std;
 
 // Strings of length len over the first sigma letters that contain no word, mod 1e9+7.
 long long countAvoiding(const AhoCorasick& ac, int len, int sigma) {
-    const long long M = 1'000'000'007;
+    const long long M = 1000000007;
     int S = ac.go.size();
     vector<char> bad(S);
     for (int v = 0; v < S; v++) bad[v] = !ac.wordsAt[v].empty() || ac.out[v];

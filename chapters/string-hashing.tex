@@ -95,7 +95,7 @@ Use $p = 2^3 - 1 = 7$ and multiply $5 \cdot 6 = 30$. In binary $30$ is $11\,110$
 
 \cppfile{string-hashing/string_hash.hpp}{Hashes of all substrings}
 
-The base is a global constant on purpose. Hashes from two different strings can be compared only if they were built with the same base.
+The function \code{randomBase} skips about a thousand of the possible values, such as the useless bases 0 and 1. This makes the choice very slightly different from the claim, with no practical effect. The base is a global constant on purpose. Hashes from two different strings can be compared only if they were built with the same base.
 
 \begin{pitfall}[Do not let unsigned integers overflow instead of using a modulus]
 It is tempting to use \code{unsigned long long} without any modulus, which works modulo $2^{64}$. The claim above needs a prime, and here there is a fixed pair of strings that breaks every base.
@@ -108,6 +108,8 @@ An even base is worse: $B^{64}$ is divisible by $2^{64}$, so the hash depends on
 \end{pitfall}
 
 \section{Using substring hashes}
+
+We start with plain pattern search, then use hashes inside a binary search, which is where they are most useful.
 
 \subsection{Finding a pattern}
 
@@ -208,13 +210,13 @@ Building the table costs $O(nm)$ for an $n \times m$ grid, and each query is a f
 \end{itemize}
 \end{pitfall}
 
+\needspace{10\baselineskip}
 \begin{problems}
 \prob{Kattis}{String Hashing}{https://open.kattis.com/problems/hashing}{Easy}
 \prob{Codeforces}{Spelling Check}{https://codeforces.com/problemset/problem/39/J}{1500}
 \prob{AtCoder}{Who Says a Pun?}{https://atcoder.jp/contests/abc141/tasks/abc141_e}{Medium}
 \prob{AtCoder}{ABCBAC}{https://atcoder.jp/contests/abc284/tasks/abc284_f}{Medium}
 \prob{oj.uz}{Palindromic Partitions}{https://oj.uz/problem/view/CEOI17_palindromic}{Medium}
-\prob{CSES}{Palindrome Queries}{https://cses.fi/problemset/task/2420}{Medium}
 \prob{Codeforces}{Watto and Mechanism}{https://codeforces.com/problemset/problem/514/C}{2000}
 \prob{Codeforces}{Compress Words}{https://codeforces.com/problemset/problem/1200/E}{2000}
 \prob{Codeforces}{Check Transcription}{https://codeforces.com/problemset/problem/1056/E}{2100}

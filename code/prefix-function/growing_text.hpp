@@ -7,7 +7,7 @@ using namespace std;
 // T(0) = x, T(1) = y, T(i) = T(i-1) + T(i-2). x and y are single letters.
 // Number of occurrences of p in T(steps), modulo 1e9+7.
 long long countInFibonacciWord(char x, char y, const string& p, int steps) {
-    const long long M = 1'000'000'007;
+    const long long M = 1000000007;
     auto go = buildAutomaton(p);
     int m = p.size();
     // to[k] = state after reading T(i) from state k, hits[k] = matches seen on the way
