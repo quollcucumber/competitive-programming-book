@@ -1,0 +1,225 @@
+\chapter{Meet in the Middle}\label{ch:meet-in-the-middle}
+\chapterinfo{2}{\chref{complete-search}, \chref{two-pointers}, \chref{binary-search}}{typically $O(2^{n/2})$ in place of $O(2^n)$, with $O(2^{n/2})$ memory}
+
+You have $n = 40$ items with sizes up to $10^{12}$ and a box with capacity $S$. Choose items with the largest total size that is at most $S$.
+
+A knapsack table indexed by size (\chref{knapsack}) would need $10^{12}$ entries. Trying all subsets means $2^{40} \approx 10^{12}$ of them. But 40 is suspicious. If the author expected a polynomial algorithm, $n$ could be larger, and if the author expected all subsets, it would be about 20. The number that matters is \emph{half} of 40: $2^{20}$ is only about a million.
+
+\section{Two half-size searches}
+
+Put the first $n/2$ items in a left group and the others in a right group. Every subset of all items is a subset of the left group together with a subset of the right group. So every possible total has the form $x + y$, where $x$ is a subset sum of the left group and $y$ is a subset sum of the right group.
+
+There are $2^{n/2}$ values $x$ and $2^{n/2}$ values $y$. Listing both sets is cheap. If we now tried all pairs $(x, y)$, we would be back at $2^{n/2} \cdot 2^{n/2} = 2^n$ steps. The gain comes from finding the best partner of each $x$ \emph{without} trying them all. The best partner is the largest $y$ with $y \le S - x$. If the right sums are sorted, binary search finds it.
+
+Two pointers do it even faster. Go through the left sums in increasing order. The limit $S - x$ falls, so the partner moves only to the left.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,x=1cm,y=1cm]
+\node[draw=ink,fill=soft,minimum width=3.2cm,minimum height=0.6cm] (l) at (0,0){left $n/2$ items};
+\node[draw=ink,fill=mint,minimum width=3.2cm,minimum height=0.6cm] (r) at (3.2,0){right $n/2$ items};
+\node[draw=ink!60,fill=soft,minimum width=2.9cm,align=center] (a) at (-0.6,-1.6){$2^{n/2}$ sums $x$,\\sorted};
+\node[draw=ink!60,fill=mint,minimum width=2.9cm,align=center] (b) at (3.8,-1.6){$2^{n/2}$ sums $y$,\\sorted};
+\draw[-{Stealth}] (l)--(a);\draw[-{Stealth}] (r)--(b);
+\draw[{Stealth}-{Stealth},accent,thick] (a)--(b) node[midway,above]{match};
+\end{tikzpicture}
+\end{center}
+
+\begin{example}
+Items $3, 10, 14, 5, 8, 20$ and capacity $S = 32$. The left group is $3, 10, 14$ and the right group is $5, 8, 20$.
+
+Left sums: $0, 3, 10, 13, 14, 17, 24, 27$. Right sums: $0, 5, 8, 13, 20, 25, 28, 33$.
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}\toprule
+left sum $x$ & 0 & 3 & 10 & 13 & 14 & 17 & 24 & 27\\
+limit $32 - x$ & 32 & 29 & 22 & 19 & 18 & 15 & 8 & 5\\
+best partner $y$ & 28 & 28 & 20 & 13 & 13 & 13 & 8 & 5\\
+total & 28 & 31 & 30 & 26 & 27 & 30 & \textbf{32} & \textbf{32}\\\bottomrule
+\end{tabular}
+\end{center}
+The box can be filled completely, for example with $24 + 8 = (10 + 14) + 8$. We looked at $8 + 8$ sums instead of 64 subsets.
+\end{example}
+
+\subsection{Sorted lists without sorting}
+
+Sorting $2^{n/2}$ numbers costs $O(2^{n/2} \cdot n)$, since $\log_2 2^{n/2} = n/2$. We can save the factor $n$. Suppose we already have the sorted list of subset sums of some items, and a new item of size $x$ arrives. The new sums are the old ones (without the item) and the old ones plus $x$ (with it). Both lists are sorted, so merging them takes linear time. The lengths are $1, 2, 4, \dots, 2^{n/2}$, and these add up to less than $2 \cdot 2^{n/2}$. So the whole algorithm takes $O(2^{n/2})$ time.
+
+\cppfile{meet-in-the-middle/subset_sums.hpp}{Largest subset sum that does not exceed a limit}
+
+Memory is the other limit. Two lists of $2^{20}$ 64-bit numbers take 16 MB, and with $n = 50$ they would take about 540 MB.
+
+\section{When does splitting work?}
+
+Nothing above is special to sums. The method has three steps.
+\begin{enumerate}
+\item Cut the sequence of choices into two parts, and list every way to make each part's choices.
+\item Summarise each partial solution by a small \emph{key} that contains everything the other part needs to know.
+\item Organise the keys of one part so that, for each key of the other part, matching keys are found fast.
+\end{enumerate}
+The third step depends on what ``matching'' means. Here $x$ and $y$ are left and right keys and $S$ is a given target.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}\toprule
+condition & rewritten for a fixed $x$ & structure for the $y$ values\\\midrule
+$x + y = S$ & $y = S - x$ & hash table, or sort and two pointers\\
+$x \oplus y = S$ (xor) & $y = x \oplus S$ & hash table\\
+$x + y \le S$ & $y \le S - x$ & sorted list\\
+$x + y$ as close to $S$ as possible & $y$ nearest to $S - x$ & sorted list\\
+$x \cdot y \equiv S$ modulo a prime $p$, $x \not\equiv 0$ & $y \equiv S x^{-1}$ & hash table\\\bottomrule
+\end{tabular}
+\end{center}
+
+In every row we moved everything about the left part to one side of the condition and everything about the right part to the other. This \emph{splitting trick} is the heart of the method. If you cannot separate the condition in this way, meet in the middle does not help directly. For example, ``the chosen subset sums to a prime number'' does not tell a left sum which right sums to look for.
+
+\subsection{Keys with an extra part}
+
+Often there is a second condition. Suppose $n$ is even and $n$ players with strengths $a_0, \dots, a_{n-1}$ must form two teams of $n/2$ players each, with team strengths as close as possible.
+
+Give a player in team 1 the sign $+$ and a player in team 2 the sign $-$. The difference of the team strengths is the signed sum, and we want it close to 0. Split the players into a left and a right half. A left key is now a pair: the signed sum $x$, and the number $c$ of left players in team 1. For team 1 to have $n/2$ members, the right half must supply exactly $n/2 - c$ of them.
+
+The count has to match \emph{exactly}, and the sum only \emph{as closely as possible}. The usual way to handle this is to group by the exact part and sort by the other part within each group. So we keep a separate sorted list for every count, and look for the value nearest to $-x$ in the right one.
+
+\begin{example}
+Strengths $1, 4 \mid 6, 9$. Each team has two players.
+\begin{center}\small
+\begin{tabular}{@{}cccc@{}}\toprule
+$c$ & left signed sums & right signed sums with $2 - c$ in team 1 & best $|x + y|$\\\midrule
+0 & $-1-4 = -5$ & $6 + 9 = 15$ & 10\\
+1 & $1 - 4 = -3$ and $-1 + 4 = 3$ & $6 - 9 = -3$ and $-6 + 9 = 3$ & 0\\
+2 & $1 + 4 = 5$ & $-6-9 = -15$ & 10\\\bottomrule
+\end{tabular}
+\end{center}
+Taking $x = -3$ and $y = 3$ puts players 1 and 9 against 4 and 6, a perfect balance.
+\end{example}
+
+\cppfile{meet-in-the-middle/equal_teams.hpp}{Two teams of equal size and nearly equal strength}
+
+There are $2^{n/2}$ left keys and each costs one binary search in a list of at most $2^{n/2}$ values, so the time is $O(2^{n/2} \cdot n)$.
+
+\subsection{More than two choices per item}
+
+An item may have more than two options. Suppose we choose two disjoint groups with equal sums, and may leave items out. Each item is in the first group, in the second, or in neither, so there are $3^n$ possibilities. The signs $+1$, $-1$, $0$ turn the condition into ``the signed sum is 0'', which splits as before. For $n = 20$, $3^{20} \approx 3.5 \cdot 10^9$ becomes $3^{10} = 59049$ on each side.
+
+The halves need not have equal length either. If listing the options of one side is slower, or if that side must be kept in memory while the other side is only read through once, give it fewer items.
+
+\section{Four numbers with a given sum}
+
+Meet in the middle also speeds up polynomial searches. Given four arrays $A, B, C, D$ with $n$ numbers each, count the ways to choose one number from each so that $a + b + c + d = S$.
+
+Four nested loops cost $n^4$. With three loops and a lookup for the last number it is $n^3$. Now cut the four choices into two pairs. The condition becomes
+\[ a + b = S - (c + d). \]
+There are $n^2$ values on each side. Sort both lists and move through them with two pointers. The time is $O(n^2 \log n)$ and the memory $O(n^2)$.
+
+We are counting, so repeated values need care. If the value $x$ occurs $c_x$ times among the sums $a + b$, and $S - x$ occurs $c_y$ times among the sums $c + d$, then they contribute $c_x \cdot c_y$ ways. The code jumps over each group of equal values at once.
+
+\begin{example}
+$A = \{1, 3\}$, $B = \{3, 5\}$, $C = \{-4, 0\}$, $D = \{-3, 1\}$ and $S = 3$.
+
+The sums $a + b$ in increasing order are $4, 6, 6, 8$. The sums $c + d$ in decreasing order are $1, -3, -3, -7$. Start with one pointer at 4 and one at 1.
+\begin{itemize}
+\item $4 + 1 = 5 > 3$: move the second pointer, to $-3$.
+\item $4 + (-3) = 1 < 3$: move the first pointer, to 6.
+\item $6 + (-3) = 3$: a hit. The value 6 occurs twice and $-3$ occurs twice, so this gives $2 \cdot 2 = 4$ ways. Both pointers jump past their groups, to 8 and $-7$.
+\item $8 + (-7) = 1 < 3$: the first pointer runs off the end, and we stop.
+\end{itemize}
+There are 4 ways.
+\end{example}
+
+\cppfile{meet-in-the-middle/four_arrays.hpp}{Counting quadruples from four arrays}
+
+For $k$ arrays the same idea costs about $n^{\lceil k/2 \rceil}$, up to a logarithm.
+
+\subsection{Using less memory}
+
+The two-pointer scan reads the sums in order and never goes back, so they do not all have to be stored. Sort $A$ and $B$. For each $a$ in $A$, the sums $a + b$ are increasing in $b$. That makes $n$ sorted lists, and a priority queue can merge them: it holds the next unread sum of every list, gives the smallest one, and then takes in the next sum of the same list. This is the $n$-way merge from \chref{heaps}. It produces all sums $a + b$ in order with $O(n)$ memory. The sums $c + d$ can be produced in decreasing order in the same way.
+
+The subset problem from the start of the chapter can use this too. Split the items into \emph{four} groups. Each group has $2^{n/4}$ subset sums, and these four lists play the roles of $A, B, C, D$. The time is $O(2^{n/2} \cdot n)$, but the memory is only $O(2^{n/4})$. This is known as the Schroeppel--Shamir algorithm.
+
+\section{Searching from both ends}
+
+The next use looks different. A puzzle has a start state $s$ and a target state $t$, and in each state there are about $b$ possible moves. What is the smallest number of moves from $s$ to $t$?
+
+Breadth-first search (\chref{graph-traversal}) visits the states in order of their distance from $s$. If the answer is $d$ moves and most moves lead to new states, it sees about $b^d$ states. For $b = 10$ and $d = 8$ that is $10^8$.
+
+If moves can be undone, we may also search backwards from $t$. A shortest path of length $d$ has a middle state, about $d/2$ moves from both ends. A search from $s$ to depth $d/2$ and a search from $t$ to depth $d/2$ both reach it. Together they see about $2 \cdot b^{d/2}$ states, which is $20000$ in the example.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\fill[soft] (0,0) circle (1.5);\draw[ink!50] (0,0) circle (1.5) (0,0) circle (1) (0,0) circle (0.5);
+\fill[ink] (0,0) circle (2pt) node[below]{$s$};\fill[accent] (1.5,0) circle (2pt) node[right]{$t$};
+\node at (0,-1.9){one search to depth $d$};
+\begin{scope}[shift={(5.5,0)}]
+\fill[soft] (0,0) circle (0.75);\fill[mint] (1.5,0) circle (0.75);
+\draw[ink!50] (0,0) circle (0.75) (0,0) circle (0.38) (1.5,0) circle (0.75) (1.5,0) circle (0.38);
+\fill[ink] (0,0) circle (2pt) node[below]{$s$};\fill[accent] (1.5,0) circle (2pt) node[below]{$t$};\fill[leaf] (0.75,0) circle (2.5pt);
+\node at (0.75,-1.9){two searches to depth $d/2$};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The picture understates the gain. In a plane, two small discs have half the area of the large one. In a puzzle, the number of states grows exponentially with the radius.
+
+We grow the two searches one complete level at a time, always choosing the side whose outermost level is smaller. As soon as one side generates a state the other side has seen, we stop.
+
+\textbf{Why the first meeting gives a shortest path.} Let $p$ and $q$ be the numbers of completed levels around $s$ and $t$: the first side has seen exactly the states within distance $p$ of $s$, and the second exactly those within distance $q$ of $t$. Suppose they have no state in common. Then the distance $d$ from $s$ to $t$ is more than $p + q$. Otherwise, take the state on a shortest path at distance $\min(p, d)$ from $s$. Its distance to $t$ is $d - \min(p, d) \le q$, so both sides would have seen it.
+
+Now one side works on its next level and generates a state $v$ which the other side has seen. This shows a path with at most $p + 1 + q$ moves. As $d \ge p + q + 1$, the path is shortest and the answer is $p + q + 1$. It does not matter which meeting state we find first.
+
+\begin{example}
+A state is an arrangement of the digits 1 to 4. A move reverses the first 2, 3 or 4 digits. How many moves lead from 3142 to 1234?
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}\toprule
+moves & side & states generated for the first time by this side\\\midrule
+1 & from 3142 & 1342, 4132, 2413\\
+2 & from 1234 & 2134, 3214, 4321\\
+3 & from 3142 & 4312, 2431, 1432, 2314, 4213, 1423\\
+4 & from 1234 & 2134 leads to 3124, then to 4312, which the other side has seen\\\bottomrule
+\end{tabular}
+\end{center}
+The answer is 4. Joining the two halves at 4312 gives the path
+\begin{center}
+\begin{tikzpicture}[font=\small\ttfamily,node distance=1.25cm,s/.style={draw=ink,rounded corners=2pt,inner sep=4pt}]
+\node[s,fill=soft] (a){3142};\node[s,fill=soft,right=of a] (b){1342};\node[s,fill=warm,right=of b] (c){4312};\node[s,fill=mint,right=of c] (d){2134};\node[s,fill=mint,right=of d] (e){1234};
+\foreach \x/\y/\k in {a/b/2,b/c/3,c/d/4,d/e/2}\draw[-{Stealth},thick] (\x)--(\y) node[midway,above,font=\scriptsize\sffamily]{first \k};
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\cppfile{meet-in-the-middle/two_way_bfs.hpp}{Breadth-first search from both ends}
+
+If moves cannot be undone, the search from $t$ must walk the moves backwards. Then you need a second function that lists all states from which a given state can be reached in one move. To print the path itself, store for every state the state it was reached from, on each side.
+
+Two conditions are needed for this to pay off. There must be a \emph{single known} target (or a few), because a condition such as ``any state with property X'' gives the backward search too many starting points. And the number of states must really grow fast. On a grid, the number of cells within distance $d$ grows only like $d^2$, and the two searches save just a constant factor.
+
+\section{Recognising it}
+
+\begin{itemize}
+\item The limit on $n$ is about twice what brute force can handle: around 30 to 44 for subsets, around 24 for three options per item, or $n \le 2000$ in a task with four free indices.
+\item The numbers are too large for a table indexed by value.
+\item The final condition can be separated into a left part and a right part.
+\end{itemize}
+The same idea in number theory solves $g^x \equiv h$ modulo $p$ by writing $x$ as a multiple of about $\sqrt p$ plus a small rest. That algorithm is in \chref{discrete-log-roots}.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{The empty choice.} Each half contributes its empty subset, with sum 0. If the task wants a nonempty subset, remove only the pair in which \emph{both} halves are empty.
+\item \textbf{Large counts.} In a counting task the answer can reach $2^{40}$, or $n^4$ for quadruples. For $n = 2000$ that is $1.6 \cdot 10^{13}$, so use 64-bit counters.
+\item \textbf{Hash tables with millions of keys.} \code{unordered\_map} is slow and uses several times the memory of a sorted vector. Sort when you can.
+\item \textbf{Incomplete levels in a two-sided search.} The proof needs complete levels. If you alternate single states instead of levels, the first meeting may not give a shortest path.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{CSES}{Sum of Four Values}{https://cses.fi/problemset/task/1642}{Medium}
+\prob{oj.uz (CEOI 2015)}{Ice Hockey World Championship}{https://oj.uz/problem/view/CEOI15_bobek}{Medium}
+\prob{Codeforces}{Maximum Subsequence}{https://codeforces.com/problemset/problem/888/E}{1800}
+\prob{AtCoder}{XOR on Grid Path}{https://atcoder.jp/contests/abc271/tasks/abc271_f}{Medium}
+\prob{USACO Silver 2022}{Robot Instructions}{http://www.usaco.org/index.php?page=viewproblem2\&cpid=1207}{Medium}
+\prob{AtCoder}{Robot Rotation}{https://atcoder.jp/contests/abc326/tasks/abc326_f}{Medium}
+\prob{Codeforces}{Anya and Cubes}{https://codeforces.com/problemset/problem/525/E}{2100}
+\prob{Codeforces}{Helping Hiasat}{https://codeforces.com/problemset/problem/1105/E}{2200}
+\prob{Codeforces}{Lizard Era: Beginning}{https://codeforces.com/problemset/problem/585/D}{2300}
+\prob{Codeforces}{Prime Gift}{https://codeforces.com/problemset/problem/912/E}{2400}
+\prob{Codeforces}{Make Them Similar}{https://codeforces.com/problemset/problem/1257/F}{2400}
+\prob{Codeforces}{Number Clicker}{https://codeforces.com/problemset/problem/995/E}{2700}
+\end{problems}
