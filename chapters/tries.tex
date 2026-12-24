@@ -1,0 +1,169 @@
+\chapter{Tries and Binary Tries}\label{ch:tries}
+\chapterinfo{2}{\chref{bit-manipulation}, \chref{tree-basics}}{$O(L)$ to insert, erase or look up a word of length $L$; $O(B)$ per operation on $B$-bit integers}
+
+We have a list of words, and we want to know quickly whether a word is in it, or how many words in it start with a given prefix. Sorting the words and using binary search works, but every comparison of two words can cost their full length. It is also awkward when words come and go.
+
+A \emph{trie} (usually pronounced like ``try'') stores the words in a tree so that words with a common prefix share a path. Looking up a word costs one step per letter, however many words are stored. The same structure on the binary digits of integers solves a family of problems about XOR, and that is where most contest uses are.
+
+\section{A tree of prefixes}
+
+Every edge of the tree carries a letter. Starting from the root, the letters along a path spell a string. The rule is that a node has at most one child per letter. So each string corresponds to at most one node, and a node \emph{is} a prefix of some inserted word. The root is the empty prefix.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,nd/.style={circle,draw=ink,fill=soft,minimum size=0.62cm,inner sep=0pt},wd/.style={nd,fill=mint,double},x=1.5cm,y=1.05cm]
+\node[nd] (r) at (0,0){5};
+\node[nd] (t) at (-1,-1){4};\node[nd] (i) at (1.5,-1){1};
+\node[wd] (to) at (-2.2,-2){1};\node[wd] (te) at (0,-2){3};\node[wd] (in) at (1.5,-2){1};
+\node[wd] (tea) at (-0.7,-3){1};\node[wd] (ten) at (0.7,-3){1};
+\foreach \a/\b/\l/\p in {r/t/t/left,r/i/i/right,t/to/o/left,t/te/e/right,i/in/n/right,te/tea/a/left,te/ten/n/right}
+ \draw[->,ink] (\a)--(\b) node[midway,\p=2pt]{\ttfamily\l};
+\node[left=2pt] at (to.west){\ttfamily to};\node[right=2pt] at (te.east){\ttfamily te};
+\node[right=2pt] at (in.east){\ttfamily in};\node[left=2pt] at (tea.west){\ttfamily tea};\node[right=2pt] at (ten.east){\ttfamily ten};
+\end{tikzpicture}
+\end{center}
+
+This is the trie of \code{to}, \code{te}, \code{tea}, \code{ten} and \code{in}. Double circles mark nodes where a word ends. The marks are necessary: \code{te} is a word and \code{t} is only a prefix, and the shape of the tree does not show this. The number in each node is how many words pass through it or end there.
+
+To \textbf{insert} a word, start at the root and follow its letters, creating a child whenever it is missing. To \textbf{look up} a word, follow its letters and give up as soon as a child is missing.
+
+We store two counters in each node: \code{ends}, the number of words that end exactly there, and \code{through}, the number of words that have this node on their path, including those that end there. Then
+\begin{itemize}
+\item how often the word $w$ is stored is \code{ends} at the node of $w$;
+\item how many stored words start with $w$ is \code{through} at the node of $w$.
+\end{itemize}
+
+\textbf{Deleting} a word needs no change to the shape. Walk along the word and subtract 1 from the counters. A node with \code{through} $= 0$ is still in memory, but no stored word uses it, so lookups treat it as missing. If the word is inserted again later, the nodes are reused.
+
+\begin{example}
+In the picture, how many words start with \code{te}? Go from the root by \code{t}, then by \code{e}, and read off 3: \code{te}, \code{tea} and \code{ten}.
+
+Now erase \code{ten}. The counters on the path root, \code{t}, \code{te}, \code{ten} go from $5, 4, 3, 1$ to $4, 3, 2, 0$. A lookup of \code{ten} reaches a node with counter 0 and reports that it is not there.
+\end{example}
+
+\cppfile{tries/trie.hpp}{A trie with counts and deletion}
+
+Nodes live in one array and refer to each other by index. Index 0 is the root. No node has the root as a child, so 0 can also mean ``no child''. Creating a node inside \code{insert} needs care: \code{push\_back} may move the whole array, so a reference to \code{t[v]} taken before it may be invalid after it.
+
+\subsection{Cost}
+
+Every operation takes $O(L)$ steps for a word of length $L$. The number of nodes is at most one plus the total length $S$ of all inserted words, since each letter creates at most one node.
+
+Memory is the weak point. A node here has 26 child indices and two counters, 28 integers or 112 bytes. With $S = 10^6$ that is 112 MB. If this is too much, store the children in a small sorted list or a \code{map} per node (slower by a factor of up to $\log \sigma$, where $\sigma$ is the number of letters), or sort the words and work with ranges of the sorted list. In a sorted list, the words with a given prefix are next to each other.
+
+Visiting the children in alphabetical order, and each node before its children, lists the words in dictionary order. More generally a trie is a rooted tree, so everything you know about trees applies to it: subtree sums, dynamic programming, and Euler tours (\chref{euler-tour-flattening}), where ``all words starting with $w$'' becomes a range of positions.
+
+\section{Binary tries and maximum XOR}
+
+Let $\oplus$ denote bitwise XOR: a bit of $x \oplus y$ is 1 exactly when $x$ and $y$ differ in that bit. We have a collection of non-negative integers $y_1, \dots, y_k$ and are given $x$. Which $y_j$ makes $x \oplus y_j$ largest?
+
+Trying all of them costs $O(k)$ per question. Sorting does not help directly, because the best partner of $x$ may be anywhere.
+
+Write every number with exactly $B$ binary digits, padded with zeros in front, where all numbers are below $2^B$. Treat this as a word over the letters 0 and 1, with the most significant bit first, and put the words in a trie. Every node has at most two children, and all words end at depth $B$. Bits are numbered from the right: bit $b$ is worth $2^b$.
+
+\begin{idea}
+Choose the bits of the answer greedily from the top. A 1 in bit $b$ is worth $2^b$, and all lower bits together are worth only $2^{b-1} + \dots + 2 + 1 = 2^b - 1$. So getting a 1 in a higher bit is always better than anything that can happen below.
+\end{idea}
+
+At each node we want the child whose bit is \emph{different} from the bit of $x$. If some stored number is there, we go to it and the answer gets a 1 in this bit. If not, we take the other child and the bit is 0. After any number of steps, the numbers below the current node are exactly those that give the best possible higher bits, so nothing is lost by the greedy choice.
+
+\begin{example}
+Let $B = 3$ and store $1 = 001$, $4 = 100$ and $6 = 110$. Take $x = 5 = 101$.
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,nd/.style={circle,draw=ink,fill=soft,minimum size=0.55cm,inner sep=0pt},x=1.25cm,y=1cm]
+\node[nd] (r) at (0,0){3};\node[nd,fill=mint] (a) at (-1.6,-1){1};\node[nd] (b) at (1.6,-1){2};
+\node[nd,fill=mint] (aa) at (-1.6,-2){1};\node[nd] (ba) at (0.8,-2){1};\node[nd] (bb) at (2.4,-2){1};
+\node[nd,fill=mint] (aab) at (-1.6,-3){1};\node[nd] (baa) at (0.8,-3){1};\node[nd] (bba) at (2.4,-3){1};
+\foreach \a/\b/\l/\p in {r/b/1/right,b/ba/0/left,b/bb/1/right,ba/baa/0/left,bb/bba/0/right} \draw[->,ink] (\a)--(\b) node[midway,\p=3pt]{\l};
+\foreach \a/\b/\l in {r/a/0,a/aa/0,aa/aab/1} \draw[->,leaf,very thick] (\a)--(\b) node[midway,left=3pt]{\l};
+\node[below] at (aab.south){$1$};\node[below] at (baa.south){$4$};\node[below] at (bba.south){$6$};
+\node[anchor=west] at (3.3,-0.5){bit 2: want 0, present, answer gets 4};
+\node[anchor=west] at (3.3,-1.5){bit 1: want 1, missing, take 0};
+\node[anchor=west] at (3.3,-2.5){bit 0: want 0, missing, take 1};
+\end{tikzpicture}
+\end{center}
+We arrive at $1$, and $5 \oplus 1 = 4$. The alternatives are $5 \oplus 4 = 1$ and $5 \oplus 6 = 3$.
+\end{example}
+
+\subsection{Counting by XOR value}
+
+The next question is how many stored $y$ have $x \oplus y < \mathit{limit}$. Two numbers are compared by the highest bit in which they differ. So $x \oplus y < \mathit{limit}$ means: at some bit $b$ where $\mathit{limit}$ has a 1, $x \oplus y$ has a 0, and all higher bits are the same as in $\mathit{limit}$.
+
+Walk down the trie so that $x \oplus y$ copies the bits of $\mathit{limit}$. At a bit where $\mathit{limit}$ has a 1, the numbers in the child that would give a 0 are all smaller than $\mathit{limit}$. Add the whole count of that child, then continue into the other child. At a bit where $\mathit{limit}$ has a 0, a 1 would be too large, so only continue into the child that gives 0. The numbers at the end of the walk have $x \oplus y$ equal to $\mathit{limit}$ and are not counted.
+
+With the numbers above, $x = 5$ and $\mathit{limit} = 4 = 100$: at bit 2 the limit has a 1, and the child giving XOR bit 0 is the one with bit 1, which holds 2 numbers. We add 2 and continue to the left child, where bits 1 and 0 of the limit are 0 and nothing more is added. The answer is 2, matching the XOR values 1 and 3.
+
+\cppfile{tries/binary_trie.hpp}{A binary trie as a multiset}
+
+Deletion again only lowers the counters, which is why \code{maxXor} must check that a child is non-empty and not merely that it exists. The trie has at most $kB + 1$ nodes after $k$ insertions. For $k = 2 \cdot 10^5$ and $B = 30$ that is $6 \cdot 10^6$ nodes of 12 bytes, or 72 MB.
+
+\subsection{XOR of a subarray}
+
+Tries answer questions about pairs, and subarrays can be turned into pairs. For an array $a$, let $P_0 = 0$ and $P_i = a_0 \oplus \dots \oplus a_{i-1}$. Since equal terms cancel, the XOR of $a_l, \dots, a_{r-1}$ is $P_r \oplus P_l$. So a question about the XOR of subarrays is a question about pairs of prefix values. Go through $r$ from left to right and keep $P_0, \dots, P_{r-1}$ in the trie. \chref{prefix-sums} uses the same step for sums.
+
+If you want the XOR of an \emph{arbitrary subset} instead of a pair, a trie is the wrong tool, and \chref{xor-basis} is the right one.
+
+\section{A persistent trie}
+
+Now the array $a$ of $n$ numbers is fixed, and each question gives a range: maximise $x \oplus a_i$ over $l \le i < r$. One trie of everything does not know about positions.
+
+Suppose we had a trie for every prefix: version $i$ contains $a_0, \dots, a_{i-1}$. The count at a node in version $r$ minus the count at the same node in version $l$ is how many of $a_l, \dots, a_{r-1}$ pass through it. That is all the greedy walk needs. We walk in both versions at once and treat a child as present if the difference of its counts is positive.
+
+Storing $n + 1$ separate tries would need about $n^2 B$ nodes. But version $i + 1$ differs from version $i$ only on one path of $B + 1$ nodes. So we make new copies of those nodes only, and let every other child pointer lead into the old version. Old nodes are never changed, so all versions remain usable. This is called \emph{path copying}; \chref{persistent-segment-tree} uses it in the same way.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,nd/.style={circle,draw=ink,fill=soft,minimum size=0.6cm,inner sep=0pt},nw/.style={nd,draw=accent,fill=warm},x=1.3cm,y=1.05cm]
+\node[nd] (r) at (0,0){2};\node[nd] (a) at (-1.2,-1){1};\node[nd] (b) at (1.2,-1){1};
+\node[nd] (aa) at (-1.2,-2){1};\node[nd] (ba) at (0.6,-2){1};
+\node[nd] (aab) at (-1.2,-3){1};\node[nd] (baa) at (0.6,-3){1};
+\node[nw] (R) at (4,0){3};\node[nw] (B) at (4.6,-1){2};\node[nw] (Bb) at (5.2,-2){1};\node[nw] (Bba) at (5.2,-3){1};
+\foreach \a/\b/\l/\p in {r/a/0/left,r/b/1/right,a/aa/0/left,b/ba/0/left,aa/aab/1/left,ba/baa/0/left} \draw[->,ink] (\a)--(\b) node[midway,\p=2pt]{\l};
+\foreach \a/\b/\l in {R/B/1,B/Bb/1,Bb/Bba/0} \draw[->,accent,thick] (\a)--(\b) node[midway,right=2pt]{\l};
+\draw[->,accent,dashed] (R) to[out=165,in=35] node[pos=0.25,above]{0} (a);
+\draw[->,accent,dashed] (B) to[out=200,in=15] node[pos=0.3,below]{0} (ba);
+\node[above] at (r.north){version 2: $\{1, 4\}$};\node[above] at (R.north){version 3: $\{1, 4, 6\}$};
+\node[below] at (aab.south){$1$};\node[below] at (baa.south){$4$};\node[below] at (Bba.south){$6$};
+\end{tikzpicture}
+\end{center}
+
+Here $a = (1, 4, 6)$. Inserting 6 creates the four red nodes. The dashed pointers share the parts of version 2 that did not change.
+
+\begin{example}
+Take $l = 1$, $r = 3$ and $x = 5 = 101$, so the candidates are $4$ and $6$. We compare version 3 with version 1, which contains only $1$.
+\begin{enumerate}
+\item Bit 2: we want 0. Its count is 1 in version 3 and 1 in version 1, with difference 0. There is no such number in the range. Take 1.
+\item Bit 1: we want 1. Its count is 1 in version 3 and 0 in version 1. Go there, and the answer gets 2.
+\item Bit 0: we want 0. The difference is again 1. The answer gets 1.
+\end{enumerate}
+The result is $3 = 5 \oplus 6$. The number $1$, which would give 4, was correctly ignored because it is outside the range.
+\end{example}
+
+\cppfile{tries/persistent_trie.hpp}{Maximum XOR over a range of an array}
+
+Node 0 stands for the empty trie. Both its children are itself and its count is 0, so walking into a missing part in either version is harmless and needs no special case.
+
+Building takes $O(nB)$ time and creates $n(B+1)$ nodes. Each query takes $O(B)$. If all queries are known in advance and all have $l = 0$, you do not need persistence: sort the queries by $r$ and insert the numbers as you go.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Bits from the wrong end.} The greedy argument needs the most significant bit first, and every number padded to the same length.
+\item \textbf{Too few bits.} With $B = 30$ the values must be below $2^{30}$, which is about $1.07 \cdot 10^9$. For values up to $10^{18}$ use $B = 60$ and write \code{1LL <{}< b}.
+\item \textbf{An empty trie.} \code{maxXor} assumes there is at least one number. When working with prefix XORs, insert $P_0 = 0$ first.
+\item \textbf{Memory.} Compute nodes times bytes per node before you start. For many test cases, clear the arrays instead of reallocating the maximum each time.
+\item \textbf{Checking existence instead of counts after deletions.} A child can exist and be empty.
+\end{itemize}
+\end{pitfall}
+
+\needspace{10\baselineskip}
+\begin{problems}
+\prob{Kattis}{Phone List}{https://open.kattis.com/problems/phonelist}{Easy}
+\prob{AtCoder}{Yet Another Sigma Problem}{https://atcoder.jp/contests/abc353/tasks/abc353_e}{Easy}
+\prob{Codeforces}{Perfect Security}{https://codeforces.com/problemset/problem/923/C}{1800}
+\prob{Codeforces}{Collapsing Strings}{https://codeforces.com/problemset/problem/1902/E}{1900}
+\prob{Codeforces}{Dr. Evil Underscores}{https://codeforces.com/problemset/problem/1285/D}{1900}
+\prob{Codeforces}{Vitya and Strange Lesson}{https://codeforces.com/problemset/problem/842/D}{2000}
+\prob{Codeforces}{Sausage Maximization}{https://codeforces.com/problemset/problem/282/E}{2200}
+\prob{oj.uz}{Selling RNA Strands}{https://oj.uz/problem/view/JOI16_selling_rna}{Hard}
+\prob{Codeforces}{Xor-MST}{https://codeforces.com/problemset/problem/888/G}{2300}
+\prob{Codeforces}{Binary Spiders}{https://codeforces.com/problemset/problem/1625/D}{2300}
+\prob{Codeforces}{Tree and XOR}{https://codeforces.com/problemset/problem/1055/F}{2900}
+\end{problems}
