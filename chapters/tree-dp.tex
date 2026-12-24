@@ -1,0 +1,239 @@
+\chapter{Tree DP and Rerooting}\label{ch:tree-dp}
+\chapterinfo{3}{\chref{tree-basics}, \chref{dp-introduction}, \chref{knapsack}}{$O(n)$ for most subtree DPs and for rerooting, $O(n^2)$ or $O(nK)$ for the tree knapsack}
+\tikzset{tdp-v/.style={circle,draw=ink,fill=white,minimum size=0.6cm,inner sep=0pt,font=\small},
+ tdp-hot/.style={tdp-v,fill=warm,draw=accent,thick},tdp-ok/.style={tdp-v,fill=mint,draw=leaf,very thick},
+ tdp-e/.style={draw=ink!60,thick},tdp-hote/.style={draw=accent,line width=1.8pt},
+ tdp-n/.style={font=\scriptsize,text=accent},tdp-a/.style={-{Stealth},draw=accent,thick},
+ tdp-t/.style={draw=ink!60,fill=soft!60,isosceles triangle,isosceles triangle apex angle=50,shape border rotate=90,inner sep=1pt,font=\scriptsize}}
+
+Dynamic programming needs small problems whose answers help with larger ones. A rooted tree offers them for free: solve every subtree, starting from the leaves. When we reach a vertex, its children are finished, and different children have nothing to do with each other.
+
+This chapter builds up from a two-state example to a knapsack on a tree with a running time that looks wrong at first. The second half answers a question for \emph{every} choice of root at once.
+
+In the whole chapter the tree has $n$ vertices and is rooted at vertex 0. The \emph{subtree} of $v$ is $v$ with everything below it.
+
+\section{One number is often not enough}
+
+Each vertex $v$ has a value $a[v]$, possibly negative. Choose a set of vertices with no edge between any two chosen ones (an \emph{independent set}) so that the total value is as large as possible. There are $2^n$ sets, so trying them all is out of the question.
+
+Let us try the obvious subproblem: $f(v)$ is the best total inside the subtree of $v$. To compute $f(v)$ we decide whether to take $v$. If we do, its children are forbidden. But $f(c)$ for a child $c$ does not tell us whether its best set used $c$. We are missing information.
+
+\begin{idea}
+Ask what the rest of the tree needs to know about a finished subtree. Here it is one bit: is the top vertex taken? Keep the best total for each possible answer.
+\end{idea}
+
+Let $\text{skip}(v)$ be the best total inside the subtree of $v$ when $v$ is not taken, and $\text{take}(v)$ the best total when it is. Then, with sums over the children $c$ of $v$,
+\[ \text{skip}(v) = \sum_c \max(\text{skip}(c), \text{take}(c)), \qquad
+   \text{take}(v) = a[v] + \sum_c \text{skip}(c). \]
+
+These formulas are correct because any allowed set in the subtree of $v$ splits into $v$ (or not) and one allowed set in each child's subtree. The only edges between these parts are those from $v$ to its children. So once we have decided about $v$, each child can be optimised alone, and the only restriction is that a child must be skipped if $v$ is taken.
+
+\begin{example}
+The number next to a vertex is its value. The table below lists (skip, take) from the leaves upwards.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.85]
+\foreach \n/\x/\y/\s in {0/0/0/tdp-ok,1/-1.8/-1.05/tdp-v,2/1.8/-1.05/tdp-v,3/-2.8/-2.1/tdp-ok,4/-0.8/-2.1/tdp-v,7/1.8/-2.1/tdp-ok,5/-1.6/-3.15/tdp-ok,6/0/-3.15/tdp-ok}
+ \node[\s] (\n) at (\x,\y){\n};
+\foreach \x/\y in {0/1,0/2,1/3,1/4,2/7,4/5,4/6}\draw[tdp-e] (\x)--(\y);
+\foreach \x/\s in {0/5,2/4,4/3,7/7,6/2}\node[tdp-n,anchor=west] at ($(\x)+(0.33,0.1)$){\s};
+\foreach \x/\s in {1/2,3/1,5/6}\node[tdp-n,anchor=east] at ($(\x)+(-0.33,0.1)$){\s};
+\node[anchor=west,font=\small] at (3.4,-1.6){\begin{tabular}{@{}ccc@{}}\toprule $v$&skip&take\\\midrule
+3, 5, 6, 7&0&1, 6, 2, 7\\4&$6+2=8$&$3+0+0=3$\\1&$1+8=9$&$2+0+8=10$\\2&7&$4+0=4$\\0&$10+7=17$&$5+9+7=21$\\\bottomrule\end{tabular}};
+\end{tikzpicture}
+\end{center}
+The answer is $\max(17, 21) = 21$, from the shaded vertices: $5+1+6+2+7$.
+\end{example}
+
+\cppfile{tree-dp/independent_set.hpp}{Heaviest independent set}
+
+Every edge is handled a constant number of times, so the cost is $O(n)$. To recover the set itself, walk down from the root afterwards and repeat each decision using the stored pairs.
+
+The same recipe covers a large family of problems. Decide what a finished subtree must tell its parent: is the top vertex used, is it covered, how many more edges can it take, what colour does it have. Make one state for each possible answer. With $s$ states, combining a child into its parent costs at most $s^2$ steps.
+
+\section{Paths that bend}
+
+Now every edge has a weight, which may be negative, and we want the path with the largest total weight. This is the diameter from \chref{tree-basics}, except that the two-search method fails with negative weights.
+
+A path goes up for a while, turns at its highest vertex, and goes down. Sort all paths by their highest vertex $v$. Such a path consists of $v$ and at most two arms leading down into different children. An arm through child $c$ is the edge to $c$ followed by a downward path from $c$. Let $\text{down}(v)$ be the largest weight of a path that starts at $v$ and only goes down, where staying at $v$ counts as 0. Writing $w(v,c)$ for the weight of the edge,
+\[ \text{down}(v) = \max\Bigl(0,\ \max_c\,(\text{down}(c) + w(v, c))\Bigr). \]
+The best path with highest vertex $v$ uses the two best arms, or fewer if arms are negative.
+
+There are two different quantities here, and mixing them up is a common mistake. A path with two arms can be the \emph{answer}, but it cannot be extended by the parent of $v$. Only a one-armed path can. So $\text{down}(v)$ is what we return, and the two-armed value is only compared with a global best.
+
+\cppfile{tree-dp/best_path.hpp}{Heaviest path, negative weights allowed}
+
+The code finds the best pair of arms without sorting. When the arm of a child arrives, it is joined with the best arm seen before. The two best arms meet when the later one of them is processed.
+
+\section{Knapsack on a tree}
+
+Suppose a vertex can be chosen only if its parent is chosen. Think of a skill tree in a game, where each skill requires the one above it. Each vertex has a value, possibly negative. For each $k$, what is the best total value of an allowed set of exactly $k$ vertices?
+
+Let $f_v[k]$ be the best total of an allowed set with $k$ vertices inside the subtree of $v$. If $k \ge 1$, such a set contains $v$. Start with $v$ alone, so $f_v = [0, a[v]]$, and merge the children one at a time. When child $c$ is merged, we decide how many vertices to take on each side:
+\[ \text{new } f_v[i+j] = \max_{i \ge 1,\ j \ge 0} \bigl(f_v[i] + f_c[j]\bigr), \qquad \text{new } f_v[0] = 0. \]
+The condition $i \ge 1$ says that $v$ must be there if anything below is taken.
+
+\begin{example}
+\begin{center}
+\begin{tikzpicture}[scale=0.85]
+\foreach \n/\x/\y in {0/0/0,1/-1.2/-1.05,2/1.2/-1.05,3/-1.2/-2.1}\node[tdp-v] (\n) at (\x,\y){\n};
+\foreach \x/\y in {0/1,0/2,1/3}\draw[tdp-e] (\x)--(\y);
+\foreach \x/\s in {0/1,2/4}\node[tdp-n,anchor=west] at ($(\x)+(0.33,0.1)$){\s};
+\foreach \x/\s in {1/-2,3/9}\node[tdp-n,anchor=east] at ($(\x)+(-0.33,0.1)$){$\s$};
+\node[anchor=west,font=\small] at (2.6,-1.05){\begin{tabular}{@{}ll@{}}
+$f_3 = [0, 9]$, & $f_2 = [0, 4]$\\
+$f_1$: start $[0, -2]$, merge 3 & $\to [0, -2, 7]$\\
+$f_0$: start $[0, 1]$, merge 1 & $\to [0, 1, -1, 8]$\\
+\phantom{$f_0$:} then merge 2 & $\to [0, 1, 5, 8, 12]$\end{tabular}};
+\end{tikzpicture}
+\end{center}
+In the last step, position 3 is the larger of $f_0[3] + f_2[0] = 8$ and $f_0[2] + f_2[1] = -1 + 4 = 3$. Taking the bad vertex 1 is worth it because of vertex 3.
+\end{example}
+
+\cppfile{tree-dp/tree_knapsack.hpp}{Best allowed set of every size}
+
+\subsection{Why this is quadratic and not cubic}
+
+One merge has two nested loops of length up to $n$, and there are $n-1$ merges. That suggests $O(n^3)$. But the tables are only as long as the parts they describe, and big parts are rare.
+
+\begin{theorem}\label{tree-dp:quad}
+If merging a part with $s$ vertices and a part with $t$ vertices costs at most $s \cdot t$ steps, all merges together cost at most $n(n-1)/2$ steps.
+\end{theorem}
+\begin{proof}
+Imagine that merging pays one step for every pair $(x, y)$ with $x$ in the first part and $y$ in the second. When child $c$ is merged into $v$, the first part is $v$ with the children merged earlier, and the second part is the subtree of $c$. So the lowest common ancestor of $x$ and $y$ is $v$, and $y$ is below $c$ while $x$ is not. This determines the merge: it is the one at the vertex $\text{lca}(x,y)$ in which the second of the two branches arrives. Each pair of vertices is therefore paid for at most once, and there are $n(n-1)/2$ pairs.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+\node[tdp-hot] (v) at (0,0){$v$};
+\node[tdp-t,minimum height=1.3cm] (t1) at (-2.6,-1.75){};\node[tdp-t,minimum height=1.6cm] (t2) at (-0.6,-1.9){};
+\node[tdp-t,fill=warm,minimum height=1.5cm] (t3) at (2,-1.85){};
+\foreach \t in {t1,t2,t3}\draw[tdp-e] (v)--(\t.apex);
+\fill[ink] (t2.center) circle(1.6pt) coordinate (x);\fill[ink] (t3.center) circle(1.6pt) coordinate (y);
+\node[font=\scriptsize,anchor=north] at (x){$x$};\node[font=\scriptsize,anchor=north] at (y){$y$};
+\draw[tdp-hote,dashed,line width=1pt] (x) to[bend left=22] (y);
+\node[font=\small] at (-1.6,-3.1){merged so far: $s$ vertices};\node[font=\small] at (2.6,-3.1){child $c$: $t$ vertices};
+\end{tikzpicture}
+\end{center}
+\end{proof}
+
+Our loops run over $i = 1, \dots, s$ and $j = 0, \dots, t$, which is $s(t+1) \le 2st$ steps. So the total is at most $n(n-1)$. For $n = 5000$ this is 25 million simple steps.
+
+Often only sizes up to some limit $K$ matter. Then no table needs to be longer than $K+1$, and the bound improves.
+
+\begin{theorem}
+If a merge costs at most $\min(s, K) \cdot \min(t, K)$ steps, all merges together cost at most $2nK$.
+\end{theorem}
+\begin{proof}
+List the vertices in DFS order, visiting children in the order in which they are merged. The part merged so far at $v$ is a block of $s$ consecutive positions, and the subtree of $c$ is the block of $t$ positions right after it (\chref{euler-tour-flattening}). Let the merge pay for the pairs $(x, y)$ where $x$ is one of the last $\min(s,K)$ positions of the first block and $y$ one of the first $\min(t,K)$ positions of the second. That is exactly the right number of pairs. The two positions in such a pair differ by less than $2K$. As before, each pair of vertices is paid for at most once. A position $x$ has fewer than $2K$ positions within that distance after it, which gives at most $2nK$ pairs.
+\end{proof}
+
+Both proofs need the tables to be cut to the true sizes. If you declare \code{f[v][5001]} and always loop to 5000, you really do pay $O(n^3)$, or $O(nK^2)$ with a limit.
+
+\section{The same question for every root}
+
+For each vertex $v$, find the sum of the distances from $v$ to all other vertices. For one fixed root this is an easy subtree DP. Doing it $n$ times costs $O(n^2)$. All $n$ answers together need only a second pass.
+
+First pass, from the bottom up, for root 0. Let $\text{size}(v)$ be the number of vertices in the subtree of $v$, and let $g(v)$ be the sum of the distances from $v$ to the vertices of its \emph{own subtree}. Each vertex below child $c$ is one step farther from $v$ than from $c$, so
+\[ g(v) = \sum_{c \text{ child of } v} \bigl(g(c) + \text{size}(c)\bigr). \]
+At the root this is the full answer: $S(0) = g(0)$, where $S(v)$ is the sum of the distances from $v$ to the \emph{whole tree}.
+
+Second pass, from the top down. Suppose $S(p)$ is known, and step from $p$ to its child $v$. The $\text{size}(v)$ vertices below the edge come one step closer. The other $n - \text{size}(v)$ go one step farther away. So
+\[ S(v) = S(p) - \text{size}(v) + (n - \text{size}(v)). \]
+
+\begin{example}
+Take the shape of the first example, with $n = 8$.
+\begin{center}
+\begin{tikzpicture}[scale=0.85]
+\foreach \n/\x/\y in {0/0/0,1/-1.8/-1.05,2/1.8/-1.05,3/-2.8/-2.1,4/-0.8/-2.1,7/1.8/-2.1,5/-1.6/-3.15,6/0/-3.15}
+ \node[tdp-v] (\n) at (\x,\y){\n};
+\foreach \x/\y in {0/1,0/2,1/3,1/4,2/7,4/5,4/6}\draw[tdp-e] (\x)--(\y);
+\foreach \x/\s in {0/14,2/18,4/14,7/24,6/20}\node[tdp-n,anchor=west] at ($(\x)+(0.33,0.1)$){\s};
+\foreach \x/\s in {1/12,3/18,5/20}\node[tdp-n,anchor=east] at ($(\x)+(-0.33,0.1)$){\s};
+\node[anchor=west,font=\small,align=left] at (3.6,-1.5){The depths are 0, 1, 1, 2, 2, 3, 3, 2,\\so $S(0) = 14$.\\[3pt]$S(1) = 14 - 5 + 3 = 12$\\$S(4) = 12 - 3 + 5 = 14$\\$S(2) = 14 - 2 + 6 = 18$};
+\end{tikzpicture}
+\end{center}
+The small numbers are the values of $S$. The smallest is at vertex 1, the centroid.
+\end{example}
+
+\cppfile{tree-dp/distance_sums.hpp}{Sum of distances from every vertex}
+
+\section{Rerooting in general}
+
+The step from $p$ to $v$ was easy because we could undo the contribution of $v$ by subtracting. For a maximum or for products that may contain a zero, nothing can be undone. A general method should not need it.
+
+Look at a vertex $v$ without thinking about any root. Its neighbours each lead into a \emph{branch} of the tree. If we know a summary of every branch, the answer for $v$ is their combination. One branch is special: the one containing the old parent.
+
+\begin{idea}
+For each vertex $v$ compute $\text{above}(v)$, the summary of the branch that $v$ sees through its parent $p$. That branch, seen from $p$, is everything except the branch of $v$. So combine the summaries of \emph{all other} branches of $p$: those of the other children, and $\text{above}(p)$.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.95]
+\node[tdp-hot] (p) at (0,0){$p$};\node[tdp-ok] (v) at (0.6,-1.4){$v$};
+\node[tdp-t,minimum height=1cm] (a) at (-2.6,-1.9){};\node[tdp-t,minimum height=1cm] (b) at (-1.1,-1.9){};
+\node[tdp-t,minimum height=1cm] (c) at (3.3,-1.9){};
+\node[draw=ink!60,fill=soft!60,ellipse,minimum width=2cm,minimum height=0.75cm,font=\scriptsize] (u) at (0,1.35){rest of the tree};
+\foreach \t in {a,b,c}\draw[tdp-a] (\t.apex)--(p);
+\draw[tdp-a] (u)--node[right,tdp-n]{$\text{above}(p)$}(p);\draw[tdp-a,draw=leaf,line width=1.6pt] (p)--(v);\node[anchor=west,tdp-n,text=leaf] at (0.95,-1.4){$\text{above}(v)$};
+\node[anchor=west,font=\small,align=left] at (4.3,-0.3){Everything that points into $p$,\\except the branch of $v$ itself,\\is combined and sent to $v$.};
+\end{tikzpicture}
+\end{center}
+
+If $p$ has $d$ neighbours, combining ``all except one'' separately for each child takes about $d^2$ steps. A star, one vertex joined to all others, would then cost $n^2$. Use prefixes and suffixes instead. Put the summaries $r_0, \dots, r_{d-1}$ of the neighbours in a row. Let $\text{pre}_i$ be the combination of $r_0, \dots, r_{i-1}$ and $\text{suf}_i$ the combination of $r_i, \dots, r_{d-1}$. Then everything except $r_i$ is $\text{pre}_i$ combined with $\text{suf}_{i+1}$. All of these are ready after two passes over the row, so $p$ costs $O(d)$. The degrees of a tree add up to $2(n-1)$, so the whole algorithm is $O(n)$.
+
+To use this for a concrete problem, you must supply three things.
+\begin{itemize}
+\item \code{merge(x, y)} combines the summaries of two different branches at the same vertex. The order must not matter.
+\item \code{id} is the neutral element: the summary of no branches at all.
+\item \code{lift(x, w, v)} turns the merged summary $x$ at vertex $w$ into what the neighbour $v$ sees through the edge between them. Here you add $w$ itself, the length of the edge, and so on.
+\end{itemize}
+
+\cppfile{tree-dp/reroot.hpp}{Rerooting for any merge operation}
+
+\begin{example}[Worked example: connected sets containing each vertex]
+How many connected, non-empty sets of vertices contain $v$? In each branch at $v$ we independently choose nothing, or a connected set that contains the neighbour of $v$ in that branch. If there are $x$ sets of the second kind, the branch offers $x + 1$ options. So \code{merge} is multiplication, \code{id} is 1, and \code{lift(x, w, v)} is $x + 1$.
+
+Take a star: vertex 0 joined to 1, 2 and 3.
+
+\begin{center}\small
+\begin{tabularx}{0.95\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}\toprule
+Bottom up & A leaf has no branches below it, so $x = 1$: only the set with itself. It sends $1 + 1 = 2$ to vertex 0.\\
+Vertex 0 & The three branches give $2 \cdot 2 \cdot 2 = 8$ sets.\\
+Top down, to vertex 1 & Everything except branch 1 gives $2 \cdot 2 = 4$. Vertex 1 receives $4 + 1 = 5$.\\
+Vertex 1 & Its only branch gives 5 sets: $\{1\}$, $\{0,1\}$, $\{0,1,2\}$, $\{0,1,3\}$, $\{0,1,2,3\}$.\\\bottomrule
+\end{tabularx}
+\end{center}
+\end{example}
+
+The counts grow exponentially, so in practice you compute them modulo a prime. Then a factor can be 0 modulo that prime although the true number is not. Dividing the total by a factor would fail exactly there, while prefixes and suffixes do not care.
+
+For the largest distance from each vertex, \code{merge} is the maximum, \code{id} is 0 and \code{lift(x, w, v)} is $x + 1$, or $x$ plus the edge length. It gives the eccentricities without knowing anything about diameters.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Too little state.} If a transition needs a fact about a child that you did not store, add a state. Do not guess it from the best value.
+\item \textbf{Updating in place.} In a knapsack merge, write to a new table. If you change $f_v$ while reading it, a child may be counted twice.
+\item \textbf{Fake zeros.} An impossible state must be minus infinity for a maximum, and must be skipped or be small enough that adding to it cannot overflow. In the knapsack above every size up to the subtree size is possible, so the problem does not come up.
+\item \textbf{Including the edge.} When rerooting, decide once whether a summary already contains the edge to the parent. In \code{reroot} it does after \code{lift} and does not before.
+\item \textbf{Answers from inside.} For ``best path'' problems the answer may lie anywhere, so compare at every vertex and not only at the root.
+\end{itemize}
+\end{pitfall}
+
+\section{Where it goes from here}
+
+If values change over time and the DP must be updated, recomputing the way to the root is too slow in a tall tree. Writing the transitions as matrices and storing them on chains fixes that (\chref{top-trees}). DPs indexed by depth or by colour, where tables are merged from the smaller to the larger, are in \chref{small-to-large}.
+
+\begin{problems}
+\prob{CSES}{Tree Matching}{https://cses.fi/problemset/task/1130}{Easy}
+\prob{Codeforces}{Choosing Capital for Treeland}{https://codeforces.com/problemset/problem/219/D}{1700}
+\prob{Codeforces}{Maximum White Subtree}{https://codeforces.com/problemset/problem/1324/F}{1800}
+\prob{Codeforces}{Distance in Tree}{https://codeforces.com/problemset/problem/161/D}{1800}
+\prob{Codeforces}{Appleman and Tree}{https://codeforces.com/problemset/problem/461/B}{2000}
+\prob{Codeforces}{Tree Painting}{https://codeforces.com/problemset/problem/1187/E}{2100}
+\prob{oj.uz}{Chase}{https://oj.uz/problem/view/CEOI17_chase}{Hard}
+\prob{Codeforces}{Road Improvement}{https://codeforces.com/problemset/problem/543/D}{2300}
+\prob{AtCoder}{Tree Patrolling}{https://atcoder.jp/contests/abc207/tasks/abc207_f}{Hard}
+\prob{Codeforces}{Karen and Supermarket}{https://codeforces.com/problemset/problem/815/C}{2400}
+\prob{Codeforces}{Diameter Cuts}{https://codeforces.com/problemset/problem/1499/F}{2400}
+\prob{AtCoder}{Ribbons on Tree}{https://atcoder.jp/contests/arc101/tasks/arc101_c}{Very hard}
+\end{problems}
