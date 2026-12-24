@@ -1,0 +1,208 @@
+\chapter{Van Emde Boas Trees and 64-ary Bitset Trees}\label{ch:van-emde-boas}
+\chapterinfo{5}{\chref{bst-order-statistics}, \chref{bit-manipulation}}{van Emde Boas: $O(\log\log u)$ per operation, $O(u)$ memory. 64-ary tree: $O(\log_{64}u)$ per operation, about $u/63$ words}
+
+We keep a set $S$ of integers, all between $0$ and $u-1$. The number $u$ is called the \emph{size of the universe}. The operations are
+
+\begin{itemize}
+\item insert $x$, erase $x$, ask whether $x$ is in $S$;
+\item \code{next(x)}: the smallest element of $S$ larger than $x$, also called the \emph{successor};
+\item \code{prev(x)}: the largest element of $S$ smaller than $x$, the \emph{predecessor}.
+\end{itemize}
+
+A \code{std::set} does each in $O(\log n)$, where $n$ is the number of elements in $S$, and every step of that follows a pointer to somewhere else in memory. It only ever compares keys. Integers in a known range offer more: we can cut them into pieces and use the pieces as array indices.
+
+This chapter has two structures. The van Emde Boas tree, vEB tree for short, is a beautiful piece of theory with cost $O(\log\log u)$. For $u=2^{24}$ we have $\log_2\log_2u=\log_224\approx4.6$. The second is a simple tree with 64 children per node, whose cost is in theory worse and which in practice is as fast, much shorter, and the one to use in a contest. If you are in a hurry, read the section on the 64-ary tree and return to the rest later.
+
+\section{A first step: blocks and a summary}
+
+The plainest structure is an array of $u$ bits, where bit $x$ says whether $x\in S$. Insert and erase are immediate, but \code{next} may scan the whole array.
+
+Cut the universe into $\sqrt u$ blocks, called \emph{clusters}, of $\sqrt u$ values each. (For now let $\sqrt u$ be an integer.) Also keep a \emph{summary}: another bit array of length $\sqrt u$, in which bit $h$ says whether cluster $h$ is non-empty. A number $x$ is then described by two coordinates,
+\[ \text{high}(x)=\lfloor x/\sqrt u\rfloor,\qquad \text{low}(x)=x\bmod\sqrt u, \]
+the index of its cluster and its place inside. Going back, $x=\text{high}(x)\cdot\sqrt u+\text{low}(x)$. If $u=2^b$ with $b$ even, these are the upper half and the lower half of the bits of $x$, so both take one machine instruction.
+
+To find \code{next(x)}, first look for a set bit after position $\text{low}(x)$ in cluster $\text{high}(x)$. If there is none, find the next non-empty cluster $h$ in the summary, and then the first set bit in that cluster. This makes three scans over arrays of length $\sqrt u$, so $O(\sqrt u)$.
+
+Look at what those scans do. ``Find the next set bit after a position in an array of $\sqrt u$ bits'' is the same problem that we started with, for a smaller universe. So each cluster, and the summary too, can be a structure of the same kind for universe size $\sqrt u$.
+
+\section{Counting recursive calls}
+
+Let $T(u)$ be the time of an operation. We compare two outcomes.
+
+\textbf{Two recursive calls.} Suppose an operation calls itself twice on universes of size $\sqrt u$ and does a constant amount of other work: $T(u)=2T(\sqrt u)+1$. Square roots inside $T$ are awkward, so measure the universe by its number of bits. Put $u=2^m$ and $R(m)=T(2^m)$. Since $\sqrt{2^m}=2^{m/2}$, the equation becomes $R(m)=2R(m/2)+1$. Unfold it: one problem with $m$ bits, two with $m/2$, four with $m/4$, and so on until the bits run out after $\log_2m$ halvings. The number of calls is $1+2+4+\dots$ with $\log_2m$ terms, about $2m$. So $T(u)=O(m)=O(\log u)$, no better than a search tree.
+
+\textbf{One recursive call.} With $T(u)=T(\sqrt u)+1$ we get $R(m)=R(m/2)+1$. Halving $m$ until it is 1 takes $\log_2m$ steps, so $R(m)=O(\log m)$ and
+\[ T(u)=O(\log\log u). \]
+
+Everything depends on making only one recursive call that is not trivial. Our \code{next} above may need three: one in the cluster, one in the summary, and one for the first element of another cluster. Insert needs two when the cluster was empty, one in the cluster and one in the summary.
+
+\section{Two stored numbers}
+
+We store in each structure, outside of the recursion, its smallest element \code{mn} and its largest element \code{mx}. Both are $-1$ if the structure is empty. Now two questions are answered at once: ``what is the first element of this cluster?'' and ``is this cluster empty?''
+
+\subsection{next with one call}
+
+Compare $\text{low}(x)$ with the maximum of cluster $\text{high}(x)$. If it is smaller, the answer is in this cluster, and one recursive call there finds it. If not, the answer is in a later cluster. One recursive call in the summary finds which, and the answer is its stored minimum. In both cases there is exactly one call. \code{prev} is the mirror image, using the minimum.
+
+\subsection{insert with one call}
+
+Inserting into a cluster also requires inserting into the summary if the cluster was empty. We cannot avoid the second insertion, so we make the first one trivial. This is the clever part.
+
+\begin{idea}[The minimum lives outside]
+The smallest element of a structure is stored \emph{only} in \code{mn}. It is not inserted into any cluster, and the summary knows nothing about it. All other elements, including the maximum, are in the clusters.
+\end{idea}
+
+Then inserting into an empty structure means setting \code{mn} and \code{mx}, with no recursion at all. If cluster $h$ is empty, inserting $\text{low}(x)$ into it is constant work, and the only real call is the one to the summary. If the cluster is not empty, the summary needs no change, and the only call is the one to the cluster.
+
+If the new number is smaller than \code{mn}, exchange them: the new number becomes \code{mn}, and we go on to insert the old minimum, which now has to move into a cluster.
+
+\subsection{erase with one call}
+
+If there is only one element, clear \code{mn} and \code{mx}. Otherwise, if we erase \code{mn} itself, some other element has to take its place outside. It is the smallest element in the clusters: the summary's minimum tells us the first non-empty cluster, and that cluster's minimum completes it. Write it into \code{mn}, and continue by erasing that element from its cluster.
+
+After erasing $\text{low}(x)$ from cluster $h$, the cluster may be empty, and then $h$ must be erased from the summary. That looks like two calls. But the cluster becomes empty only if it had a single element, and then the first call was the constant-time case. So again only one call goes deep.
+
+Last, if the erased element was \code{mx}, the new maximum is found from the summary's maximum and that cluster's maximum. If the summary is empty, only \code{mn} is left.
+
+\begin{example}
+Let $u=16$ and $S=\{1,4,6,13\}$. There are 4 clusters of 4 values, and the high and low parts are $x$ divided by 4 and the remainder. The minimum 1 stays outside. The others go to $4=(1,0)$, $6=(1,2)$ and $13=(3,1)$.
+
+\begin{center}
+\begin{tikzpicture}[x=0.6cm,y=0.6cm,cell/.style={draw=ink!50,minimum size=0.6cm,inner sep=0pt,font=\small},on/.style={cell,fill=soft},su/.style={cell,fill=mint},lab/.style={font=\scriptsize,text=accent}]
+\node[draw=ink,fill=warm,font=\small,inner sep=4pt] at (3,3.2){\code{mn = 1}, \code{mx = 13}};
+\foreach \h/\v in {0/0,1/1,2/0,3/1}{\ifnum\v=1 \node[su] at (10+\h,3.2){\v};\else\node[cell] at (10+\h,3.2){\v};\fi\node[lab] at (10+\h,4){\h};}
+\node[font=\small,anchor=west] at (13.9,3.2){summary};
+\foreach \h/\bits in {0/{0,0,0,0},1/{1,0,1,0},2/{0,0,0,0},3/{0,1,0,0}}{
+\foreach \b [count=\i from 0] in \bits{\ifnum\b=1 \node[on] at (\h*4.8+\i,0){\b};\else\node[cell] at (\h*4.8+\i,0){\b};\fi
+\pgfmathtruncatemacro{\num}{\h*4+\i}\node[lab] at (\h*4.8+\i,-0.8){\num};}
+\node[font=\small] at (\h*4.8+1.5,0.95){cluster \h};}
+\end{tikzpicture}
+\end{center}
+
+The bit for 1 in cluster 0 is off, and cluster 0 counts as empty, because 1 is the minimum.
+
+\textbf{next(6).} We have $6=(1,2)$. The largest place in cluster 1 is 2, which is not larger than 2, so the answer is not in this cluster. The summary says that the next non-empty cluster after 1 is 3. Its minimum is 1, so the answer is $3\cdot4+1=13$.
+
+\textbf{insert(9).} $9=(2,1)$ and cluster 2 is empty. Insert 2 into the summary, and set the minimum and maximum of cluster 2 to 1.
+
+\textbf{erase(1)}, starting from the picture. This is \code{mn}. The first non-empty cluster is 1 and its minimum is 0, so the new \code{mn} is $1\cdot4+0=4$. Then 4 is erased from cluster 1, where 6 remains.
+\end{example}
+
+\section{Why it is correct}
+
+The rule that has to hold after each operation is this. If the structure is empty, both numbers are $-1$ and all clusters and the summary are empty. Otherwise \code{mn} is the smallest element, \code{mx} the largest, the clusters contain exactly the elements other than \code{mn}, and the summary contains exactly the indices of the non-empty clusters. The paragraphs above check that insert and erase restore every part of this rule, provided that the smaller structures do the same, which is what induction on the universe size gives us.
+
+For \code{next(x)} there is one more thing to check. The function first deals with the cases $x<\code{mn}$, where the answer is \code{mn}, and $x\ge\code{mx}$, where there is none. After that, the answer is larger than \code{mn}, so it is in the clusters. All elements of cluster $\text{high}(x)$ are smaller than all elements of later clusters, so if this cluster has something after $\text{low}(x)$, the first such element is the answer. Otherwise the answer is the first element of the next non-empty cluster, and one exists because $x<\code{mx}$. For \code{prev(x)}, the search in the summary may find nothing. Then the answer is \code{mn}, the one element that no cluster knows about. Forgetting this case is the usual bug.
+
+\section{Memory and the base case}
+
+The recursion may stop as soon as a universe fits into one machine word. For at most 64 values we store a single 64-bit integer, and all operations are bit tricks. This removes several levels. With $u=2^{24}$, the number of bits goes $24\to12\to6$, so an operation does two steps and one word operation.
+
+If the number of bits is odd, give the smaller half to the low part. Then there are $2^{\lceil b/2\rceil}$ clusters of universe $2^{\lfloor b/2\rfloor}$, and the summary has universe $2^{\lceil b/2\rceil}$. The number of bits still falls to about half.
+
+Let $P(u)$ be the memory. There are $\sqrt u$ clusters and one summary, all for universe $\sqrt u$, so $P(u)=(\sqrt u+1)P(\sqrt u)+c$ for a constant $c$.
+
+\begin{claim}
+$P(u)=O(u)$.
+\end{claim}
+\begin{proof}
+Write $w=\sqrt u$. We show $P(u)\le Ku-L$ for suitable constants $K$ and $L$. If this holds for $w$, then
+\[ P(u)\le(w+1)(Kw-L)+c = Kw^2-L+w(K-L)+c. \]
+This is at most $Kw^2-L=Ku-L$ if $w(K-L)+c\le0$, which is true for $L=K+c$, since $w\ge1$. The base case has some constant size $P_0$ and universe $u_0\ge2$. It needs $P_0\le Ku_0-L=K(u_0-1)-c$, which holds once $K$ is large enough.
+\end{proof}
+
+For $u=2^{24}$ our code uses 2.2 MB, about one bit per possible value, because of the word-sized base case. The memory does not depend on how many elements are stored, so the structure suits sets that are dense or universes of moderate size. For keys up to $10^9$ that are known in advance, compress them first (\chref{coordinate-compression}).
+
+\section{The code}
+
+The universe has $2^B$ values, and $B$ is a template parameter, so the compiler creates a separate type for each size in the recursion, and no pointers are needed. There are two versions of the template: a word for $B\le6$ and the recursive one.
+
+In a word, bit $x$ stands for the value $x$. Clearing all bits up to and including $x$ leaves the larger elements, and the lowest set bit of the result is the successor. \code{\_\_builtin\_ctzll} counts the zeros below the lowest set bit, which is its index. \code{63 - \_\_builtin\_clzll} gives the index of the highest one. Both are undefined for 0, so test first. The shift by $x+1$ is written as two shifts, \verb|<< x << 1|, since shifting a 64-bit number by 64 is undefined, and that would happen at $x=63$.
+
+\cppfile{van-emde-boas/veb.hpp}{A van Emde Boas tree}
+
+\code{auto s = make\_unique<Veb<24>{}>();} creates one, and then \code{s->insert(5)} and so on.
+
+\section{The 64-ary tree}
+
+Take the first step of this chapter again, a bit array with a summary, but use blocks of 64 bits in place of $\sqrt u$. Finding a set bit inside a block now takes a couple of instructions. The summary is a bit array of length $\lceil u/64\rceil$. If it is longer than one word, it gets a summary of its own, and so on until a level has a single word.
+
+\begin{center}
+\begin{tikzpicture}[x=0.6cm,y=0.6cm,cell/.style={draw=ink!50,minimum size=0.6cm,inner sep=0pt,font=\small},on/.style={cell,fill=soft},su/.style={cell,fill=mint},lab/.style={font=\scriptsize,text=accent}]
+\foreach \h/\v in {0/1,1/1,2/0,3/1}{\ifnum\v=1 \node[su](s\h) at (7.2+\h,3){\v};\else\node[cell](s\h) at (7.2+\h,3){\v};\fi}
+\node[font=\small,anchor=west] at (11.2,3){level 1};\node[font=\small,anchor=west] at (18.2,0){level 0};
+\foreach \h/\bits in {0/{0,1,0,0},1/{1,0,1,0},2/{0,0,0,0},3/{0,1,0,0}}{
+\foreach \b [count=\i from 0] in \bits{\ifnum\b=1 \node[on](c\h\i) at (\h*4.8+\i,0){\b};\else\node[cell](c\h\i) at (\h*4.8+\i,0){\b};\fi
+\pgfmathtruncatemacro{\num}{\h*4+\i}\node[lab] at (\h*4.8+\i,-0.8){\num};}
+\draw[ink!50] (s\h.south)--(\h*4.8+1.5,0.55);}
+\draw[accent,thick,-{Stealth}] (c12.north) to[bend left=15] (s1.south west);
+\draw[accent,thick,-{Stealth}] (s1.north) to[bend left=50] (s3.north);
+\draw[accent,thick,-{Stealth}] (s3.south east) to[bend left=12] (c31.north);
+\end{tikzpicture}
+\end{center}
+
+The picture uses words of 4 bits, to fit on the page, with the same set $\{1,4,6,13\}$ as before. There is no special minimum here. Each level just says which words of the level below are not zero.
+
+\begin{example}[Worked example: next(6)]
+Follow the arrows. The value 6 is bit 2 in word 1 of level 0. That word has no set bit after bit 2, so go up. In level 1, word 1 is represented by bit 1. The next set bit after it is 3, so word 3 of level 0 is the next non-zero word. Go down into it and take its lowest set bit, which is bit 1. The answer is $3\cdot4+1=13$.
+\end{example}
+
+So \code{next} climbs until some word has a set bit to the right of the current position, moves to it, and then descends, always taking the lowest set bit. The answer is right because everything skipped on the way up was seen to be empty, and on the way down each word we enter is known to be non-zero.
+
+\textbf{Insert} sets one bit on every level. \textbf{Erase} clears the bit on level 0, and it goes up only as long as the word it changed has become zero.
+
+\cppfile{van-emde-boas/word_tree.hpp}{A 64-ary bitset tree}
+
+\subsection{Cost}
+
+The number of levels is $\lceil\log_{64}u\rceil$, and at least 1. For $u=10^6$ the levels have 15625, 245, 4 and 1 words. That is 4 levels and 127 KB, which fits into the fast cache of the processor. For $u=2^{30}$ there are 5 levels and about 137 MB. In general the number of words is at most about $u/64+u/64^2+\dots=u/63$, plus one per level for rounding up.
+
+Here are times from one of our runs with $u=2^{24}$: a million random insertions, then three million rounds of one \code{next} and one \code{prev}, with some erasures and insertions mixed in.
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \code{std::set} & vEB tree & 64-ary tree\\\midrule
+Time & 3.7 s & 0.10 s & 0.08 s\\\bottomrule
+\end{tabular}
+\end{center}
+
+Do not read too much into the difference between the last two. The point is the gap to the first. For this universe the vEB tree has three levels and the 64-ary tree four, so $\log\log u$ has no room to win. It wins only for universes far too large to store.
+
+\section{What they are good for}
+
+Any algorithm that uses a \code{set<int>} of indices only for neighbours can use one of these. Three typical jobs:
+
+\begin{itemize}
+\item \textbf{The nearest marked position.} Positions on a line get marked and unmarked. The marked position closest to $p$ is $p$ itself, \code{prev(p)} or \code{next(p)}.
+\item \textbf{Borders of segments.} An array is cut into blocks of equal values. Keep the set of positions where a block starts. The block containing position $p$ starts at $p$ or at \code{prev(p)}, and ends just before \code{next(p)}.
+\item \textbf{Listing a range in order.} Start at the left end and call \code{next} until you pass the right end. The time depends on how many elements there are, and not on the length of the range.
+\end{itemize}
+
+They cannot count. Neither structure can say how many elements are smaller than $x$ or find the $k$-th smallest, because a bit does not say how many elements are below it. For that use a Fenwick tree over the universe (\chref{fenwick-tree}) or an ordered set (\chref{bst-order-statistics}). They also store each value once and carry no data, although a separate array indexed by the value can hold whatever belongs to it.
+
+If elements are only ever erased and you only need \code{next}, a DSU with next pointers (\chref{dsu}) is even shorter.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Strict or not.} Here \code{next(x)} never returns $x$ itself. Many libraries return $x$ if it is present. Decide which you have before using it in a loop, or the loop may never end.
+\item \textbf{Shifting by 64.} \code{1ULL <{}< 64} is undefined. The masks in this chapter are built so that the shift is at most 63.
+\item \textbf{\code{1 <{}< x} in place of \code{1ULL <{}< x}.} The first is a 32-bit shift and fails for $x\ge31$.
+\item \textbf{Values outside the universe.} There are no checks. An index of $u$ or $-1$ reads foreign memory. For ``first element'', use \code{first()} or \code{min()}, not \code{next(-1)}.
+\item \textbf{Clearing between tests.} Resetting all of $u$ bits for each of many small tests is slow. Create the structure with the size of the current test, or erase only what was inserted.
+\item \textbf{Forgetting \code{mn} in \code{prev}} of the vEB tree, as described above.
+\end{itemize}
+\end{pitfall}
+
+\needspace{16\baselineskip}
+\begin{problems}
+\prob{Library Checker}{Predecessor Problem}{https://judge.yosupo.jp/problem/predecessor_problem}{Easy}
+\prob{AtCoder}{Cutting Woods}{https://atcoder.jp/contests/abc217/tasks/abc217_d}{Easy}
+\prob{CSES}{Traffic Lights}{https://cses.fi/problemset/task/1163}{Easy}
+\prob{AtCoder}{Linear Probing}{https://atcoder.jp/contests/abc228/tasks/abc228_d}{Easy}
+\prob{Codeforces}{Minimum Array}{https://codeforces.com/problemset/problem/1157/E}{1700}
+\prob{Codeforces}{SUM and REPLACE}{https://codeforces.com/problemset/problem/920/F}{2000}
+\prob{Codeforces}{Physical Education Lessons}{https://codeforces.com/problemset/problem/915/E}{2300}
+\prob{Codeforces}{Cinema}{https://codeforces.com/problemset/problem/200/A}{2400}
+\prob{Codeforces}{Willem, Chtholly and Seniorious}{https://codeforces.com/problemset/problem/896/C}{2600}
+\end{problems}

@@ -1,0 +1,252 @@
+\chapter{Splay Trees}\label{ch:splay-tree}
+\chapterinfo{4}{\chref{bst-order-statistics}, \chref{treap}, \chref{complexity}}{$O(\log n)$ amortised per operation, $O(n)$ memory}
+
+An AVL tree stores heights and a treap stores random priorities, and both use this extra information to stay shallow. A splay tree stores nothing extra. It follows one rule: \emph{whenever you touch a node, move it to the root by rotations}, in a particular way called \emph{splaying}. That is enough to make any sequence of $m$ operations on a tree with at most $n$ nodes cost $O((m+n)\log n)$ in total.
+
+A single operation may still take $n$ steps. The promise is about the total, so the bound is \emph{amortised} (\chref{complexity}). We will prove it below, and the proof is short.
+
+Why learn it when treaps exist? Moving a chosen node to the root turns out to be the operation that link-cut trees are built on (\chref{link-cut-tree}), and there it gives a better bound than a treap would.
+
+\section{Moving a node to the root}
+
+A rotation (\chref{bst-order-statistics}) moves a node one level up and its parent one level down, without changing the in-order sequence. So a first idea is to rotate the touched node $x$ with its parent again and again until it is the root. Call this the simple method.
+
+It fails. Take $n$ keys arranged in a chain, with $n$ at the top and each next smaller key as a left child, so 1 is at the bottom. Touch $1,2,\dots,n$ in this order.
+
+\begin{center}
+\begin{tikzpicture}[x=0.62cm,y=0.62cm,tn/.style={circle,draw=ink,fill=white,minimum size=5.6mm,inner sep=0pt,font=\small},hot/.style={tn,fill=warm}]
+\foreach \v [count=\i from 0] in {5,4,3,2}{\node[tn](a\v) at (-\i,-\i){\v};}\node[hot](a1) at (-4,-4){1};
+\draw (a5)--(a4)--(a3)--(a2)--(a1);
+\draw[-{Stealth},thick] (1,-2)--node[above,font=\small]{touch 1}(3.2,-2);
+\begin{scope}[xshift=4.4cm]
+\node[tn](b1) at (0,0){1};\foreach \v [count=\i from 0] in {5,4,3}{\node[tn](b\v) at (1-\i*0.9,-1-\i){\v};}\node[hot](b2) at (-1.7,-4){2};
+\draw (b1)--(b5)--(b4)--(b3)--(b2);
+\draw[-{Stealth},thick] (2,-2)--node[above,font=\small]{touch 2}(4.2,-2);
+\end{scope}
+\begin{scope}[xshift=9.4cm]
+\node[tn](c2) at (0,0){2};\node[tn](c1) at (-1,-1){1};\node[tn](c5) at (1,-1){5};\node[tn](c4) at (0.2,-2){4};\node[hot](c3) at (-0.6,-3){3};
+\draw (c2)--(c1) (c2)--(c5)--(c4)--(c3);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+Each touched key ends up on top, but the rest of the chain keeps its length. Touching 1 takes $n-1$ rotations, touching 2 again takes $n-1$, then $n-2$ for 3, and so on, about $n^2/2$ in total. For $n=1000$ the code counts $500\,499$ rotations. The simple method raises $x$ and does nothing for the other nodes on the path.
+
+\section{The three splay steps}
+
+Splaying looks at the parent and the grandparent together. Let $x$ be the node we move, $p$ its parent, and $g$ the parent of $p$. Letters $A, B, C, D$ stand for subtrees, possibly empty.
+
+\textbf{Zig: $p$ is the root.} There is no $g$. Rotate $x$ over $p$. This happens at most once, at the very end.
+
+\begin{center}
+\begin{tikzpicture}[tn/.style={circle,draw=ink,fill=white,minimum size=6.6mm,inner sep=0pt,font=\small},hot/.style={tn,fill=warm},st/.style={isosceles triangle,shape border rotate=90,draw=ink!70,fill=soft,minimum width=7mm,minimum height=7mm,inner sep=1pt,font=\scriptsize,anchor=north}]
+\node[tn](p) at (0,0){$p$};\node[hot](x) at (-0.9,-0.9){$x$};\node[st](A) at (-1.5,-1.7){$A$};\node[st](B) at (-0.3,-1.7){$B$};\node[st](C) at (0.9,-0.8){$C$};
+\draw (p)--(x) (x)--(A.north) (x)--(B.north) (p)--(C.north);\draw[-{Stealth},thick] (1.9,-0.9)--(3.1,-0.9);
+\begin{scope}[xshift=5cm]
+\node[hot](x) at (0,0){$x$};\node[tn](p) at (0.9,-0.9){$p$};\node[st](A) at (-0.9,-0.8){$A$};\node[st](B) at (0.3,-1.7){$B$};\node[st](C) at (1.5,-1.7){$C$};
+\draw (x)--(p) (x)--(A.north) (p)--(B.north) (p)--(C.north);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Zig-zig: $x$ and $p$ are children on the same side.} First rotate $p$ over $g$, then $x$ over $p$.
+
+\begin{center}
+\begin{tikzpicture}[tn/.style={circle,draw=ink,fill=white,minimum size=6.6mm,inner sep=0pt,font=\small},hot/.style={tn,fill=warm},st/.style={isosceles triangle,shape border rotate=90,draw=ink!70,fill=soft,minimum width=7mm,minimum height=7mm,inner sep=1pt,font=\scriptsize,anchor=north}]
+\node[tn](g) at (0,0){$g$};\node[tn](p) at (-0.8,-0.8){$p$};\node[hot](x) at (-1.6,-1.6){$x$};
+\node[st](A) at (-2.2,-2.4){$A$};\node[st](B) at (-1.1,-2.4){$B$};\node[st](C) at (-0.1,-1.6){$C$};\node[st](D) at (0.8,-0.8){$D$};
+\draw (g)--(p)--(x) (x)--(A.north) (x)--(B.north) (p)--(C.north) (g)--(D.north);\draw[-{Stealth},thick] (1.3,-1.4)--node[above,font=\scriptsize]{$p$ over $g$}(2.7,-1.4);
+\begin{scope}[xshift=5cm]
+\node[tn](p) at (0,0){$p$};\node[hot](x) at (-1,-0.9){$x$};\node[tn](g) at (1,-0.9){$g$};
+\node[st](A) at (-1.5,-1.7){$A$};\node[st](B) at (-0.5,-1.7){$B$};\node[st](C) at (0.5,-1.7){$C$};\node[st](D) at (1.5,-1.7){$D$};
+\draw (p)--(x) (p)--(g) (x)--(A.north) (x)--(B.north) (g)--(C.north) (g)--(D.north);\draw[-{Stealth},thick] (2,-1.4)--node[above,font=\scriptsize]{$x$ over $p$}(3.4,-1.4);
+\end{scope}
+\begin{scope}[xshift=9.8cm]
+\node[hot](x) at (0,0){$x$};\node[tn](p) at (0.8,-0.8){$p$};\node[tn](g) at (1.6,-1.6){$g$};
+\node[st](A) at (-0.8,-0.8){$A$};\node[st](B) at (0.1,-1.6){$B$};\node[st](C) at (1.1,-2.4){$C$};\node[st](D) at (2.2,-2.4){$D$};
+\draw (x)--(p)--(g) (x)--(A.north) (p)--(B.north) (g)--(C.north) (g)--(D.north);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Zig-zag: $x$ and $p$ are children on different sides.} Rotate $x$ over $p$, then $x$ over $g$.
+
+\begin{center}
+\begin{tikzpicture}[tn/.style={circle,draw=ink,fill=white,minimum size=6.6mm,inner sep=0pt,font=\small},hot/.style={tn,fill=warm},st/.style={isosceles triangle,shape border rotate=90,draw=ink!70,fill=soft,minimum width=7mm,minimum height=7mm,inner sep=1pt,font=\scriptsize,anchor=north}]
+\node[tn](g) at (0,0){$g$};\node[tn](p) at (-0.9,-0.8){$p$};\node[hot](x) at (-0.2,-1.6){$x$};
+\node[st](A) at (-1.6,-1.6){$A$};\node[st](B) at (-0.7,-2.4){$B$};\node[st](C) at (0.3,-2.4){$C$};\node[st](D) at (0.9,-0.8){$D$};
+\draw (g)--(p)--(x) (p)--(A.north) (x)--(B.north) (x)--(C.north) (g)--(D.north);\draw[-{Stealth},thick] (1.7,-1.3)--(3,-1.3);
+\begin{scope}[xshift=5.4cm]
+\node[hot](x) at (0,0){$x$};\node[tn](p) at (-1,-0.9){$p$};\node[tn](g) at (1,-0.9){$g$};
+\node[st](A) at (-1.5,-1.7){$A$};\node[st](B) at (-0.5,-1.7){$B$};\node[st](C) at (0.5,-1.7){$C$};\node[st](D) at (1.5,-1.7){$D$};
+\draw (x)--(p) (x)--(g) (p)--(A.north) (p)--(B.north) (g)--(C.north) (g)--(D.north);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The mirror images of all three are treated the same way. Repeat until $x$ is the root.
+
+Zig-zag is the same as two steps of the simple method. The only new thing is the order inside zig-zig. The simple method would rotate $x$ over $p$ and then $x$ over $g$, which leaves $g$ and $p$ as a chain leaning the old way. Rotating $p$ first makes the chain lean the other way, and the subtrees $A$ and $B$ at its bottom both move up.
+
+\begin{example}[Worked example: splaying the bottom of a chain]
+Seven keys in a chain, 7 on top and 1 at the bottom. Splay 1. All three steps are zig-zig: first with 2 and 3, then with 4 and 5, then with 6 and 7.
+
+\begin{center}
+\begin{tikzpicture}[x=0.55cm,y=0.62cm,tn/.style={circle,draw=ink,fill=white,minimum size=5.4mm,inner sep=0pt,font=\footnotesize},hot/.style={tn,fill=warm}]
+\foreach \v [count=\i from 0] in {7,6,5,4,3,2}{\node[tn](a\v) at (-\i*0.8,-\i){\v};}\node[hot](a1) at (-4.8,-6){1};
+\draw (a7)--(a6)--(a5)--(a4)--(a3)--(a2)--(a1);
+\draw[-{Stealth},thick] (0,-3)--(1.2,-3);
+\begin{scope}[xshift=2.9cm]
+\foreach \v [count=\i from 0] in {7,6,5,4}{\node[tn](b\v) at (-\i*0.8,-\i){\v};}\node[hot](b1) at (-3.2,-4){1};\node[tn](b2) at (-2.4,-5){2};\node[tn](b3) at (-1.6,-6){3};
+\draw (b7)--(b6)--(b5)--(b4)--(b1)--(b2)--(b3);\draw[-{Stealth},thick] (0,-3)--(1.2,-3);
+\end{scope}
+\begin{scope}[xshift=5.7cm]
+\node[tn](c7) at (0,0){7};\node[tn](c6) at (-0.8,-1){6};\node[hot](c1) at (-1.6,-2){1};\node[tn](c4) at (-0.6,-3){4};\node[tn](c2) at (-1.6,-4){2};\node[tn](c5) at (0.4,-4){5};\node[tn](c3) at (-0.8,-5){3};
+\draw (c7)--(c6)--(c1)--(c4)--(c2)--(c3) (c4)--(c5);\draw[-{Stealth},thick] (1.1,-3)--(2.3,-3);
+\end{scope}
+\begin{scope}[xshift=8.7cm]
+\node[hot](d1) at (-0.6,0){1};\node[tn](d6) at (0.8,-1){6};\node[tn](d4) at (-0.4,-2){4};\node[tn](d7) at (2,-2){7};\node[tn](d2) at (-1.4,-3){2};\node[tn](d5) at (0.6,-3){5};\node[tn](d3) at (-0.6,-4){3};
+\draw (d1)--(d6)--(d4)--(d2)--(d3) (d6)--(d7) (d4)--(d5);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The height fell from 7 to 5. A node that was far down the path ends up at roughly half its old depth, plus a small constant.
+\end{example}
+
+On the bad sequence above, touching $1,2,\dots,1000$ in a chain, splaying uses 4374 rotations instead of $500\,499$.
+
+\section{Proof of the amortised bound}
+
+We use the potential method. The idea is to define a number $\Phi$ that measures how badly shaped the tree is. An expensive operation is acceptable if it lowers $\Phi$ a lot, because the lowering pays for it.
+
+For a node $v$ let $s(v)$ be the number of nodes in its subtree, and let $r(v)=\log_2 s(v)$, called its \emph{rank}. (This has nothing to do with the rank of a key in \chref{bst-order-statistics}.) Let $\Phi$ be the sum of $r(v)$ over all nodes. In a chain, many nodes have large subtrees and $\Phi$ is large. In a balanced tree most subtrees are tiny and $\Phi$ is small. Always $0\le\Phi\le n\log_2 n$.
+
+The \emph{amortised cost} of some work is its real cost, measured in rotations, plus the change in $\Phi$. If we add up the amortised costs of a sequence of operations, the changes in $\Phi$ telescope, and the total real cost equals the total amortised cost plus $\Phi_{\text{start}}-\Phi_{\text{end}}$, which is at most the total amortised cost plus $n\log_2 n$.
+
+\begin{theorem}[Access lemma]
+Splaying a node $x$ in a tree with root $t$ has amortised cost at most $3(r(t)-r(x))+1$, with ranks measured before the splay. In particular it is at most $3\log_2 n+1$.
+\end{theorem}
+
+We need one small fact first.
+
+\begin{lemma}
+If $a,b,c$ are positive and $a+b\le c$, then $\log_2 a+\log_2 b\le 2\log_2 c-2$.
+\end{lemma}
+\begin{proof}
+From $(a-b)^2\ge0$ we get $4ab\le(a+b)^2\le c^2$. Take logarithms: $2+\log_2a+\log_2b\le2\log_2c$.
+\end{proof}
+
+\begin{proof}[Proof of the access lemma]
+We show that a zig-zig or zig-zag costs at most $3(r'(x)-r(x))$ and a zig at most $3(r'(x)-r(x))+1$, where $r$ is the rank before the step, and $r'$ and $s'$ are rank and size after it. Only $x$, $p$ and $g$ change their subtrees, so only their ranks change.
+
+\textbf{Zig-zig.} Two rotations. The amortised cost is
+\[ 2+r'(x)+r'(p)+r'(g)-r(x)-r(p)-r(g). \]
+After the step, $x$ is on top of exactly the nodes that $g$ was on top of, so $r'(x)=r(g)$ and these two cancel. Also $r'(p)\le r'(x)$, since $p$ is now below $x$, and $r(p)\ge r(x)$, since $x$ was below $p$. So the cost is at most
+\[ 2+r'(x)+r'(g)-2r(x). \]
+Now look at the picture. Before the step, the subtree of $x$ consisted of $x$, $A$, $B$. After it, the subtree of $g$ consists of $g$, $C$, $D$. These sets do not overlap and both are inside the new subtree of $x$, so $s(x)+s'(g)\le s'(x)$. The small fact gives $r(x)+r'(g)\le2r'(x)-2$, that is, $r'(g)\le2r'(x)-2-r(x)$. Substituting,
+\[ 2+r'(x)+2r'(x)-2-r(x)-2r(x)=3(r'(x)-r(x)). \]
+
+\textbf{Zig-zag.} Again $r'(x)=r(g)$ and $r(p)\ge r(x)$, so the cost is at most $2+r'(p)+r'(g)-2r(x)$. After the step, $p$ and $g$ have disjoint subtrees below $x$, so $s'(p)+s'(g)\le s'(x)$ and $r'(p)+r'(g)\le2r'(x)-2$. The cost is at most $2(r'(x)-r(x))$. This is at most $3(r'(x)-r(x))$, because the subtree of $x$ only grows.
+
+\textbf{Zig.} One rotation. Here $r'(x)=r(p)$, so the cost is $1+r'(p)-r(x)\le1+r'(x)-r(x)\le1+3(r'(x)-r(x))$.
+
+Now add up all steps of the splay. The rank of $x$ after one step is its rank before the next, so everything in between cancels, and we are left with $3(\text{final rank of }x-\text{first rank of }x)$ plus at most one extra 1 for the zig. At the end $x$ is the root and has the rank that the root $t$ had.
+\end{proof}
+
+See where the 2 went. The two rotations of a zig-zig were paid by the $-2$ from the small fact, which needed $x$'s old subtree and $g$'s new subtree to be disjoint. The simple method would rotate $x$ over $p$ and then over $g$. Afterwards $g$ has $p$ below it, with $B$ and $C$, so its subtree contains $B$. So did the old subtree of $x$. The two overlap, the small fact does not apply, and nothing pays for the rotations. The bad sequence above shows that no cleverer proof could help.
+
+\subsection{From one splay to whole operations}
+
+Searching for a key walks down from the root and then splays the \emph{last node visited}. The walk visits as many nodes as the splay makes rotations, plus one, so the splay pays for the walk up to a constant factor. This is why a search must splay even if it finds nothing. If you walk down a long path and leave without splaying, nobody has paid, and an adversary can repeat the walk forever.
+
+Cutting a subtree off the root only makes subtrees smaller, so $\Phi$ does not grow. Hanging a tree below a root changes the rank of that root only, by at most $\log_2 n$. So the operations below, made of a constant number of splays, cuts and joins, all cost $O(\log n)$ amortised.
+
+\subsection{Weights}
+
+The proof never used that $s(v)$ counts nodes. Give every node $v$ any fixed positive weight and let $s(v)$ be the sum of the weights in its subtree. Every line stays true, and splaying $x$ costs at most $3\log_2(W/w(x))+1$, where $W$ is the total weight and $w(x)$ the weight of $x$, because $s(x)\ge w(x)$. The tree does not know the weights. They exist only in the proof, so the bound holds for all choices at once.
+
+For example, let $x$ be accessed $f(x)\ge1$ times in a sequence of $m$ accesses, and choose $w(x)=f(x)/m$, so $W=1$. Then each access to $x$ costs $O(1+\log(m/f(x)))$ amortised. The potential can fall by at most $\sum_v\log_2(W/w(v))=\sum_v\log_2(m/f(v))$ over the whole sequence, because $s(v)$ always lies between $w(v)$ and $W$. Every key is accessed at least once, so this adds at most a constant factor. Keys used often are cheap automatically. The same freedom to choose weights is what makes the analysis of link-cut trees work in \chref{link-cut-tree}.
+
+\section{Sequences}
+
+As with implicit treaps (\chref{treap}), we treat the in-order traversal as a sequence, and store subtree sizes to find positions. With splaying, cutting and joining become very simple.
+
+\begin{itemize}
+\item \textbf{Split after the first $k$ elements.} Find the element of index $k-1$ and splay it. It is now the root, and everything after it is its right subtree. Cut that link.
+\item \textbf{Join $l$ and $r$.} Splay the last element of $l$. Nothing comes after it, so its right child is empty. Hang $r$ there.
+\item \textbf{Where is node $x$ now?} Splay $x$. The answer is the size of its left subtree.
+\end{itemize}
+
+The last one works from the node itself, without knowing where in the sequence it is. That is natural here because every node stores its parent anyway.
+
+\begin{example}[Worked example: split and join]
+A tree holds the sequence $a,b,c,d,e$ with $d$ at the root, $b$ its left child with children $a$ and $c$, and $e$ its right child. Split after $k=2$ elements.
+
+\begin{center}
+\begin{tikzpicture}[x=0.8cm,y=0.8cm,tn/.style={circle,draw=ink,fill=white,minimum size=6.2mm,inner sep=0pt,font=\small},hot/.style={tn,fill=warm},l/.style={tn,fill=mint}]
+\node[tn](d) at (0,0){$d$};\node[hot](b) at (-1,-1){$b$};\node[tn](e) at (1,-1){$e$};\node[tn](a) at (-1.6,-2){$a$};\node[tn](c) at (-0.4,-2){$c$};\draw (d)--(b)--(a) (b)--(c) (d)--(e);
+\draw[-{Stealth},thick] (1.7,-1)--node[above,font=\small]{splay $b$}(3.4,-1);
+\begin{scope}[xshift=4.2cm]
+\node[hot](b) at (0,0){$b$};\node[tn](a) at (-1,-1){$a$};\node[tn](d) at (1,-1){$d$};\node[tn](c) at (0.4,-2){$c$};\node[tn](e) at (1.6,-2){$e$};\draw (b)--(a) (b)--(d)--(c) (d)--(e);
+\draw[-{Stealth},thick] (2.1,-1)--node[above,font=\small]{cut}(3.5,-1);
+\end{scope}
+\begin{scope}[xshift=8.5cm]
+\node[l](b) at (0,0){$b$};\node[l](a) at (-0.7,-1){$a$};\node[tn](d) at (2,0){$d$};\node[tn](c) at (1.3,-1){$c$};\node[tn](e) at (2.7,-1){$e$};\draw (b)--(a) (d)--(c) (d)--(e);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+The element of index 1 is $b$. Splaying it is a single zig. The two trees hold $a,b$ and $c,d,e$. To join them again, splay the last element of the first tree, which is $b$, and hang $d$ to its right.
+\end{example}
+
+Range operations follow the usual pattern: two splits, act on the root of the middle part, two joins. Reversal uses a flag with the same meaning as for treaps. A node with \code{rev} set has already swapped its own children, and its children still have to do the same.
+
+There is one new danger. A treap always works from the top down, so flags are pushed on the way. A splay works from the bottom up. If a node above $x$ still has a flag waiting, then the links on the path are not yet the true ones, and ``left child'' may mean right child. So \code{splay} first climbs to the root, writes down the path, and pushes the flags from the top to $x$. Only then does it rotate. When we came down from the root and pushed on the way, this is not needed, and \code{splayPushed} skips it.
+
+\cppfile{splay-tree/splay.hpp}{A splay tree for sequences}
+
+A detail in \code{rotate}: which subtree changes hands? If $x$ is the left child of $p$, it is the right subtree of $x$, and it becomes the left subtree of $p$. In general it is the child on the side opposite to $x$'s own side, written \code{child[!side]}. One function then covers both directions.
+
+\section{Sorted sets}
+
+For a sorted set, keep the sequence in sorted order and find positions by comparing keys. The class below only adds the walk that counts smaller keys, followed by the splay that pays for it.
+
+\cppfile{splay-tree/splay_set.hpp}{A sorted multiset on top of it}
+
+\section{Splay tree or treap?}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Treap & Splay tree\\\midrule
+Bound & expected, per operation & amortised, over the whole sequence\\
+Stored extra & a priority & a parent link\\
+Reading changes the tree & no & yes\\
+Can be made persistent & yes, \chref{persistent-treap} & no, see below\\
+Index of a given node & needs parent links & one splay\\
+Needed for & general use & link-cut trees\\\bottomrule
+\end{tabularx}
+\end{center}
+
+An amortised bound breaks if we can go back in time. If an old version of the tree contains an expensive node, we could visit that node in the same old version again and again, paying the full price each time, since the improvement is thrown away. So splay trees must not be made persistent, and they do not mix with rollback either.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Walking down without splaying.} A search that finds nothing, or \code{kth} without a splay at the end, removes the guarantee. Tests with sorted insertions will find it.
+\item \textbf{Rotating $x$ twice in a zig-zig.} The answers stay correct and the program becomes quadratic, so a small test does not show the mistake.
+\item \textbf{Losing the root.} Every operation changes the root. Keep the returned value, and never use a root from before the last call.
+\item \textbf{Flags above $x$.} Push from the top of the tree to $x$ before the first rotation.
+\item \textbf{Recursion.} The height can really be $n$ at times. Print the tree with an explicit stack, or splay each index in turn, and do not recurse for $n=10^6$.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{Library Checker}{Dynamic Sequence Range Affine Range Sum}{https://judge.yosupo.jp/problem/dynamic_sequence_range_affine_range_sum}{Medium}
+\prob{SPOJ}{Robotic Sort}{https://www.spoj.com/problems/CERC07S/}{Medium}
+\prob{CSES}{Reversal Sorting}{https://cses.fi/problemset/task/2075}{Medium}
+\prob{Codeforces}{Queue}{https://codeforces.com/problemset/problem/38/G}{2300}
+\prob{Codeforces}{Permutation and Queries}{https://codeforces.com/problemset/problem/1619/H}{2400}
+\prob{SPOJ}{Can you answer these queries VIII}{https://www.spoj.com/problems/GSS8/}{Hard}
+\prob{Codeforces}{Mashmokh's Designed Problem}{https://codeforces.com/problemset/problem/414/E}{3200}
+\end{problems}
