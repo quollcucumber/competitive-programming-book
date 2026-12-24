@@ -52,7 +52,8 @@ Many tree algorithms need an order in which to handle the vertices. Pick any ver
 \node[tb-hot] (d) at (-2.7,-2.2){3};\node[tb-hot] (e) at (-0.7,-2.2){4};\node[tb-v] (h) at (1.7,-2.2){7};
 \node[tb-hot] (f) at (-1.5,-3.3){5};\node[tb-hot] (g) at (0.1,-3.3){6};
 \foreach \x/\y in {a/b,a/c,b/d,b/e,c/h,e/f,e/g}\draw[tb-e] (\x)--(\y);
-\foreach \x/\s in {a/8,b/5,c/2,d/1,e/3,h/1,f/1,g/1}\node[tb-n,anchor=west] at ($(\x)+(0.3,0.12)$){\s};
+\foreach \x/\s in {a/8,c/2,e/3,h/1,g/1}\node[tb-n,anchor=west] at ($(\x)+(0.32,0.1)$){\s};
+\foreach \x/\s in {b/5,d/1,f/1}\node[tb-n,anchor=east] at ($(\x)+(-0.32,0.1)$){\s};
 \foreach \y/\t in {0/0,-1.1/1,-2.2/2,-3.3/3}\node[font=\scriptsize,text=gray] at (4,\y){depth \t};
 \end{tikzpicture}
 
