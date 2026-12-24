@@ -1,0 +1,294 @@
+\chapter{The Sprague-Grundy Theorem}\label{ch:sprague-grundy}
+\chapterinfo{4}{\chref{combinatorial-games}, \chref{bit-manipulation}}{$O(n + m)$ for all Grundy numbers of a game with $n$ positions and $m$ moves; then $O(k)$ for a sum of $k$ games}
+
+In \chref{combinatorial-games} we gave every position a label, winning or losing, and that settled any single game. Now put several games side by side. On your turn you choose \emph{one} of them and make a move there, leaving the others alone. The player who has no move in any of the games loses. This combination is called the \emph{sum} of the games.
+
+If each of $k$ games has $s$ positions, the sum has $s^k$ positions, too many to label. We would like to study the games separately and combine the results. This chapter shows that one number per position, the \emph{Grundy number}, is exactly the right amount of information. After that every sum of games behaves like Nim.
+
+As before, games are impartial (both players have the same moves), always end, and use normal play (a player who cannot move loses).
+
+\section{Why ``win'' and ``lose'' are not enough}
+
+Write $A + B$ for the sum of games in positions $A$ and $B$. If $A$ and $B$ are both losing, then $A + B$ is losing: whatever game the opponent moves in, answer in the same game with the reply that keeps it losing. If one is winning and the other is losing, the sum is winning: move in the winning one so that both are now losing.
+
+What if both are winning? Look at Nim piles. Any non-empty pile is winning by itself. Piles $3 + 3$ together are losing, but $3 + 4$ are winning. The labels of the parts are the same in both cases and the results differ. So a label with two values throws away something we need. For a Nim pile the missing information is its size. Our goal is to find, for any position of any game, ``the size of the Nim pile it behaves like''.
+
+\section{Finding the right number}
+
+Let $g(v)$ be the number we are looking for, for a position $v$. A Nim pile of size $s$ has two properties that drove the proof for Nim:
+\begin{enumerate}
+\item from size $s$ you can move to every size $0, 1, \dots, s-1$;
+\item from size $s$ you cannot move to size $s$.
+\end{enumerate}
+We want the numbers $g$ to have both properties. From $v$ we should be able to reach every number below $g(v)$, and not $g(v)$ itself. Collect the numbers of all positions reachable in one move. The only value that satisfies both conditions is the smallest non-negative integer missing from that collection.
+
+\begin{definition}
+For a finite set $S$ of non-negative integers, $\operatorname{mex}(S)$ (``minimum excluded value'') is the smallest integer $\ge 0$ that is not in $S$. The \emph{Grundy number} of a position $v$ is
+\[ g(v) = \operatorname{mex}\{\, g(u) : \text{there is a move from } v \text{ to } u \,\}. \]
+\end{definition}
+
+For example $\operatorname{mex}\{0,1,3\} = 2$, $\operatorname{mex}\{1, 2\} = 0$, and $\operatorname{mex}$ of the empty set is $0$. So a position without moves has $g = 0$. The definition is not circular, because the game always ends and so we can compute from the end backwards.
+
+There is one difference from Nim. A position with number $2$ may also have moves to numbers \emph{larger} than $2$. We will see in the proof why these do no harm.
+
+\begin{example}[Worked example: take 1, 3 or 4]
+There is one pile with $n$ stones, and a move takes exactly $1$, $3$ or $4$ stones. Then $g(0) = 0$, and for larger $n$ we look at $g(n-1)$, $g(n-3)$ and $g(n-4)$, as far as they exist.
+
+\begin{center}\small
+\begin{tabular}{@{}cclc@{}}
+\toprule
+$n$ & can move to & their Grundy numbers & $g(n)$\\\midrule
+0 & nothing & $\{\}$ & 0\\
+1 & 0 & $\{0\}$ & 1\\
+2 & 1 & $\{1\}$ & 0\\
+3 & 2, 0 & $\{0, 0\}$ & 1\\
+4 & 3, 1, 0 & $\{1, 1, 0\}$ & 2\\
+5 & 4, 2, 1 & $\{2, 0, 1\}$ & 3\\
+6 & 5, 3, 2 & $\{3, 1, 0\}$ & 2\\
+7 & 6, 4, 3 & $\{2, 2, 1\}$ & 0\\
+8 & 7, 5, 4 & $\{0, 3, 2\}$ & 1\\\bottomrule
+\end{tabular}
+\end{center}
+
+Now take the sum of three such piles, with $5$, $6$ and $8$ stones. Their Grundy numbers are $3$, $2$ and $1$, and $3 \oplus 2 \oplus 1 = 0$, so the theorem below says that the player to move loses. With piles $5$, $6$ and $4$ the XOR is $3 \oplus 2 \oplus 2 = 3$. To win, make it $0$. For instance the pile of $5$ must go from number $3$ to number $0$, so take $3$ stones and leave $2$.
+\end{example}
+
+\section{The theorem}
+
+\begin{theorem}[Sprague and Grundy]
+Let $v_1, \dots, v_k$ be positions in $k$ games. In their sum, the player to move loses exactly when
+\[ X = g(v_1) \oplus g(v_2) \oplus \dots \oplus g(v_k) = 0. \]
+Moreover the sum, seen as one game, has Grundy number $X$.
+\end{theorem}
+\begin{proof}
+The first statement follows from the second. If a position has Grundy number $0$, no move leads to a position with number $0$. If it has a Grundy number above $0$, some move leads to number $0$. And a position without moves has number $0$. These are the three checks of \chref{combinatorial-games}, so number $0$ means losing.
+
+For the second statement we use induction on the total number of moves that can still be made. We must show that $X$ is the mex of the numbers reachable from the sum. By induction these numbers are the XORs of the parts after the move. There are two things to check.
+
+\emph{No move leads to $X$.} A move changes one part, from $v_i$ to $u$, and the new XOR is $X \oplus g(v_i) \oplus g(u)$. This equals $X$ only if $g(u) = g(v_i)$. But $g(v_i)$ is a mex over a set that contains $g(u)$, so they are different.
+
+\emph{Every $Y$ with $0 \le Y < X$ can be reached.} Let $D = X \oplus Y$, and let $2^j$ be the highest power of two in $D$. Since $Y < X$ and bit $j$ is the highest one where they differ, $X$ has a one there and $Y$ has a zero. So some part $v_i$ has a one in bit $j$ of $g(v_i)$. Then $g(v_i) \oplus D < g(v_i)$, because bit $j$ is switched off and only lower bits change besides. By the definition of mex, there is a move from $v_i$ to some $u$ with $g(u) = g(v_i) \oplus D$. After it the XOR is $X \oplus D = Y$.
+\end{proof}
+
+The first half never asked whether $g(u)$ is larger or smaller than $g(v_i)$. That is why moves to larger numbers do no harm. In terms of strategy: if the opponent raises a Grundy number from $a$ to $b > a$, then $a$ is among the numbers reachable from the new position, by the definition of mex, and you can move straight back to $a$. This is a \emph{reversible move}.
+
+\begin{idea}[How to use it]
+\begin{enumerate}
+\item Split the game into parts that do not affect each other.
+\item Compute the Grundy number of each part with mex.
+\item XOR them. Zero means the player to move loses.
+\item To find a winning move, look for a part and a move in it that makes the total XOR zero.
+\end{enumerate}
+\end{idea}
+
+\cppfile{sprague-grundy/grundy_dag.hpp}{Grundy numbers, and a winning move with several tokens}
+
+A Grundy number is never larger than the number of moves from the position, since $m$ values cannot cover all of $0, \dots, m$. There is a second useful bound. A position with number $x$ needs moves to positions with each of the numbers $0, \dots, x-1$. The one with number $x-1$ needs at least $x-1$ moves of its own, the one with number $x-2$ needs at least $x-2$, and so on. These positions are all different, so the graph has at least $x + (x-1) + \dots + 1 \ge x^2/2$ moves. With $m$ moves in total, every Grundy number is at most $\sqrt{2m}$. Small numbers mean small arrays.
+
+\section{Moves that split a position}
+
+Often one move breaks a position into several independent pieces. The option is then a sum, and its Grundy number is the XOR of the pieces. The mex is taken over those XORs.
+
+Take a row of $n$ pins. A move knocks down one pin, or two pins standing next to each other. This game is called \emph{Kayles}. Knocking down pins in the middle leaves two rows that never touch again.
+
+\begin{center}
+\begin{tikzpicture}[pin/.style={circle,draw=ink,fill=soft,minimum size=0.42cm,inner sep=0pt},gone/.style={circle,draw=black!25,dashed,minimum size=0.42cm,inner sep=0pt}]
+\foreach \i in {0,...,6}\node[pin] at (\i*0.6,0){};
+\draw[-{Stealth},thick] (4.2,0)--(5.4,0);
+\foreach \i in {0,1,4,5,6}\node[pin] at (6+\i*0.6,0){};
+\foreach \i in {2,3}\node[gone] at (6+\i*0.6,0){};
+\draw[decorate,decoration={brace,mirror}] (5.75,-0.35)--node[below=3pt,font=\small]{row of 2}(6.85,-0.35);
+\draw[decorate,decoration={brace,mirror}] (8.15,-0.35)--node[below=3pt,font=\small]{row of 3}(9.85,-0.35);
+\node[font=\small] at (1.8,-0.75){row of 7};
+\node[font=\small,anchor=west] at (10.4,0){option value $g(2)\oplus g(3)$};
+\end{tikzpicture}
+\end{center}
+
+Let $g(n)$ be the Grundy number of a row of $n$ pins. If the move removes $t \in \{1, 2\}$ pins and leaves $a$ pins on the left, it leaves $b = n - t - a$ on the right, so
+\[ g(n) = \operatorname{mex}\{\, g(a) \oplus g(b) : a, b \ge 0,\ a + b = n - 1 \text{ or } a + b = n - 2 \,\}. \]
+By hand:
+\begin{itemize}
+\item $g(0) = 0$. For $n = 1$ the only option is $(0,0)$ with value $0$, so $g(1) = 1$.
+\item $n = 2$: options $(0,1)$ and $(0, 0)$ have values $1$ and $0$, so $g(2) = 2$.
+\item $n = 3$: $(0,2)$ gives $2$, $(1,1)$ gives $1 \oplus 1 = 0$, $(0,1)$ gives $1$. So $g(3) = 3$.
+\item $n = 4$: $(0,3)$ gives $3$, $(1,2)$ gives $1\oplus2 = 3$, $(0,2)$ gives $2$, $(1,1)$ gives $0$. The value $1$ is missing, so $g(4) = 1$.
+\end{itemize}
+
+Any single row is winning for the first player, by symmetry: knock down the middle one or two pins and copy. The Grundy numbers are needed when there are several rows.
+
+\section{Finding patterns}
+
+The formula for a row costs $O(n)$ per value, so $O(n^2)$ for a table up to $n$. If $n$ goes up to $10^9$, a table is impossible, and we hope for a pattern. The method is to compute small values by brute force, print them, and look. Things worth trying:
+\begin{itemize}
+\item print the values in rows of a guessed period length, so that columns line up;
+\item print the positions where $g = 0$ and their differences;
+\item print in binary, since powers of two often matter;
+\item for a game with two parameters, print the table as a grid;
+\item print the first place where each new value appears.
+\end{itemize}
+
+Here is Kayles, with $12$ values per line. Value $g(n)$ is in the line labelled $n - (n \bmod 12)$ and the column $n \bmod 12$. Values that differ from the final pattern are shaded.
+
+\begin{center}\small\ttfamily
+\newcommand{\hl}[1]{\cellcolor{warm}#1}
+\begin{tabular}{@{}r|*{12}{c}@{}}
+ & 0&1&2&3&4&5&6&7&8&9&10&11\\\hline
+0 & \hl0&1&2&\hl3&1&4&\hl3&2&1&\hl4&2&\hl6\\
+12 & 4&1&2&\hl7&1&4&\hl3&2&1&\hl4&\hl6&7\\
+24 & 4&1&2&8&\hl5&4&7&2&1&8&\hl6&7\\
+36 & 4&1&2&\hl3&1&4&7&2&1&8&2&7\\
+48 & 4&1&2&8&1&4&7&2&1&\hl4&2&7\\
+60 & 4&1&2&8&1&4&7&2&1&8&\hl6&7\\
+72 & 4&1&2&8&1&4&7&2&1&8&2&7\\
+84 & 4&1&2&8&1&4&7&2&1&8&2&7\\
+\end{tabular}
+\end{center}
+
+From $n = 71$ on, the table repeats with period $12$. But is that a proof? The exception at $n = 70$ came after a long quiet stretch, and another one might be waiting at $n = 1000$. For games of this type, a finite check does settle it.
+
+\begin{theorem}[Periodicity for row games]
+Consider a game where a move removes between $1$ and $T$ cells from a row and leaves at most two rows, and where the allowed moves do not depend on $n$ except through the number of rows left and whether they are empty. Suppose that for some start $s\ge1$ and period $p \ge 1$,
+\[ g(n + p) = g(n) \quad\text{for all } n \text{ with } s \le n < 2s + p + T. \]
+Then $g(n+p) = g(n)$ for all $n \ge s$.
+\end{theorem}
+\begin{proof}
+Let $n \ge 2s + p + T$ and suppose the equation holds for all smaller values from $s$ on. We show that $n$ and $n + p$ have the same set of option values, so that the mex is the same.
+
+Take a move from $n + p$ that removes $t$ cells and leaves rows of lengths $a \le b$, with $a + b = n + p - t$. (If only one row is left, let $a = 0$.) Then $b \ge (n + p - t)/2 \ge (2s + 2p)/2 = s + p$. So $b - p \ge s$, and also $b - p < n$. By assumption $g(b) = g(b - p)$. The rows $a$ and $b - p$ are what a move from $n$ removing $t$ cells leaves, and neither $b$ nor $b-p$ is empty. So every option value of $n + p$ is also an option value of $n$.
+
+Now take a move from $n$ leaving $a \le b$ with $a + b = n - t$. Then $b \ge (n - t)/2 \ge s$ and $b < n$, so $g(b) = g(b + p)$. The rows $a$ and $b + p$ come from a move from $n + p$. So the two sets of option values are equal.
+\end{proof}
+
+The reason it works: a long row can only split so that at least one part is long, and shifting that long part by $p$ changes nothing. For Kayles, $s = 71$, $p = 12$ and $T = 2$, so checking $71 \le n < 156$ is enough. That proves the pattern for all $n$.
+
+\cppfile{sprague-grundy/kayles.hpp}{Grundy numbers for Kayles, and a proof of the period}
+
+The search for a period takes $O(L^2)$ time for a table of length $L$ in the worst case, which is fine for a few thousand values.
+
+For games that are not of this shape, treat the pattern as a guess and prove it by induction with the mex rule. In a contest you may skip the proof, but do check the guess against far more values than you used to find it.
+
+\section{Staircase Nim}
+
+Some games look as though their parts interact, and yet a good choice of parts removes the interaction. Take a staircase with steps $0, 1, 2, \dots, m$, where step $0$ is the ground. There are $c_i$ coins on step $i$. A move takes one or more coins from a single step $i \ge 1$ and puts them all on step $i - 1$. The player who cannot move loses. That happens when all coins are on the ground.
+
+\begin{theorem}
+The player to move loses exactly when $c_1 \oplus c_3 \oplus c_5 \oplus \dots = 0$. Only the odd steps count.
+\end{theorem}
+\begin{proof}
+Let $X$ be the XOR of the odd steps, and use the three checks. When no move exists, all steps $i\ge1$ are empty and $X = 0$.
+
+Any move changes exactly one odd step: moving coins from an odd step lowers that step, and moving coins from an even step raises the odd step below it. A single changed number changes the XOR. So from $X = 0$ every move leads to $X \neq 0$.
+
+If $X \ne 0$, play the winning Nim move on the odd steps: some odd step $i$ has $c_i \oplus X < c_i$. Move the difference down to the even step $i - 1$, which does not count. Now $X = 0$.
+\end{proof}
+
+Seen as a strategy, coins on odd steps are Nim piles, and moving coins from an odd step to an even one removes them from the pile. If the opponent moves $k$ coins from an even step to the odd step below, that is a reversible move: push the same $k$ coins one step further down.
+
+\begin{example}[Worked example: a staircase]
+Coins on steps $1$ to $4$ are $c = (2, 5, 3, 1)$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.85,coin/.style={circle,draw=accent,fill=warm,minimum size=0.3cm,inner sep=0pt}]
+\newcommand{\stairs}[6]{\begin{scope}[xshift=#1cm]
+ \foreach \i in {1,...,4}{\pgfmathsetmacro{\h}{\i*0.55}
+  \ifodd\i\fill[soft] (\i*1.05,0) rectangle ++(1.05,\h);\else\fill[black!7] (\i*1.05,0) rectangle ++(1.05,\h);\fi
+  \draw[ink] (\i*1.05,0) rectangle ++(1.05,\h);\node[font=\scriptsize] at (\i*1.05+0.52,0.2){step \i};}
+ \draw[ink,thick] (0,0)--(5.25,0);
+ \foreach \i/\c in {0/#2,1/#3,2/#4,3/#5,4/#6}{\ifnum\c>0\foreach \k in {1,...,\c}{\pgfmathsetmacro{\px}{\i*1.05+0.3+0.42*mod(\k-1,2)}\pgfmathsetmacro{\py}{\i*0.55+0.2+0.37*floor((\k-1)/2)}\node[coin] at (\px,\py){};}\fi}
+ \node[font=\scriptsize] at (0.5,-0.25){ground};\end{scope}}
+\stairs{0}{0}{2}{5}{3}{1}
+\draw[-{Stealth},thick] (5.7,1)--node[above,font=\small]{1 coin}node[below,font=\small]{$3\to2$}(7.1,1);
+\stairs{7.5}{0}{2}{6}{2}{1}
+\end{tikzpicture}
+\end{center}
+
+The odd steps hold $2$ and $3$, and $2 \oplus 3 = 1$, so the player to move wins. Since $3 \oplus 1 = 2 < 3$, move one coin from step $3$ to step $2$. Now the odd steps hold $2$ and $2$. If the opponent moves the coin on step $4$ down to step $3$, making $2$ and $3$ again, we move one coin from step $3$ on to step $2$.
+\end{example}
+
+\cppfile{sprague-grundy/staircase.hpp}{A winning move in staircase Nim}
+
+The staircase is often hidden. A typical disguise is a line of tokens that can only move left and cannot jump over each other: the gaps between neighbouring tokens act as steps, since moving a token shrinks one gap and widens the next one.
+
+\section{Games that turn coins over}
+
+Here is one more family where a position breaks into parts in an unexpected way. Coins lie on cells numbered $0, 1, 2, \dots$, some heads up and some tails up. A move chooses a coin showing heads, turns it to tails, and also turns over some coins on cells with smaller numbers, where the rules say which sets of coins may be chosen. The player who cannot move loses. The game ends, because if we read the row as a binary number with the largest cell first, every move makes the number smaller.
+
+\begin{claim}
+Let $h(x)$ be the Grundy number of the position with a single head, on cell $x$. Then the Grundy number of any position is the XOR of $h(x)$ over all cells $x$ that show heads.
+\end{claim}
+\begin{proof}
+Use induction along the order in which the game ends. Consider a position whose heads give XOR $X$. A move turns the head on cell $x$ and also the coins on a set $S$ of smaller cells. A coin that turns up adds $h(y)$ to the XOR; a coin that turns down removes $h(y)$, and with XOR that is the same operation. So the new XOR is $X \oplus h(x) \oplus \bigoplus_{y \in S} h(y)$, where the large symbol means the XOR over all $y$ in $S$. In the position with only cell $x$ showing heads, the same move leads to a position with number $\bigoplus_{y \in S} h(y)$. So the numbers reachable are $X \oplus h(x) \oplus w$, for each head $x$ and each option value $w$ of that single-head position. These are the same numbers as for the sum of separate games, one per head. By the Sprague-Grundy theorem their mex is $X$.
+\end{proof}
+
+As an example, let a move turn over exactly two coins, where the right one goes from heads to tails. With a single head on cell $x$, the other coin can be any $y < x$, so $h(x) = \operatorname{mex}\{h(0), \dots, h(x-1)\}$, which gives $h(x) = x$. This is Nim in disguise: heads are piles.
+
+\section{Multiplying nimbers}
+
+Numbers with XOR as addition are called \emph{nimbers}. Playing two games side by side adds nimbers. Is there a game that multiplies them?
+
+Put the coins on a grid. A move chooses the four corners of a rectangle with sides parallel to the grid and turns over all four coins, and the corner with the largest row and column must go from heads to tails. Let $x \otimes y$ be the Grundy number of a single head on cell $(x, y)$, with rows and columns numbered from $0$. The other three corners are $(x', y)$, $(x, y')$ and $(x', y')$ for some $x' < x$ and $y' < y$, so by the claim above (which holds for a grid read row by row)
+\[ x \otimes y = \operatorname{mex}\{\, (x' \otimes y) \oplus (x \otimes y') \oplus (x' \otimes y') : 0 \le x' < x,\ 0 \le y' < y \,\}. \]
+We take this formula as the definition of the \emph{nim product}. For instance $2 \otimes 2$: the four choices of $(x', y')$ from $\{0,1\}$ give
+\[ (0,0)\!: 0,\qquad (0,1)\!: 0\oplus2\oplus0 = 2,\qquad (1,0)\!: 2 \oplus 0 \oplus 0 = 2,\qquad (1,1)\!: 2\oplus2\oplus1 = 1, \]
+so $2 \otimes 2 = \operatorname{mex}\{0, 1, 2\} = 3$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.62]
+\foreach \r [count=\y from 0] in {{0,0,0,0,0,0,0,0},{0,1,2,3,4,5,6,7},{0,2,3,1,8,10,11,9},{0,3,1,2,12,15,13,14}}{
+ \foreach \v [count=\x from 0] in \r {\ifnum\x<4\fill[soft] (\x,-\y) rectangle ++(1,-1);\fi\draw[ink!50] (\x,-\y) rectangle ++(1,-1);\node[font=\small] at (\x+0.5,-\y-0.5){\v};}
+ \node[font=\small\bfseries,text=ink] at (-0.5,-\y-0.5){\y};}
+\foreach \x in {0,...,7}\node[font=\small\bfseries,text=ink] at (\x+0.5,0.45){\x};
+\node[font=\small] at (-0.5,0.45){$\otimes$};
+\end{tikzpicture}
+\end{center}
+
+In the shaded part, the numbers below $4$ multiply among themselves. The definition would take at least $xy$ steps per product, which is useless for large numbers. We use the following facts \emph{without proof}. The proofs are due to Conway and can be found in his book \emph{On Numbers and Games}.
+\begin{itemize}
+\item With $\oplus$ as addition and $\otimes$ as multiplication, the usual rules of arithmetic hold: $\otimes$ is commutative and associative, it distributes over $\oplus$, and every non-zero number has an inverse.
+\item Let $F$ be one of $2, 4, 16, 256, 65536, 2^{32}, \dots$, where each is the square of the one before. If $x < F$, then $F \otimes x$ is the ordinary product $F \cdot x$.
+\item For the same $F$, $F \otimes F = F \oplus (F/2)$.
+\item If $x, y < F$, then $x \otimes y < F$.
+\end{itemize}
+Check them against the table with $F = 2$: $2 \otimes 1 = 2$, and $2 \otimes 2 = 2 \oplus 1 = 3$.
+
+These rules give a recursion that halves the number of bits. Let $a, b < F^2$ and split them in their upper and lower halves of bits: $a = a_1 F \oplus a_0$ and $b = b_1 F \oplus b_0$ with all four parts below $F$. Multiplying out and using $F \otimes F = F \oplus F/2$,
+\begin{align*}
+a \otimes b &= (a_1 \otimes b_1) \otimes (F \otimes F) \;\oplus\; \bigl((a_1 \otimes b_0) \oplus (a_0 \otimes b_1)\bigr) \otimes F \;\oplus\; (a_0 \otimes b_0)\\
+&= \underbrace{\bigl((a_1 \otimes b_1) \oplus (a_1 \otimes b_0) \oplus (a_0 \otimes b_1)\bigr)}_{\text{upper half}} \cdot F \;\oplus\; \underbrace{(a_0 \otimes b_0) \oplus \bigl(a_1 \otimes b_1 \otimes (F/2)\bigr)}_{\text{lower half}}.
+\end{align*}
+The upper half needs three products. As in Karatsuba's trick (\chref{divide-and-conquer}), one product is enough once $a_0 \otimes b_0$ is known:
+\[ (a_1 \oplus a_0) \otimes (b_1 \oplus b_0) \oplus (a_0 \otimes b_0) = (a_1 \otimes b_1) \oplus (a_1 \otimes b_0) \oplus (a_0 \otimes b_1). \]
+
+So one product of $B$-bit numbers takes four products of $B/2$-bit numbers: $a_0 \otimes b_0$, $a_1 \otimes b_1$, the combined one, and the product with $F/2$. For $64$ bits, going down to a table for $8$-bit numbers takes three levels, so $4^3 = 64$ table look-ups.
+
+Check it on $6 \otimes 7$ with $F = 4$: $a_1 = 1$, $a_0 = 2$, $b_1 = 1$, $b_0 = 3$. From the table $a_0 \otimes b_0 = 2 \otimes 3 = 1$, and $(1 \oplus 2) \otimes (1 \oplus 3) = 3 \otimes 2 = 1$, so the upper half is $1 \oplus 1 = 0$. The lower half is $1 \oplus (1 \otimes 2) = 1 \oplus 2 = 3$. So $6 \otimes 7 = 3$.
+
+\cppfile{sprague-grundy/nimber.hpp}{Nim product of 64-bit numbers}
+
+Why would you want this? If a game on a grid has moves that are ``a move in the row game combined with a move in the column game'', as with the rectangle corners, its Grundy numbers are nim products of the one-dimensional ones. This is known as the Tartan theorem; we state it without proof. Nimbers below $2^{64}$ also form a field (a number system where you can add, subtract, multiply and divide) that fits in a machine word, which makes them handy for random hashing.
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{XORing labels instead of numbers.} $1$ for win and $0$ for lose are not Grundy numbers. You need the full mex.
+\item \textbf{Adding when you should XOR, and the other way round.} Inside one move that splits a position, XOR the pieces. Over different moves, take the mex.
+\item \textbf{Parts that are not independent.} The theorem needs parts where a move in one never changes the moves in another. Check this before splitting.
+\item \textbf{A move in all games at once.} If a turn moves in every part, or in as many as you like, the XOR rule does not apply.
+\item \textbf{Misère play.} The theorem is for normal play. For misère play, Nim is a lucky exception.
+\item \textbf{Clearing the mex array.} Resetting a big array for every position is slow. Store the current position number in it instead, as \code{kaylesGrundy} does.
+\end{itemize}
+\end{pitfall}
+
+\begin{problems}
+\prob{CSES}{Grundy's Game}{https://cses.fi/problemset/task/2207}{Easy}
+\prob{AtCoder}{Arbitrary Nim}{https://atcoder.jp/contests/arc168/tasks/arc168_b}{Medium}
+\prob{Codeforces}{Lieges of Legendre}{https://codeforces.com/problemset/problem/603/C}{2200}
+\prob{Codeforces}{Arpa and a game with Mojtaba}{https://codeforces.com/problemset/problem/850/C}{2200}
+\prob{Codeforces}{Playing with String}{https://codeforces.com/problemset/problem/305/E}{2300}
+\prob{AtCoder}{Constrained Nim}{https://atcoder.jp/contests/abc255/tasks/abc255_g}{Medium}
+\prob{Codeforces}{Attack on Red Kingdom}{https://codeforces.com/problemset/problem/1312/F}{2500}
+\prob{AtCoder}{Game on Tree}{https://atcoder.jp/contests/agc017/tasks/agc017_d}{Hard}
+\prob{Codeforces}{Dima and Game}{https://codeforces.com/problemset/problem/273/E}{2600}
+\prob{Codeforces}{Colouring Game}{https://codeforces.com/problemset/problem/1704/F}{2600}
+\prob{Library Checker}{Nim Product}{https://judge.yosupo.jp/problem/nim_product_64}{Hard}
+\prob{Codeforces}{New Year and the Tricolore Recreation}{https://codeforces.com/problemset/problem/1091/H}{3200}
+\end{problems}

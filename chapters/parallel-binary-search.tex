@@ -1,0 +1,233 @@
+\chapter{Parallel Binary Search}\label{ch:parallel-binary-search}
+\chapterinfo{4}{\chref{binary-search}, \chref{fenwick-tree}, \chref{cdq-divide-conquer}}{$O((m + q) \log m \log n)$ time for $m$ updates and $q$ questions on an array of $n$ counters}
+
+A binary search asks a yes/no question about one value, then halves the range of possible answers. Sometimes answering that yes/no question means simulating a long process up to some moment. For one search this is fine. For $q$ separate searches, running the process from the start each time is far too slow. This chapter runs all the searches side by side, so that they share the simulation.
+
+\section{The problem}
+
+There are $n$ counters, numbered $0$ to $n - 1$, all starting at $0$. Then $m$ additions happen in a fixed order: addition number $t$ (for $t = 1, \dots, m$) adds a non-negative amount to one counter. We are also given $q$ \emph{goals}. A goal is a triple $(l, r, \mathit{need})$. It is reached once the sum of counters $l$ to $r$ is at least $\mathit{need}$. For every goal, find the smallest $t$ such that the goal is reached after the first $t$ additions. We write $m + 1$ if it is never reached.
+
+Everything is known in advance, so we may answer the goals in any order. This is an \emph{offline} problem.
+
+\subsection*{One goal}
+Fix one goal. The amounts are non-negative, so its sum never goes down as time passes. If the goal is reached at time $t$, it is still reached at every later time. The answers to ``is it reached at time $t$?'' are therefore no, no, \dots, no, yes, \dots, yes, and we can binary search for the first yes.
+
+To test a time $t$, start with zeros, perform the first $t$ additions, and add up the range. That takes $O(m + n)$ steps, and the binary search makes $O(\log m)$ tests.
+
+\subsection*{Many goals}
+Doing this for each goal separately costs $O(q (m + n) \log m)$. With $m = q = n = 200\,000$ this is over $10^{12}$ steps.
+
+Where is the waste? Suppose goal A wants to look at time $500$ and goal B wants to look at time $700$. We simulate $500$ additions for A, throw the state away, and simulate the same $500$ again for B. But a single pass through all $m$ additions visits \emph{every} moment. If we knew in advance which moments are interesting, one pass could answer a test for A at $500$ and one for B at $700$.
+
+We cannot do all tests of a single goal in one pass, since its second test depends on the result of the first. But the first tests of all goals are independent of each other. So are the second tests, once all first tests are done.
+
+\begin{idea}
+Keep a separate search interval for each goal. In one \emph{round}, let every goal choose the middle of its interval, sort the goals by that time, and answer all of these tests in a single pass through the additions. After about $\log_2 m$ rounds every interval has shrunk to one value.
+\end{idea}
+
+\begin{center}
+\begin{tikzpicture}[x=1.35cm,y=0.62cm]
+\foreach \y/\lab in {0/round 1,-3.6/round 2,-7.2/round 3}{
+ \draw[-{Stealth},thick,ink] (0,\y)--(8.6,\y);
+ \foreach \t in {0,...,8}\draw[ink] (\t,\y+0.12)--(\t,\y-0.12);
+ \foreach \t in {0,...,8}\node[font=\scriptsize] at (\t,\y+0.5){\t};
+ \node[font=\small,anchor=east] at (-0.3,\y){\lab};}
+\newcommand{\seg}[5]{\draw[line width=3pt,#1!75] (#2,#5)--(#3,#5);\fill[accent] (#4,#5) circle (2.3pt);}
+\newcommand{\nm}[2]{\node[font=\scriptsize\sffamily,anchor=east] at (-0.3,#1){#2};}
+\seg{ink}{0}{8}{4}{-0.6}\seg{ink}{0}{8}{4}{-1.1}\seg{ink}{0}{8}{4}{-1.6}\seg{ink}{0}{8}{4}{-2.1}
+\nm{-0.6}{A}\nm{-1.1}{B}\nm{-1.6}{C}\nm{-2.1}{D}
+\seg{ink}{0}{4}{2}{-4.2}\seg{ink}{5}{8}{6}{-4.7}\seg{ink}{5}{8}{6}{-5.2}\seg{ink}{0}{4}{2}{-5.7}
+\nm{-4.2}{A}\nm{-4.7}{B}\nm{-5.2}{C}\nm{-5.7}{D}
+\seg{ink}{3}{4}{3}{-7.8}\seg{ink}{5}{6}{5}{-8.3}\seg{ink}{7}{8}{7}{-8.8}\seg{ink}{0}{2}{1}{-9.3}
+\nm{-7.8}{A}\nm{-8.3}{B}\nm{-8.8}{C}\nm{-9.3}{D}
+\end{tikzpicture}
+\end{center}
+
+The picture shows four goals A to D from the example below, with $m = 7$. Bars are the intervals in which the answers can still lie, and dots are the times that are tested. In each round, one sweep from left to right passes all the dots.
+
+\section{The algorithm}
+
+For goal $i$ keep $\mathit{lo}_i$ and $\mathit{hi}_i$. The promise is that its answer lies in $\mathit{lo}_i, \dots, \mathit{hi}_i$, both ends included. At the start this is $0, \dots, m + 1$. Repeat the following round until $\mathit{lo}_i = \mathit{hi}_i$ for all goals:
+
+\begin{enumerate}
+\item For each goal with $\mathit{lo}_i < \mathit{hi}_i$ compute $\mathit{mid}_i = \lfloor (\mathit{lo}_i + \mathit{hi}_i) / 2 \rfloor$ and put $i$ into the bucket for time $\mathit{mid}_i$.
+\item Reset the counters to $0$. Go through times $t = 0, 1, \dots, m$. At time $t \ge 1$ perform addition $t$. Then test every goal in bucket $t$.
+\item If goal $i$ is reached at its tested time, the first yes is at $\mathit{mid}_i$ or earlier, so set $\mathit{hi}_i = \mathit{mid}_i$. Otherwise the first yes is later, so set $\mathit{lo}_i = \mathit{mid}_i + 1$.
+\end{enumerate}
+
+Buckets do the sorting for free, because times are small integers.
+
+Within a round, additions and range sums alternate, so we need a structure that does both quickly. A Fenwick tree does each in $O(\log n)$. The simple array from before would need $O(n)$ for a sum.
+
+Note that $\mathit{mid}_i \le m$ always: if $\mathit{lo}_i < \mathit{hi}_i \le m + 1$, then the rounded-down middle is less than $\mathit{hi}_i$. So the value $m + 1$, meaning ``never'', is never tested, and no fake addition is needed.
+
+\needspace{12\baselineskip}
+\begin{example}[Worked example: four goals, three rounds]
+There are $n = 5$ counters and these $m = 7$ additions:
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+time $t$ & 1 & 2 & 3 & 4 & 5 & 6 & 7\\\midrule
+counter & 1 & 4 & 0 & 1 & 3 & 2 & 4\\
+amount & 3 & 2 & 4 & 1 & 5 & 2 & 6\\\bottomrule
+\end{tabular}
+\end{center}
+The goals are A: counters $0..1$ reach $7$; B: counters $2..4$ reach $7$; C: counters $1..3$ reach $20$; D: counter $4$ alone reaches $1$. Each interval starts as $0..8$.
+
+\begin{center}\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+round & goal & tested time & sum then & reached? & new interval\\\midrule
+1 & A & 4 & $4 + 4 = 8$ & yes & $0..4$\\
+  & B & 4 & $0 + 0 + 2 = 2$ & no & $5..8$\\
+  & C & 4 & $4 + 0 + 0 = 4$ & no & $5..8$\\
+  & D & 4 & $2$ & yes & $0..4$\\\midrule
+2 & A & 2 & $0 + 3 = 3$ & no & $3..4$\\
+  & D & 2 & $2$ & yes & $0..2$\\
+  & B & 6 & $2 + 5 + 2 = 9$ & yes & $5..6$\\
+  & C & 6 & $4 + 2 + 5 = 11$ & no & $7..8$\\\midrule
+3 & D & 1 & $0$ & no & $2..2$\\
+  & A & 3 & $4 + 3 = 7$ & yes & $3..3$\\
+  & B & 5 & $0 + 5 + 2 = 7$ & yes & $5..5$\\
+  & C & 7 & $4 + 2 + 5 = 11$ & no & $8..8$\\\bottomrule
+\end{tabular}
+\end{center}
+The answers are A: $3$, B: $5$, C: $8 = m + 1$ (never), D: $2$. The rows inside each round are in order of time, which is the order in which the sweep meets them.
+\end{example}
+
+\cppfile{parallel-binary-search/first_time.hpp}{First moment at which each goal is reached}
+
+\begin{claim}
+When the loop ends, $\mathit{lo}_i$ is the correct answer for goal $i$.
+\end{claim}
+\begin{proof}
+Call $T_i$ the correct answer. We show that $\mathit{lo}_i \le T_i \le \mathit{hi}_i$ holds after every round. It holds at the start because $T_i$ is between $0$ and $m + 1$. In a round, the counters at time $t$ of the sweep are exactly the state after the first $t$ additions, since we begin with zeros and apply additions in order. So the test for goal $i$ tells us whether it is reached at time $\mathit{mid}_i$. If yes, $T_i \le \mathit{mid}_i$ by the definition of $T_i$ as the first yes. If no, all earlier times are also no because sums never decrease, so $T_i \ge \mathit{mid}_i + 1$. In both cases the promise still holds. When $\mathit{lo}_i = \mathit{hi}_i$, both equal $T_i$.
+\end{proof}
+
+\subsection*{Cost}
+An interval with $s$ values becomes one with at most $\lceil s / 2 \rceil$ values, because the middle splits it as evenly as possible. So there are at most $\lceil \log_2 (m + 2) \rceil$ rounds. Each round makes $m$ additions and at most $2q$ prefix sums, each $O(\log n)$, plus $O(n)$ to reset the tree. The total is
+\[ O\bigl((n + (m + q) \log n) \log m\bigr). \]
+The memory is $O(n + m + q)$. For $n = m = q = 200\,000$ there are $18$ rounds, and the program takes a fraction of a second.
+
+\section{What the method needs}
+
+Nothing above depended on counters. To use the same loop for another process, check four things.
+\begin{itemize}
+\item \textbf{Offline.} All updates and questions are known before you answer.
+\item \textbf{Monotone tests.} For each question, once the test succeeds it keeps succeeding.
+\item \textbf{A structure that can move forward.} It supports ``apply the next update'' and ``test question $i$ now''. It does not need to undo anything, since each round restarts from scratch.
+\item \textbf{A cheap restart.} Clearing happens once per round, about $20$ times in total.
+\end{itemize}
+Since no undo is needed, a disjoint set union with path compression works well. For example: edges are added one at a time, and each question asks when two given vertices become connected, or when the component of a vertex reaches a given size. The test at time $t$ is one or two \code{find} calls, and with $n$ vertices the total is $O((n + (m + q)\,\alpha(n)) \log m)$, where $\alpha$ is the very slowly growing function from \chref{dsu}.
+
+The ``time'' does not have to be time. It can be any quantity we binary search over, if we can sweep it. If a question asks for the smallest limit $w$ such that something is possible using only edges of weight at most $w$, then sort the edges by weight, and let ``time $t$'' mean ``the $t$ lightest edges are present''.
+
+\section{Searching over values with a changing array}
+
+Now a problem where time is \emph{not} the thing to search over. An array $a_0, \dots, a_{n-1}$ is given. There are operations of two kinds: assign a new value to one position, or ask for the $k$-th smallest value among $a_l, \dots, a_r$ at this moment.
+
+For one question, binary search on the value: the answer is the smallest $v$ such that at least $k$ of the numbers in the range are $\le v$. This test is monotone in $v$, whatever has happened to the array. So we can test all questions side by side again. But which sweep would answer the tests? The count depends on both $v$ and the moment of the question. Sweeping $v$ upwards would insert elements that belong to different moments, and each element exists only for part of the time.
+
+There is a way that keeps the time order and splits on the value instead. First turn everything into a single list of events in time order:
+\begin{itemize}
+\item one copy of value $x$ appears at position $p$, written $+x@p$;
+\item one copy of value $x$ disappears from position $p$, written $-x@p$;
+\item a question $(l, r, k)$.
+\end{itemize}
+The starting array gives $n$ appearances. An assignment gives a disappearance and an appearance.
+
+Let $v_0 < v_1 < \dots$ be the different values that occur. Consider all questions at the same time, with the middle value $v_{\mathit{mid}}$. Go through the list in time order. Keep a Fenwick tree over positions, and apply to it only the events with values $\le v_{\mathit{mid}}$. When a question comes, the tree says how many small values, say $c$, are in its range right now.
+\begin{itemize}
+\item If $k \le c$, the answer is one of the small values.
+\item If $k > c$, the answer is a large value, and it is the $(k - c)$-th smallest of the \emph{large} values in the range.
+\end{itemize}
+Here is the important part. In the first case the question will never again care about large values, since only values below the middle will be tested. In the second case it will never again care about small values, because we subtracted $c$ from $k$ and so have already counted them. So both the questions \emph{and} the events split into two independent groups, each still in time order. Recurse on both.
+
+\begin{center}
+\begin{tikzpicture}[box/.style={draw=ink,rounded corners=2pt,align=center,font=\small,inner sep=4pt},lab/.style={font=\scriptsize,fill=white,inner sep=1.5pt}]
+\node[box,fill=soft] (r) at (0,0){values 1, 2, 5, 7, 9\\all events, $Q_0(k{=}3)$, $Q_1(k{=}2)$};
+\node[box,fill=mint] (a) at (-4,-2.1){values 1, 2, 5\\$+5@0\ \ {+}2@1\ \ {+}2@3\ \ {+}1@2\ \ Q_1(k{=}2)$};
+\node[box,fill=warm] (b) at (4,-2.1){values 7, 9\\$+9@2\ \ {+}7@4\ \ Q_0(k{=}1)\ \ {-}9@2$};
+\node[box,fill=mint] (c) at (-5.6,-4.2){values 1, 2\\$+2@1\ \ {+}2@3\ \ {+}1@2\ \ Q_1(k{=}2)$};
+\node[box,fill=paper] (d) at (-1.6,-4.2){value 5\\$+5@0$};
+\node[box,fill=mint] (e) at (2.2,-4.2){value 7\\$+7@4\ \ Q_0(k{=}1)$};
+\node[box,fill=paper] (f) at (5.8,-4.2){value 9\\$+9@2\ \ {-}9@2$};
+\node[box,fill=paper] (g) at (-7,-6.3){value 1\\$+1@2$};
+\node[box,fill=mint] (h) at (-3.6,-6.3){value 2\\$+2@1\ \ {+}2@3\ \ Q_1(k{=}1)$};
+\draw[-{Stealth},thick] (r)--node[lab]{$\le 5$}(a);\draw[-{Stealth},thick] (r)--node[lab]{$> 5$}(b);
+\draw[-{Stealth}] (a)--node[lab]{$\le 2$}(c);\draw[-{Stealth}] (a)--node[lab]{$> 2$}(d);
+\draw[-{Stealth}] (b)--node[lab]{$\le 7$}(e);\draw[-{Stealth}] (b)--node[lab]{$> 7$}(f);
+\draw[-{Stealth}] (c)--node[lab]{$\le 1$}(g);\draw[-{Stealth}] (c)--node[lab]{$> 1$}(h);
+\end{tikzpicture}
+\end{center}
+
+\begin{example}[Worked example: the picture, step by step]
+The array is $5, 2, 9, 2, 7$. Question $Q_0$ asks for the $3$rd smallest in positions $1..4$. Then position $2$ is assigned the value $1$. Question $Q_1$ asks for the $2$nd smallest in positions $0..2$. The list of events is
+\[ +5@0,\ \ {+}2@1,\ \ {+}9@2,\ \ {+}2@3,\ \ {+}7@4,\ \ Q_0,\ \ {-}9@2,\ \ {+}1@2,\ \ Q_1. \]
+The values are $1, 2, 5, 7, 9$ and the middle one is $5$. When $Q_0$ comes, positions $1$ and $3$ hold small values, so $c = 2 < 3$. It goes to the large side with $k = 3 - 2 = 1$. When $Q_1$ comes, the small values are at positions $0, 1, 2, 3$, three of them in the range. As $2 \le 3$, it goes to the small side with $k = 2$.
+
+On the large side the middle value is $7$. When $Q_0$ comes, position $4$ holds a $7$, so $c = 1 \ge 1$ and the answer is $7$. On the small side the middle value is $2$. When $Q_1$ comes, positions $1$ and $2$ of its range hold values $\le 2$, so $c = 2$, and it stays with $k = 2$. Then the middle is $1$, only position $2$ counts, $c = 1 < 2$, and $Q_1$ moves right with $k = 1$. Its answer is $2$.
+
+Check: positions $1..4$ held $2, 9, 2, 7$, sorted $2, 2, 7, 9$, third is $7$. Positions $0..2$ later held $5, 2, 1$, sorted $1, 2, 5$, second is $2$.
+\end{example}
+
+\cppfile{parallel-binary-search/kth_with_updates.hpp}{The $k$-th smallest in a range of a changing array}
+
+\begin{claim}
+In every call, each question in \code{list} has an answer between \code{vals[lo]} and \code{vals[hi]}. This answer is the $k$-th smallest, for its current $k$, among the values present in its range that lie in this interval.
+\end{claim}
+\begin{proof}
+The first call contains every value, and $k$ has its original meaning. Assume that the claim holds for a call. The list holds the events of all values in the interval, in time order, so when a question comes, the tree contains exactly the values from \code{vals[lo]} to \code{vals[mid]} that are present at that moment. Hence $c$ is the number of those in the range. If $k \le c$, the $k$-th smallest is one of them, and dropping larger values does not change it. If $k > c$, the $k$-th smallest is above \code{vals[mid]}, and removing the $c$ smaller ones makes it number $k - c$ among the rest. Both new lists keep the time order. When the interval is one value, that value is the answer.
+\end{proof}
+
+\subsection*{Cost}
+Let $N$ be the number of events, which is at most $n$ plus twice the number of operations. Each event is in one list at each depth of the recursion. The depth is $O(\log N)$, and an event costs $O(\log n)$ in the tree at each depth. The total is $O(N \log N \log n)$ time. The code frees a list before it recurses, so that the lists alive at any moment have $O(N)$ events together.
+
+The tree is shared by all calls and must be empty when a call starts. We undo exactly the additions we made. Filling it with zeros in every call would cost $O(n)$ for each of up to $2N$ calls.
+
+\section{Rounds or recursion?}
+
+We have now seen two shapes of the same idea.
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.2\linewidth}p{0.36\linewidth}p{0.36\linewidth}@{}}
+\toprule
+& rounds & recursion\\\midrule
+one step & all questions test their own middle in one full sweep & questions with the same interval are handled together\\
+updates used & all $m$ in every round & only those with values in the current interval\\
+needs & forward moves and a restart & counts that can be subtracted, and undo\\
+typical use & connectivity, maximum, anything that only grows & sums and counts\\\bottomrule
+\end{tabular}
+\end{center}
+
+The recursion relies on the step ``subtract $c$ from $k$'', which moves the effect of the small values into the question itself. That works for sums and counts. It fails for connectivity: ``the first half of the edges'' cannot be summarised by one number that you subtract. The rounds version replays everything, so it does not need this. Its price is that every round touches all updates.
+
+The first problem can also be solved by the recursion. Split on time: additions in the first half contribute a sum $c$ to each goal, and a goal that is not yet reached continues in the second half with $\mathit{need} - c$.
+
+\subsection*{When not to use it}
+A few other tools solve similar problems, sometimes online.
+\begin{itemize}
+\item For ``when do two vertices become connected?'', the reconstruction tree of \chref{kruskal-reconstruction-tree} answers each question in $O(\log n)$ with one \code{lca}.
+\item For the $k$-th smallest in a range of a fixed array, a persistent segment tree (\chref{persistent-segment-tree}) is online and has one logarithm less. With assignments, parallel binary search uses far less memory than the online structures.
+\item If one structure can be searched from inside, as in \chref{segment-tree-descent}, you may not need a separate binary search at all.
+\end{itemize}
+
+\begin{pitfall}
+\begin{itemize}
+\item \textbf{Tests that are not monotone.} If amounts can be negative, a sum can reach the goal and drop below it again. The rounds then find \emph{some} change from no to yes, or miss it completely. Removals are harmless in the second problem only because we search over values there.
+\item \textbf{Testing before updating.} Bucket $t$ must be tested after addition $t$. If the first moment should be ``after $0$ additions'', bucket $0$ must be tested before any addition.
+\item \textbf{Forgetting ``never''.} Give it its own number, $m + 1$ here. Otherwise a goal that is never reached looks as if it were reached at time $m$.
+\item \textbf{Overflow.} A sum over many counters can be much larger than the need. With a need up to $10^9$ and $3 \cdot 10^5$ additions of $10^9$, the sum fits in 64 bits, but if several sums are added for one goal, stop as soon as the need is met.
+\item \textbf{Splitting an unstable order.} In the recursion both halves must stay in time order. Append to two lists; do not swap elements inside one array.
+\end{itemize}
+\end{pitfall}
+
+\needspace{12\baselineskip}
+\begin{problems}
+\prob{oj.uz}{Evacuation plan}{https://oj.uz/problem/view/IZhO18_plan}{Medium}
+\prob{Codeforces}{Qpwoeirut and Vertices}{https://codeforces.com/problemset/problem/1706/E}{2300}
+\prob{AtCoder}{Stamp Rally}{https://atcoder.jp/contests/agc002/tasks/agc002_d}{Hard}
+\prob{Codeforces}{Sign on Fence}{https://codeforces.com/problemset/problem/484/E}{2500}
+\prob{oj.uz}{Meteors}{https://oj.uz/problem/view/POI11_met}{Hard}
+\prob{oj.uz}{Two Currencies}{https://oj.uz/problem/view/JOI23_currencies}{Hard}
+\end{problems}
