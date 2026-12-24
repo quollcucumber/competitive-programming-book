@@ -18,7 +18,8 @@ struct TwoChoice {
         diff[i] += cost1 - cost0;
     }
     // Pay cAB when x[i] = A and x[j] = B. Needs c00 + c11 <= c01 + c10, i != j.
-    void pairCost(int i, int j, long long c00, long long c01, long long c10, long long c11) {
+    void pairCost(int i, int j, long long c00, long long c01,
+                  long long c10, long long c11) {
         fixed += c00;
         diff[i] += c10 - c00;
         diff[j] += c11 - c10;
