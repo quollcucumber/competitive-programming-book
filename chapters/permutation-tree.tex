@@ -179,8 +179,8 @@ There is a well-known second description: a permutation is separable exactly whe
 \begin{itemize}
 \item \textbf{Order of the rules.} Check ``append'' before ``new join''. For $[0, 1, 2]$ the wrong order gives a join node inside a join node, and the interval $1, 2$ is lost.
 \item \textbf{Values that are not a permutation.} With repeated values the gap can become negative and the whole theory breaks.
-\item \textbf{Recursing.} The tree can be about $n/2$ deep. Children are created before their parents except when a join node is extended later, so do not rely on the node numbers for a bottom-up order. Compute an order from the root.
-\item \textbf{Using the tree when a sweep is enough.} The segment tree over gaps alone answers many questions, with a counter for the minimum. See \chref{offline-range-advanced}.
+\item \textbf{Recursing.} The tree can be about $n$ deep. Children are created before their parents except when a join node is extended later, so do not rely on the node numbers for a bottom-up order. Compute an order from the root.
+\item \textbf{Using the tree when a sweep is enough.} Some questions about intervals need only the sweep over right ends. See \chref{offline-range-advanced}.
 \end{itemize}
 \end{pitfall}
 
